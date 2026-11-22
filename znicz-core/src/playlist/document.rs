@@ -1,0 +1,389 @@
+//! A saved playlist as a document: every row is kept as written, so editing
+//! one row never drops another line from the file.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use crate::error::{Result, ZniczError};
+use crate::player::state::{QueueItem, is_http_url};
+
+/// One location row of a playlist file, with the lines written before it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Entry {
+    /// Lines before the row, in file order: comments, blank lines and any
+    /// `#EXTINF` line (also kept in `extinf`).
+    pub comments: Vec<String>,
+    /// The last `#EXTINF` line before the row, as written.
+    pub extinf: Option<String>,
+    /// The row as written, without its line ending.
+    pub location: String,
+    /// What the row plays, or `None` when it is missing or not playable here.
+    pub item: Option<QueueItem>,
+}
+
+impl Entry {
+    /// The `#EXTINF` title, else the location's file name, else the location.
+    pub fn label(&self) -> String {
+        if let Some(title) = self
+            .extinf
+            .as_deref()
+            .and_then(|e| extinf_title(e.trim()))
+            .flatten()
+        {
+            return title;
+        }
+        let location = self.location.trim();
+        Path::new(location)
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_else(|| location.to_string())
+    }
+}
+
+fn extinf_title(line: &str) -> Option<Option<String>> {
+    let rest = line.strip_prefix("#EXTINF:")?;
+    Some(match rest.split_once(',') {
+        Some((_, title)) => {
+            let title = title.trim();
+            if title.is_empty() {
+                None
+            } else {
+                Some(title.to_string())
+            }
+        }
+        None => None,
+    })
+}
+
+/// The rows and lines of a playlist body, read the same way for [`parse`]
+/// and [`Document::load`].
+pub(super) struct Body {
+    header: Option<String>,
+    entries: Vec<Entry>,
+    trailing: Vec<String>,
+}
+
+impl Body {
+    pub(super) fn into_entries(self) -> Vec<Entry> {
+        self.entries
+    }
+}
+
+/// Split `text` into rows and the lines around them. Every line is kept as
+/// written; trimming is only for reading. `base_dir` resolves relative paths.
+pub(super) fn read_body(text: &str, base_dir: &Path) -> Body {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut body = Body {
+        header: None,
+        entries: Vec::new(),
+        trailing: Vec::new(),
+    };
+    let mut pending: Vec<String> = Vec::new();
+    let mut pending_extinf: Option<String> = None;
+    for (index, raw) in text.lines().enumerate() {
+        let line = raw.trim();
+        if index == 0 && line == "#EXTM3U" {
+            body.header = Some(raw.to_string());
+            continue;
+        }
+        if line.is_empty() || line.starts_with('#') {
+            if extinf_title(line).is_some() {
+                pending_extinf = Some(raw.to_string());
+            }
+            pending.push(raw.to_string());
+            continue;
+        }
+        let extinf = pending_extinf.take();
+        let item = resolve(line, extinf.as_deref(), base_dir);
+        body.entries.push(Entry {
+            comments: std::mem::take(&mut pending),
+            extinf,
+            location: raw.to_string(),
+            item,
+        });
+    }
+    body.trailing = pending;
+    body
+}
+
+fn resolve(line: &str, extinf: Option<&str>, base_dir: &Path) -> Option<QueueItem> {
+    if is_http_url(line) {
+        let name = extinf
+            .and_then(|e| extinf_title(e.trim()))
+            .flatten()
+            .unwrap_or_else(|| line.to_string());
+        return Some(QueueItem::stream(name, line));
+    }
+    if line.contains("://") {
+        return None;
+    }
+    let path = PathBuf::from(line);
+    let path = if path.is_absolute() {
+        path
+    } else {
+        base_dir.join(path)
+    };
+    path.is_file().then(|| QueueItem::file(path))
+}
+
+/// A saved playlist file. Edits change rows; [`Document::save`] writes every
+/// other line back as it was read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Document {
+    path: PathBuf,
+    /// The `#EXTM3U` first line, as written.
+    header: Option<String>,
+    entries: Vec<Entry>,
+    /// Lines after the last row, as written.
+    trailing: Vec<String>,
+}
+
+impl Document {
+    pub fn load(path: &Path) -> Result<Self> {
+        let text = fs::read_to_string(path)?;
+        let base = path.parent().unwrap_or_else(|| Path::new("."));
+        let body = read_body(&text, base);
+        Ok(Self {
+            path: path.to_path_buf(),
+            header: body.header,
+            entries: body.entries,
+            trailing: body.trailing,
+        })
+    }
+
+    fn empty(path: PathBuf) -> Self {
+        Self {
+            path,
+            header: None,
+            entries: Vec::new(),
+            trailing: Vec::new(),
+        }
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// Drop row `index`. Out of range: nothing happens.
+    pub fn remove(&mut self, index: usize) {
+        if index < self.entries.len() {
+            self.entries.remove(index);
+        }
+    }
+
+    /// Move row `from` so it sits at `to` (remove, then insert). Out of range:
+    /// nothing happens.
+    pub fn move_row(&mut self, from: usize, to: usize) {
+        let len = self.entries.len();
+        if from >= len || to >= len || from == to {
+            return;
+        }
+        let entry = self.entries.remove(from);
+        self.entries.insert(to, entry);
+    }
+
+    /// Add rows at the end, as absolute paths and `#EXTINF` names for streams.
+    pub fn append(&mut self, items: &[QueueItem]) {
+        for item in items {
+            self.entries.push(match item {
+                QueueItem::File { path } => {
+                    let absolute = path.canonicalize().unwrap_or_else(|_| path.clone());
+                    Entry {
+                        comments: Vec::new(),
+                        extinf: None,
+                        location: absolute.to_string_lossy().into_owned(),
+                        item: Some(item.clone()),
+                    }
+                }
+                QueueItem::Stream { name, url } => {
+                    let extinf = (name != url).then(|| format!("#EXTINF:-1,{name}"));
+                    Entry {
+                        comments: extinf.iter().cloned().collect(),
+                        extinf,
+                        location: url.clone(),
+                        item: Some(item.clone()),
+                    }
+                }
+            });
+        }
+    }
+
+    /// Write the file, through a temporary file in the same folder.
+    pub fn save(&self) -> Result<()> {
+        let mut out = String::new();
+        let lines = self
+            .header
+            .iter()
+            .chain(
+                self.entries
+                    .iter()
+                    .flat_map(|e| e.comments.iter().chain(std::iter::once(&e.location))),
+            )
+            .chain(self.trailing.iter());
+        for line in lines {
+            out.push_str(line);
+            out.push('\n');
+        }
+
+        if let Some(parent) = self.path.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let file_name = self
+            .path
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let tmp = self
+            .path
+            .with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
+        fs::write(&tmp, out)?;
+        if let Err(err) = fs::rename(&tmp, &self.path) {
+            let _ = fs::remove_file(&tmp);
+            return Err(err.into());
+        }
+        Ok(())
+    }
+}
+
+/// Append `items` to the saved playlist `name` in `dir`, and return how many
+/// were added. A name with no file is an error unless `create` is set.
+pub fn append_to_saved(dir: &Path, name: &str, items: &[QueueItem], create: bool) -> Result<usize> {
+    let mut doc = match super::saved_path(dir, name) {
+        Some(path) => Document::load(&path)?,
+        None if create => Document::empty(dir.join(super::sanitize_stem(name)?)),
+        None => return Err(ZniczError::Player(format!("no playlist named {name}"))),
+    };
+    doc.append(items);
+    doc.save()?;
+    Ok(items.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    fn dir_with(files: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for f in files {
+            fs::write(dir.path().join(f), b"x").unwrap();
+        }
+        dir
+    }
+
+    const BODY: &str = "#EXTM3U\n# side A\nsong a.flac\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\ngone.flac\nftp://nope/x.mp3\n# end\n";
+
+    #[test]
+    fn an_untouched_file_saves_byte_for_byte() {
+        let dir = dir_with(&["song a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, BODY).unwrap();
+        let doc = Document::load(&path).unwrap();
+        doc.save().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), BODY);
+    }
+
+    #[test]
+    fn every_row_is_kept_and_missing_ones_say_so() {
+        let dir = dir_with(&["song a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, BODY).unwrap();
+        let doc = Document::load(&path).unwrap();
+        let rows: Vec<(&str, bool)> = doc
+            .entries()
+            .iter()
+            .map(|e| (e.location.as_str(), e.item.is_some()))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                ("song a.flac", true),
+                ("http://radio/jazz", true),
+                ("gone.flac", false),
+                ("ftp://nope/x.mp3", false),
+            ]
+        );
+        assert_eq!(doc.entries()[0].comments, vec!["# side A".to_string()]);
+        assert_eq!(
+            doc.entries()[1].extinf.as_deref(),
+            Some("#EXTINF:-1,Jazz FM")
+        );
+    }
+
+    #[test]
+    fn remove_and_move_keep_the_other_lines() {
+        let dir = dir_with(&["song a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, BODY).unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        doc.move_row(2, 0); // gone.flac first
+        doc.remove(3); // ftp row
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "#EXTM3U\ngone.flac\n# side A\nsong a.flac\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n# end\n"
+        );
+    }
+
+    #[test]
+    fn appended_rows_are_absolute_and_streams_keep_their_name() {
+        let dir = dir_with(&["new.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, "").unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        let file = dir.path().join("new.flac");
+        doc.append(&[
+            crate::QueueItem::file(file.clone()),
+            crate::QueueItem::stream("Jazz FM", "http://radio/jazz"),
+        ]);
+        doc.save().unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        assert!(text.contains(&file.canonicalize().unwrap().to_string_lossy().to_string()));
+        assert!(text.contains("#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n"));
+        assert_eq!(Document::load(&path).unwrap().entries().len(), 2);
+    }
+
+    #[test]
+    fn saving_leaves_no_temp_file() {
+        let dir = dir_with(&[]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, "#EXTM3U\n").unwrap();
+        Document::load(&path).unwrap().save().unwrap();
+        let names: Vec<_> = fs::read_dir(dir.path())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("mix.m3u")]);
+    }
+
+    #[test]
+    fn append_to_saved_needs_create_for_a_new_name() {
+        let dir = dir_with(&["a.flac"]);
+        let item = crate::QueueItem::file(dir.path().join("a.flac"));
+        let err =
+            append_to_saved(dir.path(), "evening", std::slice::from_ref(&item), false).unwrap_err();
+        assert!(err.to_string().contains("evening"), "{err}");
+        assert_eq!(
+            append_to_saved(dir.path(), "evening", std::slice::from_ref(&item), true).unwrap(),
+            1
+        );
+        assert_eq!(
+            append_to_saved(dir.path(), "evening", &[item], false).unwrap(),
+            1
+        );
+        let doc = Document::load(&dir.path().join("evening.m3u")).unwrap();
+        assert_eq!(doc.entries().len(), 2);
+    }
+
+    #[test]
+    fn blank_lines_round_trip() {
+        let dir = dir_with(&["song a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        let text = "#EXTM3U\n\n# first\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n\nsong a.flac\n\n";
+        fs::write(&path, text).unwrap();
+        let doc = Document::load(&path).unwrap();
+        assert_eq!(doc.entries().len(), 2);
+        doc.save().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), text);
+    }
+}

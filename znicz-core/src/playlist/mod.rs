@@ -7,10 +7,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod document;
+
+pub use document::{Document, Entry, append_to_saved};
+
 use crate::error::{Result, ZniczError};
 use crate::player::commands::Command;
 use crate::player::engine::PlayerOps;
-use crate::player::state::{QueueItem, is_http_url};
+use crate::player::state::QueueItem;
 
 /// What a playlist file turned into.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,59 +24,13 @@ pub struct LoadResult {
     pub skipped: usize,
 }
 
-fn extinf_title(line: &str) -> Option<Option<String>> {
-    let rest = line.strip_prefix("#EXTINF:")?;
-    Some(match rest.split_once(',') {
-        Some((_, title)) => {
-            let title = title.trim();
-            if title.is_empty() {
-                None
-            } else {
-                Some(title.to_string())
-            }
-        }
-        None => None,
-    })
-}
-
 /// Read an M3U body. `base_dir` resolves relative paths.
 pub fn parse(text: &str, base_dir: &Path) -> LoadResult {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut result = LoadResult::default();
-    let mut pending: Option<String> = None;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(title) = extinf_title(line) {
-            pending = title;
-            continue;
-        }
-        if line.starts_with('#') {
-            continue;
-        }
-        if is_http_url(line) {
-            let name = pending.take().unwrap_or_else(|| line.to_string());
-            result.items.push(QueueItem::stream(name, line));
-            continue;
-        }
-        if line.contains("://") {
-            pending = None;
-            result.skipped += 1;
-            continue;
-        }
-        pending = None;
-        let path = PathBuf::from(line);
-        let path = if path.is_absolute() {
-            path
-        } else {
-            base_dir.join(path)
-        };
-        if path.is_file() {
-            result.items.push(QueueItem::file(path));
-        } else {
-            result.skipped += 1;
+    for entry in document::read_body(text, base_dir).into_entries() {
+        match entry.item {
+            Some(item) => result.items.push(item),
+            None => result.skipped += 1,
         }
     }
     result
