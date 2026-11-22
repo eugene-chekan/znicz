@@ -51,6 +51,7 @@ modal (title: the playlist name). Esc returns to the list of names.
 |---|---|
 | `j` / `k`, arrows, `g` / `G`, `Ctrl-d` / `Ctrl-u` | Move |
 | `x`, Shift-↑ / Shift-↓ | Mark (as below) |
+| `X` | Drop every mark |
 | `d` | Delete the row, or the marked rows; saved at once |
 | `Alt-↑` / `Alt-↓` | Move the row; saved at once |
 | Enter | Replace the queue with the playlist and play from this row |
@@ -78,7 +79,10 @@ row; in the library an album or artist row means all its tracks (as `a`).
 
 - `x` toggles a mark on the highlighted row. Shift-↑ / Shift-↓ move the cursor
   and mark the rows passed over, from the row where the run started.
-- Marked rows show `●` before the row; the footer shows `12 marked`.
+- Marked rows show `●` before the row; while any are marked the footer shows
+  `12 marked · X clear`.
+- `X` (Shift-x) drops every mark in the focused list (in the library, all
+  marked tracks, wherever they are).
 - Library: marks are kept by track while browsing, so tracks from several
   albums can be collected. Marking an album or artist row marks all its
   tracks. Works in the columns and tree layouts.
@@ -88,7 +92,8 @@ row; in the library an album or artist row means all its tracks (as `a`).
 - With marks, `a`, `L` and (queue, playlist view) `d` act on the marked rows,
   in their order in the list; then the marks clear. Without marks they act on
   the highlighted row as today.
-- Esc clears the marks before anything else it would do.
+- Esc also clears the marks before anything else it would do (going back,
+  closing).
 
 `znicz-tui/src/marks.rs`: `Marks<K>` (keys in insertion order) with `toggle`,
 `extend(anchor, to, keys)`, `clear`, `is_marked`, `len`, `in_order(list)`.
@@ -126,6 +131,8 @@ Editing a playlist's rows (delete, move) stays in the TUI for now.
   remove, move, append; an atomic save leaves no temp file; `append_to_saved`
   with and without create.
 - `marks.rs`: toggle, extend both ways, in-order output, clear.
+- TUI: `X` drops every mark in the focused list (library marks across albums
+  too) and the footer hint appears and goes with the marks.
 - Engine: `QueueRemoveMany` with and without the playing row; one revision.
 - TUI: `o` and Esc in the overlay; delete and move save the file; Enter plays
   from the row; missing rows dimmed and skipped; `L` picker (last used, new
