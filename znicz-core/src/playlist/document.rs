@@ -136,6 +136,10 @@ pub struct Document {
     entries: Vec<Entry>,
     /// Lines after the last row, as written.
     trailing: Vec<String>,
+    /// The file started with a byte order mark; it is written back.
+    bom: bool,
+    /// `\r\n` when the file used Windows line endings, else `\n`.
+    newline: &'static str,
 }
 
 impl Document {
@@ -148,6 +152,8 @@ impl Document {
             header: body.header,
             entries: body.entries,
             trailing: body.trailing,
+            bom: text.starts_with('\u{feff}'),
+            newline: if text.contains("\r\n") { "\r\n" } else { "\n" },
         })
     }
 
@@ -157,6 +163,8 @@ impl Document {
             header: None,
             entries: Vec::new(),
             trailing: Vec::new(),
+            bom: false,
+            newline: "\n",
         }
     }
 
@@ -211,6 +219,9 @@ impl Document {
     /// Write the file, through a temporary file in the same folder.
     pub fn save(&self) -> Result<()> {
         let mut out = String::new();
+        if self.bom {
+            out.push('\u{feff}');
+        }
         let lines = self
             .header
             .iter()
@@ -222,7 +233,7 @@ impl Document {
             .chain(self.trailing.iter());
         for line in lines {
             out.push_str(line);
-            out.push('\n');
+            out.push_str(self.newline);
         }
 
         if let Some(parent) = self.path.parent() {
@@ -341,6 +352,18 @@ mod tests {
         assert!(text.contains(&file.canonicalize().unwrap().to_string_lossy().to_string()));
         assert!(text.contains("#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n"));
         assert_eq!(Document::load(&path).unwrap().entries().len(), 2);
+    }
+
+    #[test]
+    fn windows_line_endings_and_a_bom_are_kept() {
+        let dir = dir_with(&["song a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        let body = "\u{feff}#EXTM3U\r\n# side A\r\nsong a.flac\r\n";
+        fs::write(&path, body).unwrap();
+        let doc = Document::load(&path).unwrap();
+        assert_eq!(doc.entries()[0].location, "song a.flac");
+        doc.save().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), body);
     }
 
     #[test]
