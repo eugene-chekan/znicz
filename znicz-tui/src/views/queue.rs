@@ -79,20 +79,25 @@ pub fn render(
                 }
             };
 
-            // number + marker + gap + time
-            let fixed = index_width + 2 + 2 + time.chars().count() + 1;
+            // A marked row shows `●`. The gutter holds the playing row's status
+            // symbol, so when the row is both, the `●` goes before the title.
+            let marked = app.queue_marks.is_marked(&i);
+            let status = now_playing::status_symbol(state.status);
+            let (gutter, mark) = match (marked, is_playing) {
+                (true, true) => (format!("{status:<2}"), "● "),
+                (true, false) => ("● ".to_string(), ""),
+                (false, true) => (format!("{status:<2}"), ""),
+                (false, false) => ("  ".to_string(), ""),
+            };
+
+            // number + gutter + gap + time (+ the `●` before the title)
+            let fixed = index_width + 2 + 2 + time.chars().count() + 1 + mark.chars().count();
             let label = format::pan(
                 &label,
                 app.queue_offset_for(i, len),
                 width.saturating_sub(fixed),
             );
 
-            // Two cells: a marked row shows `●`, the playing row its status symbol.
-            let gutter = match (app.queue_marks.is_marked(&i), is_playing) {
-                (true, _) => "● ".to_string(),
-                (false, true) => format!("{:<2}", now_playing::status_symbol(state.status)),
-                (false, false) => "  ".to_string(),
-            };
             let name_style = if is_playing {
                 theme::playing()
             } else {
@@ -109,6 +114,7 @@ pub fn render(
                     theme::dim(),
                 ),
                 Span::styled(gutter, theme::playing()),
+                Span::styled(mark, theme::playing()),
                 Span::styled(label, name_style),
                 Span::raw(" ".repeat(pad)),
                 Span::styled(time, theme::dim()),

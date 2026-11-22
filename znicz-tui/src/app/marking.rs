@@ -54,15 +54,17 @@ impl App {
         if !self.marking_list_visible() {
             return false;
         }
-        let shifted = key.modifiers.contains(KeyModifiers::SHIFT);
+        // Shift-↑/↓ run the marks; Alt- or Ctrl- chords are other commands.
+        let only_shift = key.modifiers == KeyModifiers::SHIFT;
+        let no_modifiers = key.modifiers.is_empty();
         let delta = match key.code {
-            KeyCode::Up if shifted => -1,
-            KeyCode::Down if shifted => 1,
-            KeyCode::Char('x') => {
+            KeyCode::Up if only_shift => -1,
+            KeyCode::Down if only_shift => 1,
+            KeyCode::Char('x') if no_modifiers => {
                 self.mark_row(true);
                 return true;
             }
-            KeyCode::Char('X') => {
+            KeyCode::Char('X') if key.modifiers.difference(KeyModifiers::SHIFT).is_empty() => {
                 self.clear_focused_marks_now();
                 return true;
             }
@@ -422,6 +424,23 @@ mod tests {
     }
 
     #[test]
+    fn modified_keys_do_not_mark_clear_or_move_the_run() {
+        let mut app = queue_app(&["a", "b", "c"]);
+        press(&mut app, KeyCode::Char('x'));
+        app.on_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::ALT));
+        assert_eq!(queue_marks(&app), vec![0], "Alt-x must not toggle a mark");
+        app.on_key(KeyEvent::new(KeyCode::Char('x'), KeyModifiers::CONTROL));
+        assert_eq!(queue_marks(&app), vec![0], "Ctrl-x must not toggle a mark");
+        app.on_key(KeyEvent::new(KeyCode::Char('X'), KeyModifiers::ALT));
+        assert_eq!(queue_marks(&app), vec![0], "Alt-X must not clear marks");
+        app.on_key(KeyEvent::new(
+            KeyCode::Down,
+            KeyModifiers::ALT | KeyModifiers::SHIFT,
+        ));
+        assert_eq!(queue_marks(&app), vec![0], "Alt-Shift-Down must not run");
+    }
+
+    #[test]
     fn esc_with_queue_marks_clears_them_and_a_second_esc_closes_the_queue() {
         let mut app = queue_app(&["a", "b"]);
         press(&mut app, KeyCode::Char('x'));
@@ -454,5 +473,25 @@ mod tests {
         let mut app = queue_app(&["a", "b"]);
         press(&mut app, KeyCode::Char('x'));
         assert!(screen(&mut app).contains('●'));
+    }
+
+    #[test]
+    fn a_marked_playing_queue_row_shows_the_dot_and_the_status_symbol() {
+        let mut app = queue_app(&["a", "b"]);
+        press(&mut app, KeyCode::Char('x'));
+        let state = app.player.state();
+        assert_eq!(state.queue_position, 0);
+        let symbol = match state.status {
+            znicz_core::PlaybackStatus::Playing => "▶",
+            znicz_core::PlaybackStatus::Paused => "❚❚",
+            znicz_core::PlaybackStatus::Stopped => "■",
+        };
+        let screen = screen(&mut app);
+        let row = screen
+            .lines()
+            .find(|line| line.contains('●'))
+            .unwrap_or_else(|| panic!("no marked row:\n{screen}"));
+        // Gutter holds the status symbol, then the dot sits right before the title.
+        assert!(row.contains(&format!("{symbol} ● a")), "{row:?}");
     }
 }
