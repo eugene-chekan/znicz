@@ -32,6 +32,8 @@ pub enum Context {
     SettingsPrompt,
     Stage,
     Playlists,
+    /// The `L` picker of saved playlists.
+    PlaylistPicker,
     Radio,
     Messages,
     Update,
@@ -90,6 +92,7 @@ pub const MESSAGES_OPEN: Hint = hint("M messages", KeyCode::Char('M'));
 // Prompt and help hints: these keys belong to a prompt, not a binding table.
 const ENTER_SEARCH: Hint = hint("Enter search", KeyCode::Enter);
 const ENTER_SAVE: Hint = hint("Enter save", KeyCode::Enter);
+const ENTER_ADD: Hint = hint("Enter add", KeyCode::Enter);
 const CANCEL: Hint = hint("Esc cancel", KeyCode::Esc);
 const NEXT_FIELD: Hint = hint("Tab next field", KeyCode::Tab);
 const FILTER: Hint = hint("/ filter", KeyCode::Char('/'));
@@ -131,6 +134,7 @@ pub fn context_hints(context: Context) -> &'static [Hint] {
         Context::SettingsPrompt => &[ENTER_SAVE, CANCEL],
         Context::Stage => &[SPACE_PAUSE, NEXT, BROWSE, QUEUE_OPEN],
         Context::Playlists | Context::Radio => &[ENTER_PLAY, ADD, NEW, EDIT, DELETE, CLOSE],
+        Context::PlaylistPicker => &[ENTER_ADD, CANCEL],
         Context::Messages => &[CLEAR, CLOSE],
         Context::Update => &[CLOSE],
         Context::Prompt => &[ENTER_SAVE, CANCEL],
@@ -152,6 +156,7 @@ pub fn more_hint(context: Context) -> Option<Hint> {
             | Context::Help
             | Context::HelpFilter
             | Context::Update
+            | Context::PlaylistPicker
     );
     (!typed_or_help).then_some(MORE)
 }
@@ -201,6 +206,7 @@ pub const QUEUE: &[Binding] = &[
     b("x", "mark / unmark the row"),
     b("Shift-↑ / Shift-↓", "mark while moving"),
     b("X", "drop all marks"),
+    b("L", "add to a playlist"),
 ];
 
 pub const LIBRARY: &[Binding] = &[
@@ -213,6 +219,7 @@ pub const LIBRARY: &[Binding] = &[
     b("x", "mark / unmark the track or album"),
     b("Shift-↑ / Shift-↓", "mark while moving"),
     b("X", "drop all marks"),
+    b("L", "add to a playlist"),
     b("J", "jump to the playing track"),
     b("F", "add a music folder"),
     b("U", "rescan music folders"),
@@ -299,7 +306,11 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         Context::Radio => Some("Radio"),
         Context::Messages => Some("Messages"),
         Context::Help => Some("Help"),
-        Context::Update | Context::Prompt | Context::StationPrompt | Context::HelpFilter => None,
+        Context::Update
+        | Context::Prompt
+        | Context::StationPrompt
+        | Context::HelpFilter
+        | Context::PlaylistPicker => None,
     }
 }
 
@@ -387,7 +398,7 @@ mod tests {
         }
     }
 
-    const ALL_CONTEXTS: [Context; 18] = [
+    const ALL_CONTEXTS: [Context; 19] = [
         Context::Library,
         Context::LibraryTree,
         Context::Search,
@@ -399,6 +410,7 @@ mod tests {
         Context::SettingsPrompt,
         Context::Stage,
         Context::Playlists,
+        Context::PlaylistPicker,
         Context::Radio,
         Context::Messages,
         Context::Update,
@@ -437,7 +449,8 @@ mod tests {
                 | Context::SettingsPrompt
                 | Context::Update
                 | Context::Help
-                | Context::HelpFilter => {
+                | Context::HelpFilter
+                | Context::PlaylistPicker => {
                     assert_eq!(more_hint(context), None, "{context:?}")
                 }
                 _ => assert_eq!(more_hint(context), Some(MORE), "{context:?}"),

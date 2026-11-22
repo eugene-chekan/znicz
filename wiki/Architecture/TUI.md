@@ -60,7 +60,7 @@ Two views, toggled with `v` or `i`. The TUI always starts on **Browse**.
 
 On Stage, `Esc` closes an open modal or the queue drawer first, then returns to
 Browse. Playback keys, `?`, `,`, `P`, `R`, `M`, `]`, and `q` work there. Library
-keys (`/`, `a`, `A`, `J`, `F`, `U`, `h` / `l`, `Tab` column cycling, list
+keys (`/`, `a`, `A`, `L`, `J`, `F`, `U`, `h` / `l`, `Tab` column cycling, list
 movement with library focus, Alt-arrow pan) do nothing. The Stage footer is
 `Space pause · n next · v browse · ] queue · ? more`.
 
@@ -191,7 +191,9 @@ here); `X` drops every mark. Marked tracks show `●`,
 and while any are marked the footer reads `N marked · X clear`. With marks, `a`
 queues the marked tracks in the order they were marked, then clears them. Esc
 drops the marks before it goes back a level. Marks are kept by track, so tracks
-from several albums can be collected.
+from several albums can be collected. `L` adds the selection (the marks, or the
+highlighted track, album, or artist) to a saved playlist; see
+[Add to a playlist](#add-to-a-playlist-l).
 While the prompt is open, Left and Right move the caret. Queries go straight to
 SQLite. See [Library](Library.md).
 
@@ -252,7 +254,9 @@ playing. `d` on the playing row starts the next remaining one, or stops if
 that was the last row. `Alt-↑` / `Alt-↓` move the highlighted row (the cursor
 follows it, the playing track keeps playing, and the ends do nothing). It works
 with the drawer focused on Browse or Stage. `x`, Shift-↑ / Shift-↓ and `X` mark
-rows as in the library; `d` with marks removes them all in one revision. A marked
+rows as in the library; `d` with marks removes them all in one revision. `L`
+adds the marked rows (in list order) or the highlighted row to a saved
+playlist, streams included. A marked
 row that is also playing keeps its status symbol and shows `●` before its title. A queue
 change made elsewhere drops the marks, since they are keyed by row. An older running player answers with
 a hint to run `znicz player stop`.
@@ -444,6 +448,27 @@ are next and repeat again.
 Right move the caret; Home and End jump to the ends. The footer switches to
 `Enter save · Esc cancel` so the global keymap is not what you type into.
 
+### Add to a playlist (`L`)
+
+`L` in the library or the queue opens a small picker over the list: the saved
+playlists, then `+ New playlist…`. The cursor starts on the playlist the last
+`L` in this run added to. The selection is taken when the picker opens: the
+marked rows (library: in the order they were marked; queue: in list order), or
+else the highlighted row (an album or artist row means all its tracks).
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ | Move the cursor (Home / End jump to the ends) |
+| Enter | Append the selection to the playlist, then close |
+| Esc | Close without adding; the marks stay |
+
+`+ New playlist…` opens a name prompt (`save: █`) with the same name rules as
+`n`; Enter creates the file with the selection, and Esc only closes the prompt.
+A successful add toasts `added 3 tracks to evening`, clears the marks the
+selection came from, and returns to the modal the picker opened over. A failed
+add toasts the error and keeps the picker and the marks. The queue and playback
+do not change. Only the picker's keys work while it is open.
+
 ### Radio
 
 A centered modal (`R`). Lists stations from `stations.toml`. Same saved-list
@@ -576,6 +601,7 @@ top of the player.
 | `views/stage.rs` | Stage view: cover, details, Signal panel |
 | `marquee.rs` | scrolling of long now-playing titles |
 | `views/playlists.rs` | saved M3U overlay (`P`) |
+| `views/playlist_picker.rs` | the `L` picker: saved playlists and `+ New playlist…` |
 | `views/radio.rs` | saved stations overlay (`R`) |
 | `views/status.rs` | footer hint line for the current context |
 | `views/help.rs` | help overlay: context first, scroll, filter row |

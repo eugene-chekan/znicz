@@ -24,7 +24,7 @@ fn mark_keys<K: Clone + PartialEq>(marks: &mut Marks<K>, keys: Vec<K>, toggle: b
 
 impl App {
     /// The focused list is on screen and takes keys, so its marks apply.
-    fn marking_list_visible(&self) -> bool {
+    pub(super) fn marking_list_visible(&self) -> bool {
         self.modal == Modal::None
             && !self.library.is_typing()
             && self.folder_prompt.is_none()

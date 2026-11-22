@@ -5,6 +5,7 @@ mod help;
 mod library;
 mod messages;
 mod now_playing;
+mod playlist_picker;
 mod playlists;
 mod queue;
 mod radio;
@@ -141,6 +142,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         Modal::Help => help::render(frame, list, app),
         Modal::Devices => devices::render_modal(frame, list, app, state),
         Modal::Playlists => playlists::render_modal(frame, list, app),
+        Modal::PlaylistPicker => playlist_picker::render_modal(frame, list, app),
         Modal::Radio => radio::render_modal(frame, list, app),
         Modal::Messages => messages::render_modal(frame, list, app),
         Modal::Update => update::render_modal(frame, list, app),

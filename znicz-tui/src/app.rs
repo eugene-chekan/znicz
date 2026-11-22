@@ -36,6 +36,7 @@ use crate::toast::Toasts;
 use crate::tui_config::{CoverProtocol, TuiConfig};
 
 mod marking;
+mod playlist_picker;
 mod settings_ui;
 use crate::update::{Release, Updates};
 use crate::views;
@@ -184,6 +185,8 @@ pub enum Modal {
     Help,
     Devices,
     Playlists,
+    /// Choose a saved playlist to append the selection to; see `playlist_picker`.
+    PlaylistPicker,
     Radio,
     Messages,
     Update,
@@ -296,6 +299,7 @@ impl Modal {
             Self::Help
                 | Self::Devices
                 | Self::Playlists
+                | Self::PlaylistPicker
                 | Self::Radio
                 | Self::Messages
                 | Self::Update
@@ -372,6 +376,11 @@ pub struct App {
     pub playlists: Vec<String>,
     pub playlist_cursor: Cursor,
     pub playlist_prompt: Option<PlaylistPrompt>,
+    /// The open `L` picker, with the items it will append.
+    pub(crate) playlist_picker: Option<playlist_picker::PlaylistPicker>,
+    /// The playlist the last `L` added to; the next picker opens on it.
+    pub(crate) last_playlist: Option<String>,
+    pub(crate) picker_list_state: ratatui::widgets::ListState,
     pub stations_path: PathBuf,
     pub stations: Vec<znicz_core::Station>,
     pub station_cursor: Cursor,
@@ -736,6 +745,9 @@ impl App {
             playlists: Vec::new(),
             playlist_cursor: Cursor::new(),
             playlist_prompt: None,
+            playlist_picker: None,
+            last_playlist: None,
+            picker_list_state: ratatui::widgets::ListState::default(),
             stations_path: znicz_library::default_stations_path()
                 .unwrap_or_else(|| temp_fallback("znicz-stations.toml")),
             stations: Vec::new(),
@@ -1136,6 +1148,7 @@ impl App {
                 self.device_cursor.step(delta, len);
             }
             Modal::Playlists => self.playlist_cursor.step(delta, self.playlists.len()),
+            Modal::PlaylistPicker => self.step_playlist_picker(delta),
             Modal::Radio => self.station_cursor.step(delta, self.stations.len()),
             Modal::Messages => {
                 self.message_cursor.step(delta, self.toasts.history_len());
@@ -1285,6 +1298,7 @@ impl App {
                         self.device_cursor.set(index, len);
                     }
                     Modal::Playlists => self.playlist_cursor.set(index, self.playlists.len()),
+                    Modal::PlaylistPicker => self.set_playlist_picker_cursor(index),
                     Modal::Radio => self.station_cursor.set(index, self.stations.len()),
                     Modal::Messages => {
                         self.message_cursor.set(index, self.toasts.history_len());
@@ -1319,6 +1333,10 @@ impl App {
         }
         if self.modal == Modal::Update {
             self.on_update_key(key);
+            return;
+        }
+        if self.modal == Modal::PlaylistPicker {
+            self.on_playlist_picker_key(key);
             return;
         }
 
@@ -1371,7 +1389,7 @@ impl App {
             return;
         }
 
-        if self.on_marking_key(key) {
+        if self.on_marking_key(key) || self.on_add_to_playlist_key(key) {
             return;
         }
 
@@ -1754,6 +1772,8 @@ impl App {
             Modal::Settings if self.settings_on_tab_bar => Context::SettingsTabs,
             Modal::Settings => Context::Settings,
             Modal::Playlists => Context::Playlists,
+            Modal::PlaylistPicker if self.picker_naming() => Context::Prompt,
+            Modal::PlaylistPicker => Context::PlaylistPicker,
             Modal::Radio => Context::Radio,
             Modal::Messages => Context::Messages,
             Modal::Update => Context::Update,
@@ -1845,6 +1865,10 @@ impl App {
     /// Close whatever modal is open, tidying what it leaves behind.
     fn close_modal(&mut self) {
         self.settings_confirm = None;
+        if self.modal == Modal::PlaylistPicker {
+            self.close_playlist_picker();
+            return;
+        }
         if self.modal == Modal::Help {
             self.modal = self.help.return_to;
             return;
@@ -2216,10 +2240,7 @@ impl App {
         let queue = self.player.state().queue;
         match write_path(&path, &queue) {
             Ok(()) => {
-                let stem = name
-                    .strip_suffix(".m3u8")
-                    .or_else(|| name.strip_suffix(".m3u"))
-                    .unwrap_or(&name);
+                let stem = playlist_stem(&name);
                 self.toasts.success(format!("saved {stem}"));
                 self.reload_playlists();
             }
@@ -2896,6 +2917,13 @@ fn default_folder_text() -> String {
         (Some(music), None) if music.is_dir() => music.display().to_string(),
         _ => "~/".to_string(),
     }
+}
+
+/// The name without its `.m3u` / `.m3u8` suffix, for messages.
+fn playlist_stem(name: &str) -> &str {
+    name.strip_suffix(".m3u8")
+        .or_else(|| name.strip_suffix(".m3u"))
+        .unwrap_or(name)
 }
 
 /// Where to keep data when the user data directory cannot be found: the
