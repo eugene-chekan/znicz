@@ -13,7 +13,9 @@ pub struct Entry {
     /// Lines before the row, in file order: comments, blank lines and any
     /// `#EXTINF` line (also kept in `extinf`).
     pub comments: Vec<String>,
-    /// The last `#EXTINF` line before the row, as written.
+    /// The last `#EXTINF` line before the row, as written. A read-only copy of
+    /// the line that is also in `comments`, kept for [`Entry::label`]. Saving
+    /// writes `comments`, so changing this field does not change the file.
     pub extinf: Option<String>,
     /// The row as written, without its line ending.
     pub location: String,
