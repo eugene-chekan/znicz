@@ -836,16 +836,13 @@ impl PlayerEngine {
                 return Ok(());
             }
             let playing = state.status != PlaybackStatus::Stopped;
-            let position = state.queue_position;
-            let was_playing_row = playing && indices.binary_search(&position).is_ok();
-            // Rows removed above the playing row move it up by one each.
-            let above = indices.iter().filter(|&&index| index < position).count();
+            let (position, hit_playing_row) = after_removing(state.queue_position, &indices);
             let items = state.queue.items_mut();
             for &index in indices.iter().rev() {
                 items.remove(index);
             }
-            state.queue_position = position - above;
-            was_playing_row
+            state.queue_position = position;
+            playing && hit_playing_row
         };
 
         self.event_tx.send(PlayerEvent::QueueChanged).ok();
@@ -1145,11 +1142,19 @@ pub(crate) fn moved_position(position: usize, from: usize, to: usize) -> usize {
     }
 }
 
+/// Where the playing row sits once `removed` (sorted, no repeats) rows are
+/// gone, and whether the playing row is one of them. A row that was removed
+/// hands its index to the row after it, so the index can be past the end.
+pub(crate) fn after_removing(position: usize, removed: &[usize]) -> (usize, bool) {
+    let above = removed.iter().filter(|&&index| index < position).count();
+    (position - above, removed.binary_search(&position).is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         Arc, AudioConfig, AudioDecoder, Crossfade, Duration, FadeTimes, PlayerEngine, PlayerHandle,
-        PlayerState, RwLock, moved_position, spawn_player,
+        PlayerState, RwLock, after_removing, moved_position, spawn_player,
     };
     use crate::player::commands::Command;
     use crate::player::state::QueueItem;
@@ -1223,6 +1228,28 @@ mod tests {
             .expect("remove");
         assert_eq!(player.state().queue, files(&["b"]));
         assert_eq!(revision(&player), before + 1);
+    }
+
+    #[test]
+    fn removing_rows_above_the_playing_row_moves_it_up() {
+        // Queue of 5, playing row 3; remove rows 1 and 3.
+        assert_eq!(after_removing(3, &[1, 3]), (2, true));
+    }
+
+    #[test]
+    fn removing_the_playing_row_and_the_last_row_leaves_the_index_past_the_end() {
+        // Rows 3 and 4 go, so the index stays at 3 (the caller parks it on row 2).
+        assert_eq!(after_removing(3, &[3, 4]), (3, true));
+    }
+
+    #[test]
+    fn removing_a_row_above_the_playing_row_is_not_the_playing_row() {
+        assert_eq!(after_removing(3, &[0]), (2, false));
+    }
+
+    #[test]
+    fn removing_rows_below_the_playing_row_leaves_it_where_it_is() {
+        assert_eq!(after_removing(1, &[3, 4]), (1, false));
     }
 
     #[test]

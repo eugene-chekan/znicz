@@ -455,6 +455,51 @@ fn next_returns_with_the_new_track_playing() {
     assert_eq!(state.current_track.and_then(|t| t.path), Some(b));
 }
 
+/// Removing rows above and at the playing row keeps the same track playing:
+/// the index moves up past the removed rows, and the next row plays in its place.
+#[test]
+fn removing_rows_around_the_playing_row_keeps_playing() {
+    if skip_hardware_playback() {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let wavs: Vec<std::path::PathBuf> = (0..5)
+        .map(|n| {
+            let wav = dir.path().join(format!("{n}.wav"));
+            write_silent_wav(&wav, 44_100, 2, 3);
+            wav
+        })
+        .collect();
+    let (player, _thread) = spawn_player(AudioConfig::default());
+    player
+        .send_blocking(Command::ReplaceQueue {
+            items: wavs
+                .iter()
+                .cloned()
+                .map(znicz_core::QueueItem::file)
+                .collect(),
+            position: 3,
+        })
+        .expect("queue");
+    player
+        .send_blocking(Command::QueuePlayIndex(3))
+        .expect("play");
+    std::thread::sleep(Duration::from_millis(300));
+
+    player
+        .send_blocking(Command::QueueRemoveMany(vec![1, 3]))
+        .expect("remove");
+
+    let state = player.state();
+    assert_eq!(state.queue_position, 2);
+    assert_eq!(state.status, znicz_core::PlaybackStatus::Playing);
+    assert_eq!(
+        state.current_track.and_then(|t| t.path),
+        Some(wavs[4].clone())
+    );
+    player.send(Command::Stop).ok();
+}
+
 /// Write a silent PCM WAV file.
 fn write_silent_wav(path: &Path, sample_rate: u32, channels: u16, seconds: u32) {
     use std::io::Write;
