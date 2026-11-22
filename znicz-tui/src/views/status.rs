@@ -16,9 +16,15 @@ use crate::update::Release;
 pub fn render_footer(frame: &mut Frame, area: Rect, app: &mut App) {
     let context = app.context();
     let unread = app.toasts.unread_alerts().map(|(count, _)| count);
-    let labels: Vec<FooterLabel> = keys::context_hints(context)
-        .iter()
-        .map(|hint| display_label(*hint, unread))
+    // `N marked · X clear` leads while the focused list has marks.
+    let labels: Vec<FooterLabel> = app
+        .marks_footer()
+        .into_iter()
+        .chain(
+            keys::context_hints(context)
+                .iter()
+                .map(|hint| display_label(*hint, unread)),
+        )
         .collect();
     let more = keys::more_hint(context).map(FooterLabel::from);
     let has_more = more.is_some();

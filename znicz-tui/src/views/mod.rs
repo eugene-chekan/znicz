@@ -32,6 +32,7 @@ use crate::toast::Level;
 pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     app.hits = HitMap::default();
     app.refresh_playing(state);
+    app.sync_queue_marks(state.queue.revision());
     app.poll_library();
     let area = frame.area();
     let transport = crate::layout::transport_height(area.height);

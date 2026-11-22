@@ -87,10 +87,11 @@ pub fn render(
                 width.saturating_sub(fixed),
             );
 
-            let marker = if is_playing {
-                now_playing::status_symbol(state.status)
-            } else {
-                " "
+            // Two cells: a marked row shows `●`, the playing row its status symbol.
+            let gutter = match (app.queue_marks.is_marked(&i), is_playing) {
+                (true, _) => "● ".to_string(),
+                (false, true) => format!("{:<2}", now_playing::status_symbol(state.status)),
+                (false, false) => "  ".to_string(),
             };
             let name_style = if is_playing {
                 theme::playing()
@@ -107,7 +108,7 @@ pub fn render(
                     format!("{:>width$} ", i + 1, width = index_width),
                     theme::dim(),
                 ),
-                Span::styled(format!("{marker:<2}"), theme::playing()),
+                Span::styled(gutter, theme::playing()),
                 Span::styled(label, name_style),
                 Span::raw(" ".repeat(pad)),
                 Span::styled(time, theme::dim()),

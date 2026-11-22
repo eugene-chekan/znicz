@@ -185,6 +185,12 @@ is drawn depends on config and width:
 title-matched tracks. **Enter** on an artist or album leaves search and focuses
 that entity in browse; **Enter** on a track plays it. `a` queues the selection;
 `A` queues everything listed (`A` in search queues title-matched tracks only).
+`x` marks the track under the cursor (an album or artist row marks its tracks);
+Shift-↑ / Shift-↓ mark while moving; `X` drops every mark. Marked tracks show `●`,
+and while any are marked the footer reads `N marked · X clear`. With marks, `a`
+queues the marked tracks in the order they were marked, then clears them. Esc
+drops the marks before it goes back a level. Marks are kept by track, so tracks
+from several albums can be collected.
 While the prompt is open, Left and Right move the caret. Queries go straight to
 SQLite. See [Library](Library.md).
 
@@ -244,7 +250,9 @@ no duration (`—`).
 playing. `d` on the playing row starts the next remaining one, or stops if
 that was the last row. `Alt-↑` / `Alt-↓` move the highlighted row (the cursor
 follows it, the playing track keeps playing, and the ends do nothing). It works
-with the drawer focused on Browse or Stage. An older running player answers with
+with the drawer focused on Browse or Stage. `x`, Shift-↑ / Shift-↓ and `X` mark
+rows as in the library; `d` with marks removes them all in one revision. A queue
+change made elsewhere drops the marks, since they are keyed by row. An older running player answers with
 a hint to run `znicz player stop`.
 
 `+` / `-` change volume by 1 % (snapped to whole percent). The volume bar has

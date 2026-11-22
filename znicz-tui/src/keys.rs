@@ -194,10 +194,13 @@ pub const NAVIGATION: &[Binding] = &[
 
 pub const QUEUE: &[Binding] = &[
     b("Enter", "play the selected track"),
-    b("d / Del", "remove from the queue"),
+    b("d / Del", "remove marked rows, or the selected"),
     b("C", "clear the queue"),
     b("o", "jump to the playing track"),
     b("Alt-↑ / Alt-↓", "move the row up / down"),
+    b("x", "mark / unmark the row"),
+    b("Shift-↑ / Shift-↓", "mark while moving"),
+    b("X", "drop all marks"),
 ];
 
 pub const LIBRARY: &[Binding] = &[
@@ -205,12 +208,15 @@ pub const LIBRARY: &[Binding] = &[
     b("Enter", "open / expand, or play track"),
     b("Space / o", "expand or collapse (tree)"),
     b("Tab / Shift-Tab", "next / previous column"),
-    b("a", "add selection to the queue"),
+    b("a", "add marked tracks, or the selection"),
     b("A", "add everything listed"),
+    b("x", "mark / unmark the track or album"),
+    b("Shift-↑ / Shift-↓", "mark while moving"),
+    b("X", "drop all marks"),
     b("J", "jump to the playing track"),
     b("F", "add a music folder"),
     b("U", "rescan music folders"),
-    b("Esc", "back one browse level"),
+    b("Esc", "drop marks, or back one browse level"),
 ];
 
 pub const DEVICES: &[Binding] = &[

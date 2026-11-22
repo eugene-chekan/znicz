@@ -1,5 +1,6 @@
 //! The library pane: artist-first browse (columns / tree / paging), search, all-tracks.
 
+use std::path::PathBuf;
 use std::time::Duration;
 
 use ratatui::Frame;
@@ -13,6 +14,7 @@ use crate::app::{App, Focus};
 use crate::format;
 use crate::hit::ListHit;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, LibraryPane, Mode, RowContext, TreeRow};
+use crate::marks::Marks;
 use crate::playing::PlayingRef;
 use crate::theme;
 use crate::views;
@@ -123,6 +125,7 @@ fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) {
     app.hits.library_albums = Some(hit);
 
     let tracks = app.library.tracks();
+    let marks = &app.library_marks;
     // Computed once: the numbering reads the whole track list.
     let context = app.library.track_context();
     let strip = parts[2].width.saturating_sub(2) as usize;
@@ -134,7 +137,7 @@ fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) {
         focused && app.library.column_focus() == ColumnFocus::Tracks,
         tracks.len(),
         app.library.selected_track_index(),
-        |i| track_row(&tracks[i], context, strip, 0, playing.as_ref()),
+        |i| track_row(&tracks[i], context, strip, 0, playing.as_ref(), marks),
     );
     app.hits.library_tracks = Some(hit);
 }
@@ -234,6 +237,7 @@ fn render_tree(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, focus
     let summary = format!("{count} rows");
     let block = views::pane_block(&title, focused, Some(summary));
     let library = &app.library;
+    let marks = &app.library_marks;
     let hit = draw_list(
         frame,
         area,
@@ -250,6 +254,7 @@ fn render_tree(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, focus
                 strip,
                 library.offset_for_row(i, selected),
                 playing.as_ref(),
+                marks,
             )
         },
     );
@@ -263,6 +268,7 @@ fn tree_row(
     strip: usize,
     offset: usize,
     playing: Option<&PlayingRef>,
+    marks: &Marks<PathBuf>,
 ) -> ListItem<'static> {
     match row {
         TreeRow::Artist { artist, expanded } => {
@@ -302,7 +308,13 @@ fn tree_row(
             let indent = "  ".repeat(*depth);
             let track = library.tree_track_cache_get(album_key, *index);
             let mark = track.is_some_and(|t| playing.is_some_and(|p| p.is_track(t)));
-            let lead = if mark { "▶ " } else { "" };
+            let marked = track.is_some_and(|t| marks.is_marked(&t.path));
+            let lead = match (marked, mark) {
+                (true, true) => "●▶ ",
+                (true, false) => "● ",
+                (false, true) => "▶ ",
+                (false, false) => "",
+            };
             let middle = match track {
                 Some(t) => format!("{indent}{lead}{}", LibraryPane::track_middle(t, context)),
                 None => format!("{indent}?"),
@@ -370,6 +382,7 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
     let block = views::pane_block(&title, focused, Some(summary));
     let selected = app.library.selected_index(strip);
     let library = &app.library;
+    let marks = &app.library_marks;
     let hit = match library.paging_level() {
         ColumnFocus::Artists => {
             let artists = library.artists();
@@ -431,6 +444,7 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
                         strip,
                         library.offset_for_row(i, selected),
                         playing.as_ref(),
+                        marks,
                     )
                 },
             )
@@ -465,6 +479,7 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
     let block = views::pane_block(&title, focused, Some(summary));
     let selected = app.library.selected_index(strip);
     let library = &app.library;
+    let marks = &app.library_marks;
     let hit = match library.mode() {
         Mode::Search(_) => {
             let hits = library.search_hits();
@@ -482,6 +497,7 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
                         strip,
                         library.offset_for_row(i, selected),
                         playing.as_ref(),
+                        marks,
                     )
                 },
             )
@@ -503,6 +519,7 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
                         strip,
                         library.offset_for_row(i, selected),
                         playing.as_ref(),
+                        marks,
                     )
                 },
             )
@@ -565,6 +582,7 @@ fn hit_row(
     strip: usize,
     offset: usize,
     playing: Option<&PlayingRef>,
+    marks: &Marks<PathBuf>,
 ) -> ListItem<'static> {
     match hit {
         SearchHit::Artist(artist) => {
@@ -579,7 +597,9 @@ fn hit_row(
             let middle = marked(LibraryPane::album_middle(album, RowContext::Flat), mark);
             list_item(&middle, &right, strip, offset, mark)
         }
-        SearchHit::Track(track) => track_row(track, RowContext::Flat, strip, offset, playing),
+        SearchHit::Track(track) => {
+            track_row(track, RowContext::Flat, strip, offset, playing, marks)
+        }
     }
 }
 
@@ -618,11 +638,19 @@ fn track_row(
     strip: usize,
     offset: usize,
     playing: Option<&PlayingRef>,
+    marks: &Marks<PathBuf>,
 ) -> ListItem<'static> {
     let mark = playing.is_some_and(|p| p.is_track(track));
     let middle = LibraryPane::track_middle(track, context);
-    // The number now leads the title, so this column is only the playing marker.
-    let marker = if mark { " ▶ " } else { TRACK_MARKER_BLANK };
+    // The number now leads the title, so this column is only the markers: `●` when
+    // marked, then the playing marker.
+    let marked = if marks.is_marked(&track.path) {
+        "●"
+    } else {
+        " "
+    };
+    let playing_mark = if mark { "▶" } else { " " };
+    let marker = format!("{marked}{playing_mark} ");
     let time = format::duration_opt(track.duration_secs.map(Duration::from_secs_f64));
     let right = format!("{marker}{time}");
     list_item(&middle, &right, strip, offset, mark)
@@ -682,12 +710,12 @@ fn search_album_fixed(album: &AlbumSummary) -> usize {
     format!("{} · album", album_right(album)).chars().count() + 2
 }
 
-/// Three cells before a track's duration: the playing marker, or blanks.
-const TRACK_MARKER_BLANK: &str = "   ";
+/// Three cells before a track's duration: the mark and the playing marker, or blanks.
+const TRACK_MARKER_WIDTH: usize = 3;
 
 fn track_fixed(track: &Track) -> usize {
     let time = format::duration_opt(track.duration_secs.map(Duration::from_secs_f64));
-    TRACK_MARKER_BLANK.len() + time.chars().count() + 2
+    TRACK_MARKER_WIDTH + time.chars().count() + 2
 }
 
 /// Width available for the title column after reserving fixed right-side columns.

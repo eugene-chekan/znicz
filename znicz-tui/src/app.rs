@@ -29,11 +29,13 @@ use crate::keys::Context;
 use crate::layout;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, Item, LibraryPane, Mode};
 use crate::line_edit::LineEdit;
+use crate::marks::Marks;
 use crate::meta::{Entry, MetaCache};
 use crate::settings::{Row, SettingsValues, Tab};
 use crate::toast::Toasts;
 use crate::tui_config::{CoverProtocol, TuiConfig};
 
+mod marking;
 mod settings_ui;
 use crate::update::{Release, Updates};
 use crate::views;
@@ -351,6 +353,12 @@ pub struct App {
     pub queue_title_slot: usize,
     pub queue_cursor: Cursor,
     pub library: LibraryPane,
+    /// Library tracks marked with `x`, keyed by path, in the order they were marked.
+    pub(crate) library_marks: Marks<PathBuf>,
+    /// Queue rows marked with `x`, keyed by queue index.
+    pub(crate) queue_marks: Marks<usize>,
+    /// The queue revision `queue_marks` were made at; a new revision clears them.
+    pub(crate) queue_marks_revision: u64,
     pub hits: HitMap,
     /// The cover settings the Stage shows while an overlay covers the cover:
     /// changes (Settings, a new stream cover) wait until it closes, because a
@@ -715,6 +723,9 @@ impl App {
             queue_title_slot: 0,
             queue_cursor: Cursor::new(),
             library: LibraryPane::new(library),
+            library_marks: Marks::default(),
+            queue_marks: Marks::default(),
+            queue_marks_revision: 0,
             hits: HitMap::default(),
             stage_frozen: None,
             devices: load_output_devices(),
@@ -1295,6 +1306,7 @@ impl App {
     ///
     /// Public so the bindings can be driven from tests without a real terminal.
     pub fn on_key(&mut self, key: KeyEvent) {
+        self.drop_stale_queue_marks();
         self.handle_key(key);
         self.drop_removal_outside_settings();
     }
@@ -1359,6 +1371,10 @@ impl App {
             return;
         }
 
+        if self.on_marking_key(key) {
+            return;
+        }
+
         if self.on_global_key(key) {
             return;
         }
@@ -1397,6 +1413,10 @@ impl App {
     }
 
     fn on_esc(&mut self) {
+        // Esc first drops the focused list's marks; a second Esc goes back as before.
+        if self.clear_marks_on_esc() {
+            return;
+        }
         // Esc cancels the typed value and leaves Settings open.
         if self.modal == Modal::Settings && self.settings_prompt.is_some() {
             self.settings_prompt = None;
@@ -2256,6 +2276,9 @@ impl App {
                 }
             }
             KeyCode::Char('d') | KeyCode::Delete => {
+                if self.remove_marked_rows() {
+                    return;
+                }
                 if let Some(index) = self.queue_cursor.selected(state.queue.len()) {
                     self.apply(
                         Command::QueueRemove(index),
@@ -2283,7 +2306,10 @@ impl App {
             KeyCode::Char('/') => self.library.begin_search(),
             KeyCode::Enter => self.library_enter(),
             KeyCode::Char('a') => {
-                let tracks = self.library.selected_tracks(strip);
+                let tracks = match self.take_marked_tracks() {
+                    Some(tracks) => tracks,
+                    None => self.library.selected_tracks(strip),
+                };
                 self.enqueue(tracks);
             }
             KeyCode::Char('A') => {
