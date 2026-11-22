@@ -3,6 +3,7 @@ mod audioaddict;
 pub mod cover;
 mod cover_fetch;
 pub mod error;
+pub mod fs_util;
 pub mod library_host;
 pub mod metadata;
 pub mod player;

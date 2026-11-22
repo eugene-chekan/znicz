@@ -236,22 +236,7 @@ impl Document {
             out.push_str(self.newline);
         }
 
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let file_name = self
-            .path
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let tmp = self
-            .path
-            .with_file_name(format!(".{file_name}.{}.tmp", std::process::id()));
-        fs::write(&tmp, out)?;
-        if let Err(err) = fs::rename(&tmp, &self.path) {
-            let _ = fs::remove_file(&tmp);
-            return Err(err.into());
-        }
+        crate::fs_util::write_atomically(&self.path, &out)?;
         Ok(())
     }
 }
@@ -396,6 +381,36 @@ mod tests {
         );
         let doc = Document::load(&dir.path().join("evening.m3u")).unwrap();
         assert_eq!(doc.entries().len(), 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn saving_through_a_symlink_keeps_the_link_and_the_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = dir_with(&["song a.flac"]);
+        let real_dir = dir.path().join("real");
+        fs::create_dir(&real_dir).unwrap();
+        let target = real_dir.join("mix.m3u");
+        fs::write(&target, "#EXTM3U\n").unwrap();
+        fs::set_permissions(&target, fs::Permissions::from_mode(0o640)).unwrap();
+        let link = dir.path().join("mix.m3u");
+        std::os::unix::fs::symlink(&target, &link).unwrap();
+
+        let mut doc = Document::load(&link).unwrap();
+        doc.append(&[crate::QueueItem::file(dir.path().join("song a.flac"))]);
+        doc.save().unwrap();
+
+        assert!(fs::symlink_metadata(&link).unwrap().is_symlink());
+        assert_eq!(
+            fs::metadata(&target).unwrap().permissions().mode() & 0o777,
+            0o640
+        );
+        assert_eq!(Document::load(&target).unwrap().entries().len(), 1);
+        let names: Vec<_> = fs::read_dir(&real_dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, vec!["mix.m3u".to_string()]);
     }
 
     #[test]

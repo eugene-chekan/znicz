@@ -621,8 +621,7 @@ fn ensure_default_config_at(path: &Path) -> std::io::Result<bool> {
     if std::fs::symlink_metadata(path).is_ok() {
         return Ok(false);
     }
-    znicz_tui::config_file::write_atomically(path, DEFAULT_CONFIG)
-        .map_err(std::io::Error::other)?;
+    znicz_core::fs_util::write_atomically(path, DEFAULT_CONFIG)?;
     Ok(true)
 }
 
@@ -655,7 +654,7 @@ struct InitOutcome {
 /// `force`, which first copies it to `<path>.bak`.
 fn init_config(path: &Path, force: bool) -> Result<InitOutcome, String> {
     if std::fs::symlink_metadata(path).is_err() {
-        znicz_tui::config_file::write_atomically(path, DEFAULT_CONFIG)?;
+        znicz_core::fs_util::write_atomically(path, DEFAULT_CONFIG).map_err(|e| e.to_string())?;
         return Ok(InitOutcome { backup: None });
     }
     if !force {
@@ -666,7 +665,7 @@ fn init_config(path: &Path, force: bool) -> Result<InitOutcome, String> {
     }
     let backup = backup_path(path);
     std::fs::copy(path, &backup).map_err(|e| format!("cannot back up {}: {e}", path.display()))?;
-    znicz_tui::config_file::write_atomically(path, DEFAULT_CONFIG)?;
+    znicz_core::fs_util::write_atomically(path, DEFAULT_CONFIG).map_err(|e| e.to_string())?;
     Ok(InitOutcome {
         backup: Some(backup),
     })

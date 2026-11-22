@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 use toml_edit::{DocumentMut, Item, Table, Value};
+use znicz_core::fs_util::write_atomically;
 
 #[derive(Debug, Clone)]
 pub struct ConfigFile {
@@ -43,7 +44,7 @@ impl ConfigFile {
         if table.remove(key).is_none() {
             return Ok(());
         }
-        write_atomically(&self.path, &doc.to_string())
+        write_atomically(&self.path, &doc.to_string()).map_err(|e| e.to_string())
     }
 
     fn set(&self, section: &str, key: &str, new: Value) -> Result<(), String> {
@@ -79,7 +80,7 @@ impl ConfigFile {
         let parts: Vec<&str> = section.split('.').collect();
         let table = create_table(doc.as_table_mut(), &parts, section)?;
         change(table);
-        write_atomically(&self.path, &doc.to_string())
+        write_atomically(&self.path, &doc.to_string()).map_err(|e| e.to_string())
     }
 }
 
@@ -151,38 +152,6 @@ impl ConfigProblem {
             }
         }
     }
-}
-
-/// Write `text` next to `path`, then rename it over `path`. Creates the parent
-/// directory when it is missing.
-///
-/// When `path` is a symlink (a dotfiles link, say), the write goes to the
-/// resolved target so the link is kept rather than replaced by a regular file.
-pub fn write_atomically(path: &Path, text: &str) -> Result<(), String> {
-    let is_link = std::fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink());
-    let target = if is_link {
-        std::fs::canonicalize(path).map_err(|e| e.to_string())?
-    } else {
-        path.to_path_buf()
-    };
-    if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
-        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    }
-    let mut tmp_name = target.file_name().unwrap_or_default().to_os_string();
-    tmp_name.push(".tmp");
-    let tmp = target.with_file_name(tmp_name);
-    let result = (|| {
-        std::fs::write(&tmp, text)?;
-        // The temp file starts with the default mode; keep the user's mode.
-        if let Ok(meta) = std::fs::metadata(&target) {
-            std::fs::set_permissions(&tmp, meta.permissions())?;
-        }
-        std::fs::rename(&tmp, &target)
-    })();
-    result.map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        e.to_string()
-    })
 }
 
 #[cfg(test)]
