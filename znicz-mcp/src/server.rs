@@ -784,11 +784,21 @@ impl ZniczMcpServer {
         &self,
         Parameters(params): Parameters<AddToPlaylistParams>,
     ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let items: Vec<znicz_core::QueueItem> = params
+        if params.paths.is_empty() {
+            return Err(McpError::invalid_params("no paths given", None));
+        }
+        if !params.create && saved_path(&self.playlists_dir, &params.name).is_none() {
+            return Err(McpError::invalid_params(
+                format!("no playlist named {:?}", params.name),
+                None,
+            ));
+        }
+        let items = params
             .paths
             .iter()
-            .map(znicz_core::QueueItem::file_or_http_url)
-            .collect();
+            .map(|path| znicz_core::checked_item(path))
+            .collect::<Result<Vec<_>, String>>()
+            .map_err(|e| McpError::invalid_params(e, None))?;
         let added = append_to_saved(&self.playlists_dir, &params.name, &items, params.create)
             .map_err(Self::map_io)?;
         Self::json_result(&serde_json::json!({ "playlist": params.name, "added": added }))
@@ -1910,6 +1920,74 @@ mod tests {
             }))
             .expect("create");
         assert!(dir.path().join("evening.m3u").is_file());
+    }
+
+    #[test]
+    fn add_to_playlist_refuses_a_missing_file_and_writes_nothing() {
+        let (server, dir) = playlist_server();
+        std::fs::write(dir.path().join("evening.m3u"), "#EXTM3U\n").unwrap();
+
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "evening".into(),
+            paths: vec!["gone.flac".into()],
+            create: false,
+        }));
+        match result {
+            Err(err) => {
+                assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}");
+                assert!(err.message.contains("gone.flac"), "{err:?}");
+            }
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("evening.m3u")).unwrap(),
+            "#EXTM3U\n"
+        );
+    }
+
+    #[test]
+    fn add_to_playlist_refuses_an_ftp_url() {
+        let (server, dir) = playlist_server();
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "night".into(),
+            paths: vec!["ftp://example.com/x.mp3".into()],
+            create: true,
+        }));
+        match result {
+            Err(err) => assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}"),
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+        assert!(!dir.path().join("night.m3u").exists());
+    }
+
+    #[test]
+    fn add_to_playlist_refuses_an_empty_list() {
+        let (server, dir) = playlist_server();
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "evening".into(),
+            paths: Vec::new(),
+            create: true,
+        }));
+        match result {
+            Err(err) => assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}"),
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+        assert!(!dir.path().join("evening.m3u").exists());
+    }
+
+    #[test]
+    fn add_to_unknown_playlist_without_create_is_invalid_params() {
+        let (server, dir) = playlist_server();
+        let track = touch_track(dir.path(), "a.flac");
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "evening".into(),
+            paths: vec![track.to_string_lossy().into_owned()],
+            create: false,
+        }));
+        match result {
+            Err(err) => assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}"),
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
     }
 
     #[test]

@@ -249,6 +249,22 @@ impl Document {
     }
 }
 
+/// One `playlist add` input as a row: an http(s) URL becomes a stream, an
+/// existing file becomes its absolute path. Anything else is refused, and the
+/// message names the input.
+pub fn checked_item(input: &str) -> std::result::Result<QueueItem, String> {
+    if is_http_url(input) {
+        return Ok(QueueItem::stream(input, input));
+    }
+    let path = Path::new(input);
+    if !path.is_file() {
+        return Err(format!("{input} is not an existing file or an http(s) URL"));
+    }
+    std::path::absolute(path)
+        .map(QueueItem::file)
+        .map_err(|e| format!("{input}: {e}"))
+}
+
 /// Append `items` to the saved playlist `name` in `dir`, and return how many
 /// were added. A name with no file is an error unless `create` is set.
 pub fn append_to_saved(dir: &Path, name: &str, items: &[QueueItem], create: bool) -> Result<usize> {
@@ -370,6 +386,28 @@ mod tests {
             .map(|e| e.unwrap().file_name())
             .collect();
         assert_eq!(names, vec![std::ffi::OsString::from("mix.m3u")]);
+    }
+
+    #[test]
+    fn checked_item_takes_urls_and_existing_files_only() {
+        assert_eq!(
+            checked_item("https://example.com/live").unwrap(),
+            crate::QueueItem::stream("https://example.com/live", "https://example.com/live")
+        );
+        // The crate's own Cargo.toml exists relative to the test's working dir.
+        let item = checked_item("Cargo.toml").unwrap();
+        let path = item.as_path().expect("a file row").to_path_buf();
+        assert!(path.is_absolute(), "{path:?}");
+        assert!(path.ends_with("Cargo.toml"), "{path:?}");
+
+        let missing = checked_item("gone.flac").unwrap_err();
+        assert!(missing.contains("gone.flac"), "{missing}");
+        let ftp = checked_item("ftp://example.com/x.mp3").unwrap_err();
+        assert!(ftp.contains("ftp://example.com/x.mp3"), "{ftp}");
+        let dir = dir_with(&[]);
+        let folder = dir.path().to_string_lossy().into_owned();
+        let err = checked_item(&folder).unwrap_err();
+        assert!(err.contains(&folder), "{err}");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 mod document;
 
-pub use document::{Document, Entry, append_to_saved};
+pub use document::{Document, Entry, append_to_saved, checked_item};
 
 use crate::error::{Result, ZniczError};
 use crate::player::commands::Command;

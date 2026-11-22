@@ -35,9 +35,9 @@ pub use player::state::{
     TrackInfo,
 };
 pub use playlist::{
-    Document, Entry, LoadResult, append_to_saved, apply_to_player, copy_saved, list_saved,
-    load_path, parse, remove_saved, rename_saved, sanitize_stem, saved_path, skipped_notice,
-    write_path, write_text,
+    Document, Entry, LoadResult, append_to_saved, apply_to_player, checked_item, copy_saved,
+    list_saved, load_path, parse, remove_saved, rename_saved, sanitize_stem, saved_path,
+    skipped_notice, write_path, write_text,
 };
 pub use session::{
     SESSION_SAVE_DEBOUNCE, Session, apply as apply_session, load as load_session,
