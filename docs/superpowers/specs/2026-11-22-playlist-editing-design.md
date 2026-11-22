@@ -89,8 +89,11 @@ row; in the library an album or artist row means all its tracks (as `a`).
 - Queue: marks are kept by row; any change to the queue (a new revision)
   clears them.
 - Playlist view: marks are kept by row; any edit clears them.
-- With marks, `a`, `L` and (queue, playlist view) `d` act on the marked rows,
-  in their order in the list; then the marks clear. Without marks they act on
+- With marks, `a`, `L` and (queue, playlist view) `d` act on the marked rows
+  (library: in the order they were marked, since they can come from several
+  albums; queue and playlist view: in list order); then the marks clear.
+- In the library the `●` shows on track rows. An album or artist row has no
+  mark of its own: marking it marks its tracks. Without marks they act on
   the highlighted row as today.
 - Esc also clears the marks before anything else it would do (going back,
   closing).
