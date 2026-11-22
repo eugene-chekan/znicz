@@ -105,6 +105,7 @@ pub fn fade_out_time(command: &Command, times: &FadeTimes, playback: Playback) -
         | Command::ReplaceQueue { .. } => times.track,
         Command::SetDevice(_) if playback.decoding => times.track,
         Command::QueueRemove(index) if *index == playback.position => times.track,
+        Command::QueueRemoveMany(indices) if indices.contains(&playback.position) => times.track,
         _ => return None,
     };
     (!time.is_zero()).then_some(time)
@@ -216,6 +217,23 @@ mod tests {
                 "{command:?}"
             );
         }
+    }
+
+    #[test]
+    fn removing_rows_fades_only_when_the_playing_row_is_among_them() {
+        let t = FadeTimes::default();
+        assert_eq!(
+            fade_out_time(&Command::QueueRemoveMany(vec![0, 2]), &t, PLAYING),
+            Some(t.track)
+        );
+        assert_eq!(
+            fade_out_time(&Command::QueueRemoveMany(vec![0, 1]), &t, PLAYING),
+            None
+        );
+        assert_eq!(
+            fade_out_time(&Command::QueueRemoveMany(vec![2]), &t, SILENT),
+            None
+        );
     }
 
     #[test]

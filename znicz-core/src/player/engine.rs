@@ -420,6 +420,7 @@ impl PlayerEngine {
             }
             Command::QueuePlayIndex(index) => self.play_queue_index(index, true)?,
             Command::QueueRemove(index) => self.remove_from_queue(index)?,
+            Command::QueueRemoveMany(indices) => self.remove_many_from_queue(indices)?,
             Command::QueueMove { from, to } => self.move_in_queue(from, to)?,
             Command::ReplaceQueue { items, position } => self.replace_queue(items, position)?,
             Command::SetRepeat(mode) => {
@@ -821,36 +822,55 @@ impl PlayerEngine {
     }
 
     fn remove_from_queue(&mut self, index: usize) -> Result<()> {
+        self.remove_many_from_queue(vec![index])
+    }
+
+    /// Remove several rows as one change. Indices past the end are ignored.
+    fn remove_many_from_queue(&mut self, mut indices: Vec<usize>) -> Result<()> {
+        indices.sort_unstable();
+        indices.dedup();
         let playing_removed = {
             let mut state = self.state.write().unwrap();
-            if index >= state.queue.len() {
+            indices.retain(|&index| index < state.queue.len());
+            if indices.is_empty() {
                 return Ok(());
             }
             let playing = state.status != PlaybackStatus::Stopped;
-            let was_playing_row = index == state.queue_position && playing;
-            state.queue.items_mut().remove(index);
-            if index < state.queue_position {
-                state.queue_position -= 1;
+            let position = state.queue_position;
+            let was_playing_row = playing && indices.binary_search(&position).is_ok();
+            // Rows removed above the playing row move it up by one each.
+            let above = indices.iter().filter(|&&index| index < position).count();
+            let items = state.queue.items_mut();
+            for &index in indices.iter().rev() {
+                items.remove(index);
             }
+            state.queue_position = position - above;
             was_playing_row
         };
 
         self.event_tx.send(PlayerEvent::QueueChanged).ok();
 
         if playing_removed {
-            self.stop()?;
-            let (pos, len) = {
-                let state = self.state.read().unwrap();
-                (state.queue_position, state.queue.len())
-            };
-            if pos < len {
-                self.play_queue_index(pos, true)?;
-            } else {
-                self.state.write().unwrap().queue_position = len.saturating_sub(1);
-            }
+            self.restart_after_playing_row_removed()?;
         }
 
         self.emit_state_changed();
+        Ok(())
+    }
+
+    /// The playing row was removed: stop, then play the row now in its place,
+    /// or park the index on the last row when there is none.
+    fn restart_after_playing_row_removed(&mut self) -> Result<()> {
+        self.stop()?;
+        let (pos, len) = {
+            let state = self.state.read().unwrap();
+            (state.queue_position, state.queue.len())
+        };
+        if pos < len {
+            self.play_queue_index(pos, true)?;
+        } else {
+            self.state.write().unwrap().queue_position = len.saturating_sub(1);
+        }
         Ok(())
     }
 
@@ -1189,6 +1209,32 @@ mod tests {
 
         assert_eq!(revision(&player), before + 1);
         assert_eq!(player.state().queue, files(&["b", "c", "a"]));
+    }
+
+    #[test]
+    fn removing_several_rows_is_one_revision() {
+        let player = player();
+        player
+            .send_blocking(Command::QueueAdd(files(&["a", "b", "c", "d"])))
+            .expect("add");
+        let before = revision(&player);
+        player
+            .send_blocking(Command::QueueRemoveMany(vec![3, 0, 2]))
+            .expect("remove");
+        assert_eq!(player.state().queue, files(&["b"]));
+        assert_eq!(revision(&player), before + 1);
+    }
+
+    #[test]
+    fn rows_past_the_end_are_ignored() {
+        let player = player();
+        player
+            .send_blocking(Command::QueueAdd(files(&["a", "b"])))
+            .expect("add");
+        player
+            .send_blocking(Command::QueueRemoveMany(vec![1, 9]))
+            .expect("remove");
+        assert_eq!(player.state().queue, files(&["a"]));
     }
 
     #[test]

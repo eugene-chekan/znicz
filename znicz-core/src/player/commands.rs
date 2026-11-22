@@ -48,6 +48,9 @@ pub enum Command {
     QueuePlayIndex(usize),
     /// Drop one queue entry.
     QueueRemove(usize),
+    /// Drop several queue entries at once, as one change. Indices past the
+    /// end are ignored.
+    QueueRemoveMany(Vec<usize>),
     /// Move one queue row to another index (both 0-based, as the queue is
     /// before the move). The playing row stays the playing row.
     QueueMove {
