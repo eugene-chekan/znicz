@@ -140,6 +140,9 @@ pub struct Document {
     bom: bool,
     /// `\r\n` when the file used Windows line endings, else `\n`.
     newline: &'static str,
+    /// The file ends with a line break (or is empty). Without one, the last
+    /// line is saved without one too.
+    final_newline: bool,
 }
 
 impl Document {
@@ -154,6 +157,7 @@ impl Document {
             trailing: body.trailing,
             bom: text.starts_with('\u{feff}'),
             newline: if text.contains("\r\n") { "\r\n" } else { "\n" },
+            final_newline: text.is_empty() || text.ends_with('\n'),
         })
     }
 
@@ -165,6 +169,7 @@ impl Document {
             trailing: Vec::new(),
             bom: false,
             newline: "\n",
+            final_newline: true,
         }
     }
 
@@ -236,6 +241,9 @@ impl Document {
             out.push_str(self.newline);
         }
 
+        if !self.final_newline && out.ends_with(self.newline) {
+            out.truncate(out.len() - self.newline.len());
+        }
         crate::fs_util::write_atomically(&self.path, &out)?;
         Ok(())
     }
@@ -411,6 +419,45 @@ mod tests {
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         assert_eq!(names, vec!["mix.m3u".to_string()]);
+    }
+
+    #[test]
+    fn a_file_without_a_final_newline_is_saved_without_one() {
+        let dir = dir_with(&["song a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, "#EXTM3U\nsong a.flac").unwrap();
+        let doc = Document::load(&path).unwrap();
+        assert!(!doc.final_newline);
+        doc.save().unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "#EXTM3U\nsong a.flac");
+    }
+
+    #[test]
+    fn appending_to_a_file_without_a_final_newline_keeps_it_unterminated() {
+        let dir = dir_with(&["song a.flac", "new.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, "song a.flac").unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        doc.append(&[crate::QueueItem::file(dir.path().join("new.flac"))]);
+        doc.save().unwrap();
+        let text = fs::read_to_string(&path).unwrap();
+        let rows: Vec<&str> = text.lines().collect();
+        assert_eq!(rows.len(), 2, "{text:?}");
+        assert_eq!(rows[0], "song a.flac");
+        assert!(rows[1].ends_with("new.flac"), "{text:?}");
+        assert!(!text.ends_with('\n'), "{text:?}");
+    }
+
+    #[test]
+    fn an_empty_file_gets_a_final_newline_once_a_row_is_added() {
+        let dir = dir_with(&["song a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, "").unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        assert!(doc.final_newline);
+        doc.append(&[crate::QueueItem::file(dir.path().join("song a.flac"))]);
+        doc.save().unwrap();
+        assert!(fs::read_to_string(&path).unwrap().ends_with('\n'));
     }
 
     #[test]
