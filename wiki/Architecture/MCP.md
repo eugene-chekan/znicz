@@ -61,6 +61,10 @@ files; see [Formats and metadata](../Domain/Formats-and-Metadata.md#playlists-ph
 Playlists may contain http(s) stream rows; `save_playlist` writes those URLs
 (and `#EXTINF` when named). `queue_add` takes file paths and `http(s)` URLs
 in the same `paths` list (a URL becomes a stream row; the name is the URL).
+`add_to_playlist` appends to a saved playlist (`create: true` makes a missing
+one). Each path must be an http(s) URL or an existing file, stored as an
+absolute path; anything else, an empty `paths` list, or an unknown name without
+`create` is refused as invalid params and nothing is written.
 `queue_remove` drops one row by 0-based index (same engine command as TUI
 `d`). `queue_move` takes 0-based `from` and `to` and moves one row (TUI
 `Alt-↑` / `Alt-↓`); the playing track keeps playing and an out-of-range index
