@@ -14,6 +14,7 @@ use crate::line_edit::LineEdit;
 pub(crate) enum MarkOrigin {
     Library,
     Queue,
+    PlaylistView,
 }
 
 /// The open picker: what it will append, and where Esc goes back to.
@@ -256,10 +257,17 @@ impl App {
                 match origin {
                     Some(MarkOrigin::Library) => self.library_marks.clear(),
                     Some(MarkOrigin::Queue) => self.queue_marks.clear(),
+                    Some(MarkOrigin::PlaylistView) => {
+                        if let Some(view) = self.playlist_view.as_mut() {
+                            view.marks.clear();
+                        }
+                    }
                     None => {}
                 }
                 self.close_playlist_picker();
                 self.reload_playlists();
+                // The view may be the playlist that just grew.
+                self.reload_playlist_view();
             }
             Err(e) => self.toasts.error(e.to_string()),
         }

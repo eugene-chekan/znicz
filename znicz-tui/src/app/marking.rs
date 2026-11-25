@@ -12,7 +12,7 @@ use crate::marks::Marks;
 
 /// Marks `keys`. With `toggle`, `x` on keys that are all marked unmarks them
 /// (an album row unmarks its tracks); Shift-moves only ever add.
-fn mark_keys<K: Clone + PartialEq>(marks: &mut Marks<K>, keys: Vec<K>, toggle: bool) {
+pub(super) fn mark_keys<K: Clone + PartialEq>(marks: &mut Marks<K>, keys: Vec<K>, toggle: bool) {
     if toggle && !keys.is_empty() && keys.iter().all(|key| marks.is_marked(key)) {
         for key in keys {
             marks.toggle(key);
@@ -164,6 +164,9 @@ impl App {
 
     /// The footer's `N marked · X clear`, while the focused list has marks.
     pub(crate) fn marks_footer(&self) -> Option<FooterLabel> {
+        if self.modal == Modal::Playlists {
+            return self.playlist_view_marks_footer();
+        }
         if !self.marking_list_visible() {
             return None;
         }

@@ -11,6 +11,7 @@ use znicz_core::PlayerState;
 use crate::app::{App, Focus};
 use crate::format;
 use crate::hit::ListHit;
+use crate::meta::MetaCache;
 use crate::theme;
 use crate::views;
 use crate::views::now_playing;
@@ -59,23 +60,11 @@ pub fn render(
             let i = window.start + row;
             let is_playing = i == state.queue_position;
 
-            let (label, time) = match item {
-                znicz_core::QueueItem::Stream { name, .. } => {
-                    (name.clone(), format::duration_opt(None))
-                }
+            let label = item_title(&app.meta, item);
+            let time = match item {
+                znicz_core::QueueItem::Stream { .. } => format::duration_opt(None),
                 znicz_core::QueueItem::File { path } => {
-                    let entry = app.meta.get(path);
-                    let label = match &entry {
-                        Some(entry) => entry.label(),
-                        // Fall back to the file name until the tags arrive.
-                        None => path
-                            .file_stem()
-                            .and_then(|s| s.to_str())
-                            .unwrap_or("?")
-                            .to_string(),
-                    };
-                    let time = format::duration_opt(entry.and_then(|e| e.duration));
-                    (label, time)
+                    format::duration_opt(app.meta.get(path).and_then(|e| e.duration))
                 }
             };
 
@@ -141,6 +130,22 @@ pub fn render(
         offset: window.start,
         len,
     });
+}
+
+/// A row's title: a stream's name, a file's tags, else its file name (the
+/// name alone until the tags arrive).
+pub(crate) fn item_title(meta: &MetaCache, item: &znicz_core::QueueItem) -> String {
+    match item {
+        znicz_core::QueueItem::Stream { name, .. } => name.clone(),
+        znicz_core::QueueItem::File { path } => match meta.get(path) {
+            Some(entry) => entry.label(),
+            None => path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("?")
+                .to_string(),
+        },
+    }
 }
 
 /// What the queue header and title need, gathered in one pass over the queue.

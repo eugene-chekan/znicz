@@ -32,6 +32,8 @@ pub enum Context {
     SettingsPrompt,
     Stage,
     Playlists,
+    /// The rows of one saved playlist, open in the Playlists overlay (`o`).
+    PlaylistView,
     /// The `L` picker of saved playlists.
     PlaylistPicker,
     Radio,
@@ -69,6 +71,11 @@ const QUEUE_CLOSE: Hint = hint("] close", KeyCode::Char(']'));
 const PLAYLISTS_OPEN: Hint = hint("P playlists", KeyCode::Char('P'));
 const RADIO_OPEN: Hint = hint("R radio", KeyCode::Char('R'));
 const ENTER_PLAY: Hint = hint("Enter play", KeyCode::Enter);
+const MOVE_ROW: Hint = Hint {
+    label: "Alt-↑↓ move",
+    key: KeyEvent::new(KeyCode::Down, KeyModifiers::ALT),
+};
+const BACK: Hint = hint("Esc back", KeyCode::Esc);
 const REMOVE: Hint = hint("d remove", KeyCode::Char('d'));
 const JUMP: Hint = hint("o jump", KeyCode::Char('o'));
 const CLEAR: Hint = hint("C clear", KeyCode::Char('C'));
@@ -134,6 +141,7 @@ pub fn context_hints(context: Context) -> &'static [Hint] {
         Context::SettingsPrompt => &[ENTER_SAVE, CANCEL],
         Context::Stage => &[SPACE_PAUSE, NEXT, BROWSE, QUEUE_OPEN],
         Context::Playlists | Context::Radio => &[ENTER_PLAY, ADD, NEW, EDIT, DELETE, CLOSE],
+        Context::PlaylistView => &[ENTER_PLAY, DELETE, MOVE_ROW, BACK],
         Context::PlaylistPicker => &[ENTER_ADD, CANCEL],
         Context::Messages => &[CLEAR, CLOSE],
         Context::Update => &[CLOSE],
@@ -234,12 +242,26 @@ pub const DEVICES: &[Binding] = &[
 
 pub const PLAYLISTS: &[Binding] = &[
     b("Enter", "clear the queue and play"),
+    b("o", "open the playlist's rows"),
     b("a", "add to the queue"),
     b("n", "new (save the queue)"),
     b("e", "edit name"),
     b("c", "copy"),
     b("d", "delete"),
     b("Esc", "close"),
+];
+
+/// The playlist view: the rows of the playlist `o` opened.
+pub const PLAYLIST_VIEW: &[Binding] = &[
+    b("Enter", "clear the queue and play from here"),
+    b("a", "add the row or marks to the queue"),
+    b("L", "add the row or marks to a playlist"),
+    b("d / Del", "delete the row or marks"),
+    b("Alt-↑↓", "move the row up / down"),
+    b("x", "mark / unmark the row"),
+    b("Shift-↑ / Shift-↓", "mark while moving"),
+    b("X", "drop all marks"),
+    b("Esc", "drop marks, else back to the list"),
 ];
 
 pub const RADIO: &[Binding] = &[
@@ -285,6 +307,7 @@ const CONTEXT_SECTIONS: &[(&str, &[Binding])] = &[
     ("Library", LIBRARY),
     ("Queue", QUEUE),
     ("Playlists", PLAYLISTS),
+    ("Playlist view", PLAYLIST_VIEW),
     ("Radio", RADIO),
     ("Devices", DEVICES),
     ("Settings", SETTINGS),
@@ -303,6 +326,7 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         Context::Settings | Context::SettingsTabs | Context::SettingsPrompt => Some("Settings"),
         Context::Stage => Some("Stage"),
         Context::Playlists => Some("Playlists"),
+        Context::PlaylistView => Some("Playlist view"),
         Context::Radio => Some("Radio"),
         Context::Messages => Some("Messages"),
         Context::Help => Some("Help"),
@@ -398,7 +422,7 @@ mod tests {
         }
     }
 
-    const ALL_CONTEXTS: [Context; 19] = [
+    const ALL_CONTEXTS: [Context; 20] = [
         Context::Library,
         Context::LibraryTree,
         Context::Search,
@@ -410,6 +434,7 @@ mod tests {
         Context::SettingsPrompt,
         Context::Stage,
         Context::Playlists,
+        Context::PlaylistView,
         Context::PlaylistPicker,
         Context::Radio,
         Context::Messages,
@@ -481,6 +506,22 @@ mod tests {
     }
 
     #[test]
+    fn the_playlist_view_footer_names_its_keys() {
+        let labels: Vec<&str> = context_hints(Context::PlaylistView)
+            .iter()
+            .map(|h| h.label)
+            .collect();
+        assert_eq!(
+            labels,
+            ["Enter play", "d delete", "Alt-↑↓ move", "Esc back"]
+        );
+        assert_eq!(
+            help_sections(Context::PlaylistView)[0].title,
+            "Playlist view"
+        );
+    }
+
+    #[test]
     fn the_tree_offers_expand_instead_of_pause() {
         let labels: Vec<&str> = context_hints(Context::LibraryTree)
             .iter()
@@ -502,10 +543,17 @@ mod tests {
                     "Tab" => KeyCode::Tab,
                     "←/→" => KeyCode::Right,
                     "↓" => KeyCode::Down,
+                    "Alt-↑↓" => KeyCode::Down,
                     one => KeyCode::Char(one.chars().next().unwrap()),
                 };
+                // Alt-↑↓ is the one hint with a modifier: it sends Alt-↓.
+                let modifiers = if token == "Alt-↑↓" {
+                    KeyModifiers::ALT
+                } else {
+                    KeyModifiers::NONE
+                };
                 assert_eq!(hint.key.code, expected, "{context:?}: {}", hint.label);
-                assert_eq!(hint.key.modifiers, KeyModifiers::NONE);
+                assert_eq!(hint.key.modifiers, modifiers, "{context:?}: {}", hint.label);
             }
         }
     }
@@ -525,6 +573,7 @@ mod tests {
                 "Navigation",
                 "Library",
                 "Playlists",
+                "Playlist view",
                 "Radio",
                 "Devices",
                 "Settings",
@@ -537,7 +586,7 @@ mod tests {
         assert_eq!(
             dims,
             [
-                false, false, false, true, true, true, true, true, true, true, true
+                false, false, false, true, true, true, true, true, true, true, true, true
             ]
         );
     }
@@ -561,7 +610,7 @@ mod tests {
         for context in [Context::Prompt, Context::StationPrompt] {
             let sections = help_sections(context);
             assert_eq!(sections[0].title, "Playback", "{context:?}");
-            assert_eq!(sections.len(), 11, "every table still listed once");
+            assert_eq!(sections.len(), 12, "every table still listed once");
             assert_eq!(context_title(context), None);
         }
     }
@@ -605,6 +654,7 @@ mod tests {
             Context::Devices,
             Context::Stage,
             Context::Playlists,
+            Context::PlaylistView,
             Context::Radio,
             Context::Messages,
         ] {

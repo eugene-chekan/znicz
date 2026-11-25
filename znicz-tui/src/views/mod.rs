@@ -7,7 +7,7 @@ mod messages;
 mod now_playing;
 mod playlist_picker;
 mod playlists;
-mod queue;
+pub(crate) mod queue;
 mod radio;
 mod settings;
 

@@ -436,12 +436,40 @@ are next and repeat again.
 | Key | Action |
 | --- | --- |
 | Enter | Clear the queue and play |
+| `o` | Open the highlighted playlist's rows (see [Playlist view](#playlist-view-o)) |
 | `a` | Add the highlighted file to the queue |
 | `n` | New: name a file and write the current queue (`save: █`) |
 | `e` | Edit: rename the highlighted file (`rename: █`, pre-filled) |
 | `c` | Copy the file to a new name (`copy: █`, pre-filled) |
 | `d` | Delete the highlighted file (immediate, no confirm) |
 | Esc | Close the overlay, or cancel a prompt |
+
+### Playlist view (`o`)
+
+`o` on a playlist opens its rows in the same modal; the title is the playlist
+name. Each row shows its title as the queue does (tags, the stream name, else the
+file name). A row whose file is missing is dimmed with `missing`. Esc goes back
+to the list of names; the next Esc closes the overlay. The view is a view of the
+file, and each edit saves at once.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k`, arrows, `g` / `G`, `Ctrl-d` / `Ctrl-u` | Move |
+| Enter | Clear the queue and play from this row (missing rows are skipped; a missing row toasts `missing file`) |
+| `a` | Add the row, or the marked rows, to the queue without playing |
+| `L` | Add the row, or the marked rows, to another playlist (the picker returns here) |
+| `d` / Del | Delete the row, or the marked rows |
+| Alt-↑ / Alt-↓ | Move the row up or down |
+| `x`, Shift-↑ / Shift-↓ | Mark (as in the library and queue: `x` toggles, Shift-↑/↓ mark while moving) |
+| `X` | Drop every mark |
+| `n` / `e` / `c` / `o` | Do nothing (they are the list's keys) |
+| Esc | Drop the marks, else back to the list of names |
+
+Marks are kept by row. Every edit clears them. Enter and `a` skip missing rows;
+`d` and Alt-↑/↓ act on them too. Playback is untouched unless Enter or `a`. The
+queue is replaced only by Enter. A write that fails toasts the error and reloads the
+file, so the view shows what is on disk. The footer shows `Enter play · d delete ·
+Alt-↑↓ move · Esc back`, and `N marked · X clear` while rows are marked.
 
 `s` still stops while the list is showing; while naming a file, every letter
 (including `s`, which is stop everywhere else) is part of the name. Left and
@@ -602,6 +630,7 @@ top of the player.
 | `marquee.rs` | scrolling of long now-playing titles |
 | `views/playlists.rs` | saved M3U overlay (`P`) |
 | `views/playlist_picker.rs` | the `L` picker: saved playlists and `+ New playlist…` |
+| `app/playlist_view.rs` | the playlist view (`o`): rows, delete, move, play, marks |
 | `views/radio.rs` | saved stations overlay (`R`) |
 | `views/status.rs` | footer hint line for the current context |
 | `views/help.rs` | help overlay: context first, scroll, filter row |
