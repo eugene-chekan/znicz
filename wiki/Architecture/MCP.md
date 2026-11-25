@@ -54,15 +54,17 @@ Writes go through the player's [library service](Library.md#the-library-service)
   the running job's `scanning` progress (folder, seen, added, updated), `queued`
   and `running`, the `last` finished job's summary, and `scans_finished`.
 
- Playlist tools (`list_playlists`,
+Playlist tools (`list_playlists`,
 `import_playlist`, `save_playlist`, `play_playlist`, `rename_playlist`,
 `copy_playlist`, `remove_playlist`) load, write, rename, copy, and delete M3U
-files; see [Formats and metadata](../Domain/Formats-and-Metadata.md#playlists-phase-3).
+files. `playlist_tracks` lists a saved playlist's rows as
+`{location, title, missing}` and does not change the file; see [Formats and metadata](../Domain/Formats-and-Metadata.md#playlists-phase-3).
 Playlists may contain http(s) stream rows; `save_playlist` writes those URLs
 (and `#EXTINF` when named). `queue_add` takes file paths and `http(s)` URLs
 in the same `paths` list (a URL becomes a stream row; the name is the URL).
 `add_to_playlist` appends to a saved playlist (`create: true` makes a missing
-one). Each path must be an http(s) URL or an existing file, stored as an
+one), and keeps the file's other lines as the TUI's edits do (see
+[Formats and metadata](../Domain/Formats-and-Metadata.md#playlists-phase-3)). Each path must be an http(s) URL or an existing file, stored as an
 absolute path; anything else, an empty `paths` list, or an unknown name without
 `create` is refused as invalid params and nothing is written.
 `queue_remove` drops one row by 0-based index (same engine command as TUI

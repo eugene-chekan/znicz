@@ -254,7 +254,8 @@ playing. `d` on the playing row starts the next remaining one, or stops if
 that was the last row. `Alt-↑` / `Alt-↓` move the highlighted row (the cursor
 follows it, the playing track keeps playing, and the ends do nothing). It works
 with the drawer focused on Browse or Stage. `x`, Shift-↑ / Shift-↓ and `X` mark
-rows as in the library; `d` with marks removes them all in one revision. `L`
+rows as in the library; Esc drops the marks first, and the next Esc acts as
+usual. `d` with marks removes them all in one revision. `L`
 adds the marked rows (in list order) or the highlighted row to a saved
 playlist, streams included. A marked
 row that is also playing keeps its status symbol and shows `●` before its title. A queue
@@ -628,6 +629,8 @@ top of the player.
 | `playing.rs` | which rows stand for the playing track, album, and artist |
 | `views/stage.rs` | Stage view: cover, details, Signal panel |
 | `marquee.rs` | scrolling of long now-playing titles |
+| `marks.rs` | pure `Marks<K>`: marked rows, in the order marked |
+| `app/marking.rs` | `x`, Shift-↑/↓, `X` and the `a` / `d` mark actions in the library and queue |
 | `views/playlists.rs` | saved M3U overlay (`P`) |
 | `views/playlist_picker.rs` | the `L` picker: saved playlists and `+ New playlist…` |
 | `app/playlist_view.rs` | the playlist view (`o`): rows, delete, move, play, marks |
