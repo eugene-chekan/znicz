@@ -59,8 +59,8 @@ A UTF-8 BOM is stripped. Missing files are skipped and counted. If nothing
 playable remains (no files and no http(s) lines), the queue is left alone.
 
 **Writing a new playlist** (from the queue: `n` in `P`, MCP `save_playlist`) is
-UTF-8, no BOM, and not atomic. File rows are one absolute path per line. Stream
-rows are the URL; if the queue name is not the URL, write `#EXTINF:-1,Name`
+UTF-8 with no BOM, written atomically like an edit (a symlink and the file
+mode stay). File rows are one absolute path per line. Stream rows are the URL; if the queue name is not the URL, write `#EXTINF:-1,Name`
 on the line before. Saved files live beside the library database:
 
 - Linux: `~/.local/share/znicz/playlists/`

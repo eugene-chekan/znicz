@@ -72,7 +72,8 @@ pub fn write_path(path: &Path, queue: &[QueueItem]) -> Result<()> {
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?;
     }
-    fs::write(path, write_text(queue))?;
+    // Same safe write as an edit: a symlink and the file's permissions stay.
+    crate::fs_util::write_atomically(path, &write_text(queue))?;
     Ok(())
 }
 
