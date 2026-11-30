@@ -24,6 +24,21 @@ pub struct Entry {
 }
 
 impl Entry {
+    /// Remove and return the lines above the row that are not its own
+    /// `#EXTINF` (the last one): comments and blank lines that belong to the
+    /// file around it.
+    fn take_notes(&mut self) -> Vec<String> {
+        let own = self
+            .extinf
+            .as_ref()
+            .and_then(|extinf| self.comments.iter().rposition(|line| line == extinf));
+        let mut notes = std::mem::take(&mut self.comments);
+        if let Some(at) = own {
+            self.comments.push(notes.remove(at));
+        }
+        notes
+    }
+
     /// The `#EXTINF` title, else the location's file name, else the location.
     pub fn label(&self) -> String {
         if let Some(title) = self
@@ -60,7 +75,7 @@ fn extinf_title(line: &str) -> Option<Option<String>> {
 /// The rows and lines of a playlist body, read the same way for [`parse`]
 /// and [`Document::load`].
 pub(super) struct Body {
-    header: Option<String>,
+    header: Vec<String>,
     entries: Vec<Entry>,
     trailing: Vec<String>,
 }
@@ -76,16 +91,23 @@ impl Body {
 pub(super) fn read_body(text: &str, base_dir: &Path) -> Body {
     let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut body = Body {
-        header: None,
+        header: Vec::new(),
         entries: Vec::new(),
         trailing: Vec::new(),
     };
     let mut pending: Vec<String> = Vec::new();
     let mut pending_extinf: Option<String> = None;
-    for (index, raw) in text.lines().enumerate() {
+    for raw in text.lines() {
         let line = raw.trim();
-        if index == 0 && line == "#EXTM3U" {
-            body.header = Some(raw.to_string());
+        // The header is the first line that is not blank, with or without
+        // attributes (`#EXTM3U x-tvg-url=…`); blank lines before it go with it.
+        if body.header.is_empty()
+            && body.entries.is_empty()
+            && pending.iter().all(|l| l.trim().is_empty())
+            && is_header(line)
+        {
+            pending.push(raw.to_string());
+            body.header = std::mem::take(&mut pending);
             continue;
         }
         if line.is_empty() || line.starts_with('#') {
@@ -106,6 +128,11 @@ pub(super) fn read_body(text: &str, base_dir: &Path) -> Body {
     }
     body.trailing = pending;
     body
+}
+
+fn is_header(line: &str) -> bool {
+    line.strip_prefix("#EXTM3U")
+        .is_some_and(|rest| rest.is_empty() || rest.starts_with(char::is_whitespace))
 }
 
 fn resolve(line: &str, extinf: Option<&str>, base_dir: &Path) -> Option<QueueItem> {
@@ -133,8 +160,8 @@ fn resolve(line: &str, extinf: Option<&str>, base_dir: &Path) -> Option<QueueIte
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
     path: PathBuf,
-    /// The `#EXTM3U` first line, as written.
-    header: Option<String>,
+    /// The `#EXTM3U` line and any blank lines before it, as written.
+    header: Vec<String>,
     entries: Vec<Entry>,
     /// Lines after the last row, as written.
     trailing: Vec<String>,
@@ -145,6 +172,9 @@ pub struct Document {
     /// The file ends with a line break (or is empty). Without one, the last
     /// line is saved without one too.
     final_newline: bool,
+    /// The file's text as last read or written; `None` before the first save
+    /// of a new playlist. Lets an editor notice a change made elsewhere.
+    on_disk: Option<String>,
 }
 
 impl Document {
@@ -160,18 +190,30 @@ impl Document {
             bom: text.starts_with('\u{feff}'),
             newline: if text.contains("\r\n") { "\r\n" } else { "\n" },
             final_newline: text.is_empty() || text.ends_with('\n'),
+            on_disk: Some(text),
         })
     }
 
     fn empty(path: PathBuf) -> Self {
         Self {
             path,
-            header: None,
+            header: Vec::new(),
             entries: Vec::new(),
             trailing: Vec::new(),
             bom: false,
             newline: "\n",
             final_newline: true,
+            on_disk: None,
+        }
+    }
+
+    /// The file on disk is not what this document last read or wrote: another
+    /// program (the CLI, MCP, a text editor) changed, created or deleted it.
+    pub fn changed_on_disk(&self) -> bool {
+        match (&self.on_disk, fs::read_to_string(&self.path)) {
+            (Some(known), Ok(now)) => *known != now,
+            (None, Ok(_)) | (Some(_), Err(_)) => true,
+            (None, Err(_)) => false,
         }
     }
 
@@ -180,10 +222,12 @@ impl Document {
     }
 
     /// Drop row `index`. Out of range: nothing happens.
+    ///
+    /// Comments and blank lines above the row belong to the file, not the row:
+    /// they stay where they were, above the row that takes its place (or at
+    /// the end of the file).
     pub fn remove(&mut self, index: usize) {
-        if index < self.entries.len() {
-            self.entries.remove(index);
-        }
+        self.take_row(index);
     }
 
     /// Move row `from` so it sits at `to` (remove, then insert). Out of range:
@@ -193,8 +237,32 @@ impl Document {
         if from >= len || to >= len || from == to {
             return;
         }
-        let entry = self.entries.remove(from);
-        self.entries.insert(to, entry);
+        if let Some(entry) = self.take_row(from) {
+            self.entries.insert(to, entry);
+        }
+    }
+
+    /// Take row `index` out with only its own `#EXTINF` line; the other lines
+    /// above it stay in place.
+    fn take_row(&mut self, index: usize) -> Option<Entry> {
+        if index >= self.entries.len() {
+            return None;
+        }
+        let mut entry = self.entries.remove(index);
+        let notes = entry.take_notes();
+        match self.entries.get_mut(index) {
+            Some(next) => {
+                let mut lines = notes;
+                lines.append(&mut next.comments);
+                next.comments = lines;
+            }
+            None => {
+                let mut lines = notes;
+                lines.append(&mut self.trailing);
+                self.trailing = lines;
+            }
+        }
+        Some(entry)
     }
 
     /// Add rows at the end, as absolute paths and `#EXTINF` names for streams.
@@ -224,7 +292,7 @@ impl Document {
     }
 
     /// Write the file, through a temporary file in the same folder.
-    pub fn save(&self) -> Result<()> {
+    pub fn save(&mut self) -> Result<()> {
         let mut out = String::new();
         if self.bom {
             out.push('\u{feff}');
@@ -247,6 +315,7 @@ impl Document {
             out.truncate(out.len() - self.newline.len());
         }
         crate::fs_util::write_atomically(&self.path, &out)?;
+        self.on_disk = Some(out);
         Ok(())
     }
 }
@@ -255,6 +324,10 @@ impl Document {
 /// existing file becomes its absolute path. Anything else is refused, and the
 /// message names the input.
 pub fn checked_item(input: &str) -> std::result::Result<QueueItem, String> {
+    // A line break would split the row into several playlist lines.
+    if input.contains(['\n', '\r']) {
+        return Err(format!("{input:?} contains a line break"));
+    }
     if is_http_url(input) {
         return Ok(QueueItem::stream(input, input));
     }
@@ -300,7 +373,7 @@ mod tests {
         let dir = dir_with(&["song a.flac"]);
         let path = dir.path().join("mix.m3u");
         fs::write(&path, BODY).unwrap();
-        let doc = Document::load(&path).unwrap();
+        let mut doc = Document::load(&path).unwrap();
         doc.save().unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), BODY);
     }
@@ -371,10 +444,83 @@ mod tests {
         let path = dir.path().join("mix.m3u");
         let body = "\u{feff}#EXTM3U\r\n# side A\r\nsong a.flac\r\n";
         fs::write(&path, body).unwrap();
-        let doc = Document::load(&path).unwrap();
+        let mut doc = Document::load(&path).unwrap();
         assert_eq!(doc.entries()[0].location, "song a.flac");
         doc.save().unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), body);
+    }
+
+    #[test]
+    fn deleting_a_row_keeps_the_comments_above_it() {
+        let dir = dir_with(&["a.flac", "b.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, "#EXTM3U\n# side A\n\na.flac\n# side B\nb.flac\n").unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        doc.remove(0);
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "#EXTM3U\n# side A\n\n# side B\nb.flac\n"
+        );
+        let mut doc = Document::load(&path).unwrap();
+        doc.remove(0);
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "#EXTM3U\n# side A\n\n# side B\n"
+        );
+    }
+
+    #[test]
+    fn a_row_takes_only_its_own_extinf_when_it_moves() {
+        let dir = dir_with(&["a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(
+            &path,
+            "# note\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\na.flac\n",
+        )
+        .unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        doc.move_row(0, 1);
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "# note\na.flac\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n"
+        );
+    }
+
+    #[test]
+    fn the_header_may_follow_blank_lines_and_carry_attributes() {
+        let dir = dir_with(&["a.flac", "b.flac"]);
+        let path = dir.path().join("mix.m3u");
+        let body = "\n#EXTM3U x-tvg-url=\"x\"\na.flac\nb.flac\n";
+        fs::write(&path, body).unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        doc.move_row(0, 1);
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "\n#EXTM3U x-tvg-url=\"x\"\nb.flac\na.flac\n"
+        );
+    }
+
+    #[test]
+    fn a_line_break_in_an_added_item_is_refused() {
+        let err = checked_item("http://radio/a\nhttp://radio/b").unwrap_err();
+        assert!(err.contains("line break"), "{err}");
+    }
+
+    #[test]
+    fn a_change_made_elsewhere_is_noticed() {
+        let dir = dir_with(&["a.flac"]);
+        let path = dir.path().join("mix.m3u");
+        fs::write(&path, "a.flac\n").unwrap();
+        let mut doc = Document::load(&path).unwrap();
+        assert!(!doc.changed_on_disk());
+        fs::write(&path, "a.flac\na.flac\n").unwrap();
+        assert!(doc.changed_on_disk());
+        doc.save().unwrap();
+        assert!(!doc.changed_on_disk(), "its own save is not a change");
     }
 
     #[test]
@@ -466,7 +612,7 @@ mod tests {
         let dir = dir_with(&["song a.flac"]);
         let path = dir.path().join("mix.m3u");
         fs::write(&path, "#EXTM3U\nsong a.flac").unwrap();
-        let doc = Document::load(&path).unwrap();
+        let mut doc = Document::load(&path).unwrap();
         assert!(!doc.final_newline);
         doc.save().unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), "#EXTM3U\nsong a.flac");
@@ -506,7 +652,7 @@ mod tests {
         let path = dir.path().join("mix.m3u");
         let text = "#EXTM3U\n\n# first\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n\nsong a.flac\n\n";
         fs::write(&path, text).unwrap();
-        let doc = Document::load(&path).unwrap();
+        let mut doc = Document::load(&path).unwrap();
         assert_eq!(doc.entries().len(), 2);
         doc.save().unwrap();
         assert_eq!(fs::read_to_string(&path).unwrap(), text);

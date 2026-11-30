@@ -205,6 +205,9 @@ impl App {
 
     /// `d`: deletes the selection's rows and saves at once.
     fn delete_view_rows(&mut self) {
+        if !self.playlist_view_is_current() {
+            return;
+        }
         let mut rows = self.view_selection();
         if rows.is_empty() {
             return;
@@ -227,6 +230,9 @@ impl App {
     /// Alt-↑/↓: moves the cursor's row by `delta` and saves at once. The cursor
     /// goes with the row. At either end, nothing happens.
     fn move_view_row(&mut self, delta: isize) {
+        if !self.playlist_view_is_current() {
+            return;
+        }
         let Some(view) = self.playlist_view.as_mut() else {
             return;
         };
@@ -240,6 +246,21 @@ impl App {
         view.doc.move_row(from, to);
         view.cursor.set(to, len);
         self.save_playlist_view(None);
+    }
+
+    /// Before an edit: true when the file is as the view last read or wrote
+    /// it. Changed elsewhere (the CLI, MCP, a text editor), the view reloads
+    /// and the edit is not made, since its rows may no longer be the same.
+    fn playlist_view_is_current(&mut self) -> bool {
+        let changed = self
+            .playlist_view
+            .as_ref()
+            .is_some_and(|view| view.doc.changed_on_disk());
+        if changed {
+            self.reload_playlist_view();
+            self.toasts.warn("playlist changed elsewhere; reloaded");
+        }
+        !changed
     }
 
     /// Writes the document. A failed write toasts the error and reloads the
@@ -479,6 +500,35 @@ mod tests {
         assert_eq!(
             playlist_text(root.path(), "evening.m3u"),
             format!("#EXTM3U\n# side A\n{a}\n{b}\n# end\n")
+        );
+    }
+
+    #[test]
+    fn an_edit_after_a_change_elsewhere_reloads_instead() {
+        let root = tempfile::tempdir().unwrap();
+        let a = track(root.path(), "alpha");
+        let b = track(root.path(), "beta");
+        write_playlist(root.path(), "evening.m3u", &format!("{a}\n"));
+        let mut app = app_in(root.path());
+        open_view(&mut app);
+
+        // The CLI appends while the view is open.
+        write_playlist(root.path(), "evening.m3u", &format!("{a}\n{b}\n"));
+        press(&mut app, KeyCode::Char('d'));
+
+        assert_eq!(
+            playlist_text(root.path(), "evening.m3u"),
+            format!("#EXTM3U\n{a}\n{b}\n"),
+            "nothing deleted, the appended row kept"
+        );
+        assert_eq!(
+            toast(&app).map(|t| t.0),
+            Some("playlist changed elsewhere; reloaded".to_string())
+        );
+        let shown = screen(&mut app);
+        assert!(
+            shown.contains("beta"),
+            "the view shows the new row:\n{shown}"
         );
     }
 

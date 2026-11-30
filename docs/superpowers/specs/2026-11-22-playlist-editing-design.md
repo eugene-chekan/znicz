@@ -1,6 +1,6 @@
 # Playlist editing and multi-select (#18, #19)
 
-**Version:** 0.20.0. Closes #18 and #19.
+**Version:** 0.21.0. Closes #18 and #19.
 
 ## Goal
 

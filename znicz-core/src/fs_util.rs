@@ -24,11 +24,17 @@ pub fn write_atomically(path: &Path, text: &str) -> io::Result<()> {
     }
     let tmp = temp_path_for(&target);
     let result = (|| {
-        std::fs::write(&tmp, text)?;
-        // The temp file starts with the default mode; keep the user's mode.
+        use std::io::Write;
+        let mut file = std::fs::File::create(&tmp)?;
+        // Keep the user's mode, and set it before the text is written so a
+        // private file is never readable by others, even briefly.
         if let Ok(meta) = std::fs::metadata(&target) {
             std::fs::set_permissions(&tmp, meta.permissions())?;
         }
+        file.write_all(text.as_bytes())?;
+        // On disk before the rename, so a crash cannot leave a short file.
+        file.sync_all()?;
+        drop(file);
         std::fs::rename(&tmp, &target)
     })();
     result.inspect_err(|_| {

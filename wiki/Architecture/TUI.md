@@ -607,7 +607,9 @@ file, and each edit saves at once.
 Marks are kept by row. Every edit clears them. Enter and `a` skip missing rows;
 `d` and Alt-↑/↓ act on them too. Playback is untouched unless Enter or `a`. The
 queue is replaced only by Enter. A write that fails toasts the error and reloads the
-file, so the view shows what is on disk. The footer shows `Enter play · d delete ·
+file, so the view shows what is on disk. Before an edit the view checks the file:
+changed elsewhere since it was read (the CLI, MCP, a text editor), it reloads and
+toasts `playlist changed elsewhere; reloaded`, and the edit is not made. The footer shows `Enter play · d delete ·
 Alt-↑↓ move · Esc back`, and `N marked · X clear` while rows are marked.
 
 `s` still stops while the list is showing; while naming a file, every letter

@@ -25,7 +25,9 @@
 - Saved playlists are rewritten without losing rows. Edits keep comments,
   `#EXTINF` lines, relative paths, missing rows, CRLF line endings, the BOM and
   the final newline, and the file is replaced atomically (symlinks and
-  permissions are kept).
+  permissions are kept). Deleting or moving a row leaves the comments above it
+  in place. The playlist view reloads instead of editing when the file was
+  changed elsewhere (the CLI, MCP, a text editor) since it was read.
 - Marking and `L` act on Znicz's own library and queue; they do nothing in
   Spotify mode.
 
