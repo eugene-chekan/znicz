@@ -25,7 +25,9 @@ pub(super) fn mark_keys<K: Clone + PartialEq>(marks: &mut Marks<K>, keys: Vec<K>
 impl App {
     /// The focused list is on screen and takes keys, so its marks apply.
     pub(super) fn marking_list_visible(&self) -> bool {
-        self.modal == Modal::None
+        // Spotify mode shows Spotify's browser and queue, not Znicz's lists.
+        !self.spotify_mode
+            && self.modal == Modal::None
             && !self.library.is_typing()
             && self.folder_prompt.is_none()
             && ((self.focus == Focus::Queue && self.queue_open)
@@ -292,6 +294,16 @@ mod tests {
         assert_eq!(library_marks(&app), vec![track_path("a")]);
         press(&mut app, KeyCode::Char('x'));
         assert!(app.library_marks.is_empty());
+    }
+
+    #[test]
+    fn spotify_mode_leaves_znicz_marks_alone() {
+        let mut app = app_with_albums();
+        app.library.focus_column(ColumnFocus::Tracks);
+        app.spotify_mode = true;
+        assert!(!app.marking_list_visible());
+        app.spotify_mode = false;
+        assert!(app.marking_list_visible());
     }
 
     #[test]

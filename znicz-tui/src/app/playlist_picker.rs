@@ -563,6 +563,8 @@ mod tests {
         assert_eq!(app.modal, Modal::None);
     }
 
+    // Read-only folders are a Unix permission; Windows has no equivalent here.
+    #[cfg(unix)]
     #[test]
     fn a_failed_add_toasts_the_error_and_keeps_the_marks() {
         use std::os::unix::fs::PermissionsExt;
