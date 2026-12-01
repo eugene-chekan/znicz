@@ -237,8 +237,15 @@ impl Document {
         if from >= len || to >= len || from == to {
             return;
         }
-        if let Some(entry) = self.take_row(from) {
-            self.entries.insert(to, entry);
+        // Comments and blank lines belong to positions in the file, not to
+        // rows: lift them off, move the bare row, and put them back where
+        // they were. Moving a row up and down again restores the file.
+        let notes: Vec<Vec<String>> = self.entries.iter_mut().map(Entry::take_notes).collect();
+        let entry = self.entries.remove(from);
+        self.entries.insert(to, entry);
+        for (entry, mut lines) in self.entries.iter_mut().zip(notes) {
+            lines.append(&mut entry.comments);
+            entry.comments = lines;
         }
     }
 
@@ -276,7 +283,9 @@ impl Document {
                     item: Some(item.clone()),
                 },
                 QueueItem::Stream { name, url } => {
-                    let extinf = (name != url).then(|| format!("#EXTINF:-1,{name}"));
+                    // A line break in a name would split the row in two.
+                    let name = name.replace(['\r', '\n'], " ");
+                    let extinf = (name != *url).then(|| format!("#EXTINF:-1,{name}"));
                     Entry {
                         comments: extinf.iter().cloned().collect(),
                         extinf,
@@ -342,7 +351,16 @@ pub fn checked_item(input: &str) -> std::result::Result<QueueItem, String> {
 pub fn append_to_saved(dir: &Path, name: &str, items: &[QueueItem], create: bool) -> Result<usize> {
     let mut doc = match super::saved_path(dir, name) {
         Some(path) => Document::load(&path)?,
-        None if create => Document::empty(dir.join(super::sanitize_stem(name)?)),
+        None if create => {
+            // `saved_path` may not match a name the sanitiser maps onto an
+            // existing file; append to that file rather than replace it.
+            let path = dir.join(super::sanitize_stem(name)?);
+            if path.is_file() {
+                Document::load(&path)?
+            } else {
+                Document::empty(path)
+            }
+        }
         None => return Err(ZniczError::Player(format!("no playlist named {name}"))),
     };
     doc.append(items);
@@ -413,7 +431,7 @@ mod tests {
         doc.save().unwrap();
         assert_eq!(
             fs::read_to_string(&path).unwrap(),
-            "#EXTM3U\ngone.flac\n# side A\nsong a.flac\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n# end\n"
+            "#EXTM3U\n# side A\ngone.flac\nsong a.flac\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n# end\n"
         );
     }
 
@@ -486,6 +504,40 @@ mod tests {
             fs::read_to_string(&path).unwrap(),
             "# note\na.flac\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n"
         );
+    }
+
+    #[test]
+    fn moving_a_row_and_back_restores_the_file() {
+        let dir = dir_with(&["a.flac", "b.flac", "d.flac"]);
+        let path = dir.path().join("mix.m3u");
+        let body = "#EXTM3U\na.flac\n# side B\n#EXTINF:-1,Bee\nb.flac\n\nd.flac\n# end\n";
+        fs::write(&path, body).unwrap();
+        for (there, back) in [((1, 0), (0, 1)), ((0, 2), (2, 0)), ((2, 1), (1, 2))] {
+            let mut doc = Document::load(&path).unwrap();
+            doc.move_row(there.0, there.1);
+            doc.save().unwrap();
+            let mut doc = Document::load(&path).unwrap();
+            doc.move_row(back.0, back.1);
+            doc.save().unwrap();
+            assert_eq!(
+                fs::read_to_string(&path).unwrap(),
+                body,
+                "{there:?} then {back:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn swapping_two_rows_writes_the_same_file_from_either_side() {
+        let dir = dir_with(&["a.flac", "b.flac"]);
+        let path = dir.path().join("mix.m3u");
+        let body = "a.flac\n# side B\nb.flac\n";
+        fs::write(&path, body).unwrap();
+        let mut up = Document::load(&path).unwrap();
+        up.move_row(1, 0);
+        let mut down = Document::load(&path).unwrap();
+        down.move_row(0, 1);
+        assert_eq!(up.entries(), down.entries());
     }
 
     #[test]

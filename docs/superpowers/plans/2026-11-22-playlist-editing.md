@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** View, delete and reorder rows of a saved playlist; send library tracks, queue rows or playlist rows to a saved playlist; mark several rows so `a`, `L` and `d` act on all of them (#18, #19, v0.20.0).
+**Goal:** View, delete and reorder rows of a saved playlist; send library tracks, queue rows or playlist rows to a saved playlist; mark several rows so `a`, `L` and `d` act on all of them (#18, #19, v0.21.0).
 
 **Architecture:** A `playlist::Document` in core keeps every M3U row as written, so edits never lose rows. A pure `Marks<K>` in the TUI backs marking in three lists. New TUI code goes into `app/` submodules (`marking.rs`, `playlist_view.rs`, `playlist_picker.rs`) beside the existing `app/settings_ui.rs`, so `app.rs` (3700 lines) does not grow much.
 
@@ -339,9 +339,9 @@ State on `App`: `library_marks: Marks<PathBuf>` (track paths), `queue_marks: Mar
 
 ### Task 8: Docs, version, release prep
 
-**Files:** `Cargo.toml` (0.20.0), `Cargo.lock`, `THIRD-PARTY-LICENSES.html` (`scripts/third-party-licenses.sh`), `CHANGELOG.md`, `README.md` (keys, `znicz playlist add`), wiki: `Architecture/TUI.md` (Playlists: the view and its keys; Library and Queue: marking and `L`; the picker), `Architecture/MCP.md` (`add_to_playlist`, `playlist_tracks`), `Architecture/Core-Engine.md` (`QueueRemoveMany`), and any page describing the playlist file handling (grep `m3u` in `wiki/`).
+**Files:** `Cargo.toml` (0.21.0), `Cargo.lock`, `THIRD-PARTY-LICENSES.html` (`scripts/third-party-licenses.sh`), `CHANGELOG.md`, `README.md` (keys, `znicz playlist add`), wiki: `Architecture/TUI.md` (Playlists: the view and its keys; Library and Queue: marking and `L`; the picker), `Architecture/MCP.md` (`add_to_playlist`, `playlist_tracks`), `Architecture/Core-Engine.md` (`QueueRemoveMany`), and any page describing the playlist file handling (grep `m3u` in `wiki/`).
 
 - [x] **Step 1:** Version bump, `cargo build --workspace`, licences script.
-- [x] **Step 2:** CHANGELOG entry `## 0.20.0 - <today>`: the playlist view (`o`; `d`, `Alt-↑/↓`, Enter, `a`; missing rows kept), `L` and the picker, marking (`x`, Shift-↑/↓, `X`, Esc; `a`/`L`/`d` act on marks), `znicz playlist add`, the two MCP tools, and that saved playlists are now rewritten without losing rows.
+- [x] **Step 2:** CHANGELOG entry `## 0.21.0 - <today>`: the playlist view (`o`; `d`, `Alt-↑/↓`, Enter, `a`; missing rows kept), `L` and the picker, marking (`x`, Shift-↑/↓, `X`, Esc; `a`/`L`/`d` act on marks), `znicz playlist add`, the two MCP tools, and that saved playlists are now rewritten without losing rows.
 - [x] **Step 3:** Wiki and README: read each page first; describe what was built (check against the code).
-- [x] **Step 4:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`. **Commit** `chore: release 0.20.0 (playlist editing, multi-select)`.
+- [x] **Step 4:** `cargo fmt --all --check && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`. **Commit** `chore: release 0.21.0 (playlist editing, multi-select)`.

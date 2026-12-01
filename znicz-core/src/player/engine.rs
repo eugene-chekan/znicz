@@ -841,8 +841,15 @@ impl PlayerEngine {
             for &index in indices.iter().rev() {
                 items.remove(index);
             }
-            state.queue_position = position;
-            playing && hit_playing_row
+            let restart = playing && hit_playing_row;
+            // Stopped, the position may now be past the end; keep it on a row.
+            // (A restart decides this itself: it stops when no row follows.)
+            state.queue_position = if restart {
+                position
+            } else {
+                position.min(state.queue.len().saturating_sub(1))
+            };
+            restart
         };
 
         self.event_tx.send(PlayerEvent::QueueChanged).ok();
@@ -1250,6 +1257,23 @@ mod tests {
     #[test]
     fn removing_rows_below_the_playing_row_leaves_it_where_it_is() {
         assert_eq!(after_removing(1, &[3, 4]), (1, false));
+    }
+
+    #[test]
+    fn removing_the_last_rows_while_stopped_keeps_the_position_on_a_row() {
+        let player = player();
+        player
+            .send_blocking(Command::ReplaceQueue {
+                items: files(&["a", "b", "c", "d", "e"]),
+                position: 3,
+            })
+            .expect("queue");
+        player
+            .send_blocking(Command::QueueRemoveMany(vec![3, 4]))
+            .expect("remove");
+        let state = player.state();
+        assert_eq!(state.queue, files(&["a", "b", "c"]));
+        assert_eq!(state.queue_position, 2);
     }
 
     #[test]

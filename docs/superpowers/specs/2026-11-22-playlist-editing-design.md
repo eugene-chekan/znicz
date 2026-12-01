@@ -99,7 +99,8 @@ row; in the library an album or artist row means all its tracks (as `a`).
   closing).
 
 `znicz-tui/src/marks.rs`: `Marks<K>` (keys in insertion order) with `toggle`,
-`extend(anchor, to, keys)`, `clear`, `is_marked`, `len`, `in_order(list)`.
+`mark_all(keys)` (Shift-↑/↓ marks the row it leaves and the row it reaches),
+`clear`, `is_marked`, `len`, `in_marked_order()` and `in_list_order(list)`.
 Pure, unit-tested.
 
 ## Core: removing several queue rows
@@ -149,4 +150,4 @@ Editing a playlist's rows (delete, move) stays in the TUI for now.
 - Wiki: `Architecture/TUI.md` (Playlists view, `L`, marking, keys),
   `Architecture/MCP.md` (two tools), `Architecture/Library.md` if it covers
   playlists, README (CLI and keys).
-- CHANGELOG, version 0.20.0, third-party licences.
+- CHANGELOG, version 0.21.0, third-party licences.
