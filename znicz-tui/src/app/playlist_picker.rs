@@ -303,6 +303,16 @@ mod tests {
         PathBuf::from(format!("/music/{title}.flac"))
     }
 
+    /// How a track's path is written into a playlist: absolute, as
+    /// `playlist::file_location` writes it (on Windows `/music/a.flac`
+    /// becomes `D:\\music\\a.flac`).
+    fn written(title: &str) -> String {
+        std::path::absolute(format!("/music/{title}.flac"))
+            .unwrap()
+            .to_string_lossy()
+            .into_owned()
+    }
+
     /// Miles: "Kind of Blue" (a, b, c) and "Sketches" (d, e). Saved playlists go to `dir`.
     fn app_with_albums(dir: &Path) -> App {
         let mut library = Library::open_in_memory().unwrap();
@@ -432,7 +442,7 @@ mod tests {
         assert_eq!(app.modal, Modal::None);
         assert_eq!(
             saved_locations(dir.path(), "evening.m3u"),
-            vec!["/music/a.flac"]
+            vec![written("a")]
         );
         assert_eq!(
             toast(&app),
@@ -455,7 +465,7 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert_eq!(
             saved_locations(dir.path(), "evening.m3u"),
-            vec!["/music/c.flac", "/music/a.flac"]
+            vec![written("c"), written("a")]
         );
         assert!(library_marks(&app).is_empty());
         assert_eq!(
@@ -472,7 +482,7 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert_eq!(
             saved_locations(dir.path(), "evening.m3u"),
-            vec!["/music/a.flac", "/music/b.flac", "/music/c.flac"]
+            vec![written("a"), written("b"), written("c")]
         );
     }
 
@@ -503,10 +513,7 @@ mod tests {
         type_text(&mut app, "night");
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.modal, Modal::None);
-        assert_eq!(
-            saved_locations(dir.path(), "night.m3u"),
-            vec!["/music/a.flac"]
-        );
+        assert_eq!(saved_locations(dir.path(), "night.m3u"), vec![written("a")]);
         assert!(app.playlists.contains(&"night".to_string()));
         assert_eq!(
             toast(&app),
@@ -618,7 +625,7 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert_eq!(
             saved_locations(dir.path(), "evening.m3u"),
-            vec!["/music/a.flac", "/music/c.flac"]
+            vec![written("a"), written("c")]
         );
         assert!(app.queue_marks.is_empty());
         assert_eq!(app.player.state().queue.len(), 3);
