@@ -7,10 +7,14 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
+mod document;
+
+pub use document::{Document, Entry, append_to_saved, checked_item};
+
 use crate::error::{Result, ZniczError};
 use crate::player::commands::Command;
 use crate::player::engine::PlayerOps;
-use crate::player::state::{QueueItem, is_http_url};
+use crate::player::state::QueueItem;
 
 /// What a playlist file turned into.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -20,59 +24,13 @@ pub struct LoadResult {
     pub skipped: usize,
 }
 
-fn extinf_title(line: &str) -> Option<Option<String>> {
-    let rest = line.strip_prefix("#EXTINF:")?;
-    Some(match rest.split_once(',') {
-        Some((_, title)) => {
-            let title = title.trim();
-            if title.is_empty() {
-                None
-            } else {
-                Some(title.to_string())
-            }
-        }
-        None => None,
-    })
-}
-
 /// Read an M3U body. `base_dir` resolves relative paths.
 pub fn parse(text: &str, base_dir: &Path) -> LoadResult {
-    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut result = LoadResult::default();
-    let mut pending: Option<String> = None;
-    for line in text.lines() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        if let Some(title) = extinf_title(line) {
-            pending = title;
-            continue;
-        }
-        if line.starts_with('#') {
-            continue;
-        }
-        if is_http_url(line) {
-            let name = pending.take().unwrap_or_else(|| line.to_string());
-            result.items.push(QueueItem::stream(name, line));
-            continue;
-        }
-        if line.contains("://") {
-            pending = None;
-            result.skipped += 1;
-            continue;
-        }
-        pending = None;
-        let path = PathBuf::from(line);
-        let path = if path.is_absolute() {
-            path
-        } else {
-            base_dir.join(path)
-        };
-        if path.is_file() {
-            result.items.push(QueueItem::file(path));
-        } else {
-            result.skipped += 1;
+    for entry in document::read_body(text, base_dir).into_entries() {
+        match entry.item {
+            Some(item) => result.items.push(item),
+            None => result.skipped += 1,
         }
     }
     result
@@ -85,6 +43,16 @@ pub fn load_path(path: &Path) -> Result<LoadResult> {
     Ok(parse(&text, base))
 }
 
+/// How a file row is written: its absolute path as other players read it.
+/// `std::path::absolute`, not `canonicalize`: on Windows the latter adds the
+/// `\\?\` verbatim prefix, which many players and editors do not understand.
+pub(crate) fn file_location(path: &Path) -> String {
+    std::path::absolute(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// UTF-8, no BOM. Files as absolute paths; streams as URL lines, with
 /// `#EXTINF:-1,Name` when the name is not the URL.
 pub fn write_text(queue: &[QueueItem]) -> String {
@@ -92,8 +60,7 @@ pub fn write_text(queue: &[QueueItem]) -> String {
     for item in queue {
         match item {
             QueueItem::File { path } => {
-                let absolute = path.canonicalize().unwrap_or_else(|_| path.clone());
-                out.push_str(&absolute.to_string_lossy());
+                out.push_str(&file_location(path));
                 out.push('\n');
             }
             QueueItem::Stream { name, url } => {
@@ -111,10 +78,8 @@ pub fn write_text(queue: &[QueueItem]) -> String {
 }
 
 pub fn write_path(path: &Path, queue: &[QueueItem]) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    fs::write(path, write_text(queue))?;
+    // Same safe write as an edit: a symlink and the file's permissions stay.
+    crate::fs_util::write_atomically(path, &write_text(queue))?;
     Ok(())
 }
 
@@ -441,16 +406,14 @@ mod tests {
         let text = write_text(&[QueueItem::file(a.clone()), QueueItem::file(b.clone())]);
         assert!(!text.contains('\u{feff}'));
         let result = parse(&text, dir);
-        // `write_text` writes `canonicalize()` output. On Windows that adds a
-        // `\\?\` prefix and may expand 8.3 names (`RUNNER~1`), so the strings
-        // are not the temp paths we started with. The files are the same.
         assert_eq!(
             result.items,
             vec![
-                QueueItem::file(a.canonicalize().unwrap()),
-                QueueItem::file(b.canonicalize().unwrap())
+                QueueItem::file(std::path::absolute(&a).unwrap()),
+                QueueItem::file(std::path::absolute(&b).unwrap())
             ]
         );
+        assert!(!text.contains(r"\\?\"), "no verbatim prefix: {text}");
         assert_eq!(result.skipped, 0);
     }
 
@@ -589,7 +552,7 @@ mod tests {
         assert_eq!(
             parsed.items,
             vec![
-                QueueItem::file(a.canonicalize().unwrap()),
+                QueueItem::file(std::path::absolute(&a).unwrap()),
                 QueueItem::stream("Live", "http://127.0.0.1:1/s"),
                 QueueItem::stream("http://example.com/bare", "http://example.com/bare"),
             ]

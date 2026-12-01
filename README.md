@@ -143,6 +143,8 @@ znicz playlist copy night night-backup
 znicz playlist remove night-backup
 znicz playlist import ~/sets/club.m3u
 znicz playlist import ~/sets/club.m3u --append
+znicz playlist add evening ~/Music/a.flac https://example.com/live   # files or http(s) URLs
+znicz playlist add night ~/Music/b.flac --create                     # --create makes a new playlist
 
 # Radio stations (stations.toml beside the library, or ZNICZ_STATIONS_PATH)
 znicz station list
@@ -169,6 +171,8 @@ The index is a SQLite file, by default `~/.local/share/znicz/library.db`
 The library is the home screen. The queue is a side overlay (`]`), devices
 are a modal (`,`), `S` opens Settings, `P` opens saved playlists, and `R` opens radio stations.
 Those two overlays share a keymap: `n` new, `e` edit, `c` copy, `d` delete.
+In Playlists, `o` opens a playlist's rows, where `d` deletes a row, `Alt-↑` / `Alt-↓` moves it,
+Enter plays from it and `a` queues it.
 While they are open, `n` and `e` are not next/repeat; close with Esc to get
 the global keys back.
 `v` (or `i`) switches between two views. **Browse** is the library with the queue drawer and a
@@ -213,6 +217,8 @@ The essentials:
 | Enter | Open / expand browse, or play a track |
 | a / A | Add the selection / everything listed to the queue |
 | d / C | Remove from the queue / clear it |
+| x / Shift-↑ / Shift-↓ / X | Mark rows (library, queue, playlist view); `a`, `L` and `d` act on the marks; X or Esc drops them |
+| L | Add the selection to a saved playlist, or to a new one (`+ New playlist…`) |
 | / | Search the library |
 | Space / o | Expand or collapse a tree node |
 | ] | Open / close the queue |

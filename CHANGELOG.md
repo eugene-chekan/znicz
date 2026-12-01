@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.21.0 - 2026-11-30
+
+- Playlist view: `o` on a saved playlist in the `P` overlay opens its rows.
+  `d` (or Del) deletes the row, `Alt-↑` / `Alt-↓` moves it, Enter replaces the
+  queue and plays from it, `a` queues it without playing, and Esc goes back to
+  the list. A row whose file is missing stays in the playlist and shows as
+  `missing`; Enter and `a` skip it.
+- `L` adds the selection to a saved playlist, from the library, the queue or
+  the playlist view. The picker lists the saved playlists and `+ New playlist…`,
+  which asks for a name and creates the file with the selection.
+- Marking: `x` marks a row (an album or artist row marks its tracks), Shift-↑ /
+  Shift-↓ mark while moving, `X` drops every mark, and Esc drops the marks
+  before it does anything else. `a`, `L` and `d` act on the marked rows: in the
+  library, `a` and `L` use the order they were marked; in the queue and the
+  playlist view, list order. `d` on marked queue rows is one queue change.
+- `znicz playlist add NAME PATH_OR_URL… [--create]` appends files or http(s)
+  URLs. Every path is checked first: a path that is not an existing file, or a
+  URL that is not http(s), stops the command before anything is written.
+  `--create` makes a playlist that does not exist yet.
+- MCP: `add_to_playlist` appends file paths and stream URLs to a saved playlist
+  (`create: true` makes a new one), with the same path checks. `playlist_tracks`
+  lists a playlist's rows with their location, title and whether each is missing.
+- Saved playlists are rewritten without losing rows. Edits keep comments,
+  `#EXTINF` lines, relative paths, missing rows, CRLF line endings, the BOM and
+  the final newline, and the file is replaced atomically (symlinks and
+  permissions are kept). Deleting or moving a row leaves the comments above it
+  in place. The playlist view reloads instead of editing when the file was
+  changed elsewhere (the CLI, MCP, a text editor) since it was read.
+- Marking and `L` act on Znicz's own library and queue; they do nothing in
+  Spotify mode.
+
 ## 0.20.0 - 2026-11-27
 
 - Spotify control through the Web API. You bring your own Spotify developer

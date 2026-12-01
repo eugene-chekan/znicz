@@ -66,7 +66,7 @@ while the mode is on. See [Spotify mode](#spotify-mode-o).
 
 In Znicz mode, on Stage, `Esc` closes an open modal or the queue drawer first,
 then returns to Browse. Playback keys, `?`, `,`, `P`, `R`, `M`, `]`, and `q` work
-there. Library keys (`/`, `a`, `A`, `J`, `F`, `U`, `h` / `l`, `Tab` column
+there. Library keys (`/`, `a`, `A`, `L`, `J`, `F`, `U`, `h` / `l`, `Tab` column
 cycling, list movement with library focus, Alt-arrow pan) do nothing. The Znicz
 Stage footer is `Space pause · n next · v browse · ] queue · ? more`. The
 Spotify Stage footer is in [Spotify mode](#spotify-mode-o).
@@ -198,6 +198,15 @@ is drawn depends on config and width:
 title-matched tracks. **Enter** on an artist or album leaves search and focuses
 that entity in browse; **Enter** on a track plays it. `a` queues the selection;
 `A` queues everything listed (`A` in search queues title-matched tracks only).
+`x` marks the track under the cursor (an album or artist row marks its tracks);
+Shift-↑ / Shift-↓ mark while moving (Shift alone; Alt or Ctrl chords do nothing
+here); `X` drops every mark. Marked tracks show `●`,
+and while any are marked the footer reads `N marked · X clear`. With marks, `a`
+queues the marked tracks in the order they were marked, then clears them. Esc
+drops the marks before it goes back a level. Marks are kept by track, so tracks
+from several albums can be collected. `L` adds the selection (the marks, or the
+highlighted track, album, or artist) to a saved playlist; see
+[Add to a playlist](#add-to-a-playlist-l).
 While the prompt is open, Left and Right move the caret. Queries go straight to
 SQLite. See [Library](Library.md).
 
@@ -257,8 +266,16 @@ no duration (`—`).
 playing. `d` on the playing row starts the next remaining one, or stops if
 that was the last row. `Alt-↑` / `Alt-↓` move the highlighted row (the cursor
 follows it, the playing track keeps playing, and the ends do nothing). It works
-with the drawer focused on Browse or Stage. An older running player answers with
-a hint to run `znicz player stop`.
+with the drawer focused on Browse or Stage. An older running player answers a
+move (or a removal of several marked rows) with a hint to run `znicz player
+stop`.
+
+`x`, Shift-↑ / Shift-↓ and `X` mark rows as in the library; Esc drops the marks
+first, and the next Esc acts as usual. `d` with marks removes them all in one
+revision. `L` adds the marked rows (in list order) or the highlighted row to a
+saved playlist, streams included. A marked row that is also playing keeps its
+status symbol and shows `●` before its title. A queue change made elsewhere
+drops the marks, since they are keyed by row.
 
 `+` / `-` change volume by 1 % (snapped to whole percent). The volume bar has
 eighth-cell resolution: 6 cells on the Browse transport, 10 on Stage.
@@ -560,6 +577,7 @@ are next and repeat again.
 | Key | Action |
 | --- | --- |
 | Enter | Clear the queue and play |
+| `o` | Open the highlighted playlist's rows (see [Playlist view](#playlist-view-o)) |
 | `a` | Add the highlighted file to the queue |
 | `n` | New: name a file and write the current queue (`save: █`) |
 | `e` | Edit: rename the highlighted file (`rename: █`, pre-filled) |
@@ -567,10 +585,60 @@ are next and repeat again.
 | `d` | Delete the highlighted file (immediate, no confirm) |
 | Esc | Close the overlay, or cancel a prompt |
 
+### Playlist view (`o`)
+
+`o` on a playlist opens its rows in the same modal; the title is the playlist
+name. Each row shows its title as the queue does (tags, the stream name, else the
+file name). A row whose file is missing is dimmed with `missing`. Esc goes back
+to the list of names; the next Esc closes the overlay. The view is a view of the
+file, and each edit saves at once.
+
+| Key | Action |
+| --- | --- |
+| `j` / `k`, arrows, `g` / `G`, `Ctrl-d` / `Ctrl-u` | Move |
+| Enter | Clear the queue and play from this row (missing rows are skipped; a missing row toasts `missing file`) |
+| `a` | Add the row, or the marked rows, to the queue without playing |
+| `L` | Add the row, or the marked rows, to another playlist (the picker returns here) |
+| `d` / Del | Delete the row, or the marked rows |
+| Alt-↑ / Alt-↓ | Move the row up or down |
+| `x`, Shift-↑ / Shift-↓ | Mark (as in the library and queue: `x` toggles, Shift-↑/↓ mark while moving) |
+| `X` | Drop every mark |
+| `n` / `e` / `c` / `o` | Do nothing (they are the list's keys) |
+| Esc | Drop the marks, else back to the list of names |
+
+Marks are kept by row. Every edit clears them. Enter and `a` skip missing rows;
+`d` and Alt-↑/↓ act on them too. Playback is untouched unless Enter or `a`. The
+queue is replaced only by Enter. A write that fails toasts the error and reloads the
+file, so the view shows what is on disk. Before an edit the view checks the file:
+changed elsewhere since it was read (the CLI, MCP, a text editor), it reloads and
+toasts `playlist changed elsewhere; reloaded`, and the edit is not made. The footer shows `Enter play · d delete ·
+Alt-↑↓ move · Esc back`, and `N marked · X clear` while rows are marked.
+
 `s` still stops while the list is showing; while naming a file, every letter
 (including `s`, which is stop everywhere else) is part of the name. Left and
 Right move the caret; Home and End jump to the ends. The footer switches to
 `Enter save · Esc cancel` so the global keymap is not what you type into.
+
+### Add to a playlist (`L`)
+
+`L` in the library or the queue opens a small picker over the list: the saved
+playlists, then `+ New playlist…`. The cursor starts on the playlist the last
+`L` in this run added to. The selection is taken when the picker opens: the
+marked rows (library: in the order they were marked; queue: in list order), or
+else the highlighted row (an album or artist row means all its tracks).
+
+| Key | Action |
+| --- | --- |
+| ↑ / ↓ | Move the cursor (Home / End jump to the ends) |
+| Enter | Append the selection to the playlist, then close |
+| Esc | Close without adding; the marks stay |
+
+`+ New playlist…` opens a name prompt (`save: █`) with the same name rules as
+`n`; Enter creates the file with the selection, and Esc only closes the prompt.
+A successful add toasts `added 3 tracks to evening`, clears the marks the
+selection came from, and returns to the modal the picker opened over. A failed
+add toasts the error and keeps the picker and the marks. The queue and playback
+do not change. Only the picker's keys work while it is open.
 
 ### Radio
 
@@ -837,7 +905,12 @@ top of the player.
 | `playing.rs` | which rows stand for the playing track, album, and artist |
 | `views/stage.rs` | Stage view: cover, details, Signal panel |
 | `marquee.rs` | scrolling of long now-playing titles |
+| `marks.rs` | pure `Marks<K>`: marked rows, in the order marked |
+| `app/marking.rs` | `x`, Shift-↑/↓, `X` and the `a` / `d` mark actions in the library and queue |
 | `views/playlists.rs` | saved M3U overlay (`P`) |
+| `views/playlist_picker.rs` | the `L` picker: saved playlists and `+ New playlist…` |
+| `app/playlist_picker.rs` | the `L` picker's keys: collecting the selection, appending, the new-playlist prompt |
+| `app/playlist_view.rs` | the playlist view (`o`): rows, delete, move, play, marks |
 | `views/radio.rs` | saved stations overlay (`R`) |
 | `views/status.rs` | footer hint line for the current context |
 | `views/help.rs` | help overlay: context first, scroll, filter row |

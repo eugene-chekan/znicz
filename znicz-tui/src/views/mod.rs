@@ -5,8 +5,9 @@ mod help;
 mod library;
 mod messages;
 mod now_playing;
+mod playlist_picker;
 mod playlists;
-mod queue;
+pub(crate) mod queue;
 mod radio;
 mod settings;
 mod spotify;
@@ -33,6 +34,7 @@ use crate::toast::Level;
 pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     app.hits = HitMap::default();
     app.refresh_playing(state);
+    app.sync_queue_marks(state.queue.revision());
     app.poll_library();
     let area = frame.area();
     let transport = crate::layout::transport_height(area.height);
@@ -160,6 +162,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         Modal::Help => help::render(frame, list, app),
         Modal::Devices => devices::render_modal(frame, list, app, state),
         Modal::Playlists => playlists::render_modal(frame, list, app),
+        Modal::PlaylistPicker => playlist_picker::render_modal(frame, list, app),
         Modal::Radio => radio::render_modal(frame, list, app),
         Modal::Messages => messages::render_modal(frame, list, app),
         Modal::Update => update::render_modal(frame, list, app),

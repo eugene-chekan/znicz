@@ -58,14 +58,33 @@ Znicz playlists are **M3U / M3U8 files** of local paths and `http://` /
 A UTF-8 BOM is stripped. Missing files are skipped and counted. If nothing
 playable remains (no files and no http(s) lines), the queue is left alone.
 
-**Writing** is UTF-8, no BOM. File rows are one absolute path per line. Stream
-rows are the URL; if the queue name is not the URL, write `#EXTINF:-1,Name`
+**Writing a new playlist** (from the queue: `n` in `P`, MCP `save_playlist`) is
+UTF-8 with no BOM, written atomically like an edit (a symlink and the file
+mode stay). File rows are one absolute path per line. Stream rows are the URL; if the queue name is not the URL, write `#EXTINF:-1,Name`
 on the line before. Saved files live beside the library database:
 
 - Linux: `~/.local/share/znicz/playlists/`
 - Windows: `%APPDATA%\znicz\playlists\`
 
 Override with `ZNICZ_PLAYLISTS_DIR`. The folder is created on first save.
+
+**Editing a saved file** (the playlist view, `L`, `znicz playlist add`, MCP
+`add_to_playlist`) goes through `playlist::Document`, which keeps every line
+as written: comments, blank lines, `#EXTINF` lines, relative paths, and rows
+whose file is missing. Only the row you delete, move or append changes: a row
+owns its location and everything from its own `#EXTINF` line down (per-row
+directives such as `#EXTVLCOPT:` travel with it); comments and blank lines
+above that stay where they are when it is deleted or moved. A path or URL with
+a line break is refused. The header is the first
+non-blank line (`#EXTM3U`, with or without attributes). A file keeps its BOM,
+its line endings (a file with any CRLF is written with CRLF throughout; mixed
+endings are not kept) and whether it ends with a line break. Appended rows are absolute paths, written as given, without the `\\?\` prefix
+Windows adds when a path is canonicalised (streams get an `#EXTINF` name when
+they have one). A save writes a temp file beside the target and renames it
+over the file, so a failed write leaves the old file; a symlink is written
+through to its target, and the file keeps its permissions. The playlist view
+shows a missing row as `missing`; Enter and `a` skip it, and `playlist_tracks`
+reports it with `missing: true`.
 
 Play has two actions, from the TUI (`P`), CLI (`znicz playlist …`), and MCP:
 

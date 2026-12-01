@@ -10,9 +10,9 @@ use spotify_cli::SpotifyCmd;
 use znicz_core::wait_for_library;
 use znicz_core::{
     AudioConfig, AudioOutput, ClientRole, Command, FadeTimes, IpcClient, IpcServer, LibraryHost,
-    LibraryOp, SESSION_SAVE_DEBOUNCE, ScanSummary, SpotifyConfig, apply_to_player, copy_saved,
-    list_saved, load_path, remove_saved, rename_saved, restore_session, save_session_from_player,
-    saved_path, skipped_notice, spawn_player,
+    LibraryOp, QueueItem, SESSION_SAVE_DEBOUNCE, ScanSummary, SpotifyConfig, append_to_saved,
+    apply_to_player, checked_item, copy_saved, list_saved, load_path, remove_saved, rename_saved,
+    restore_session, save_session_from_player, saved_path, skipped_notice, spawn_player,
 };
 use znicz_library::Library;
 use znicz_mcp::run_stdio;
@@ -169,6 +169,15 @@ enum PlaylistCmd {
         /// Add to the queue instead of replacing it
         #[arg(long)]
         append: bool,
+    },
+    /// Append files or http(s) URLs to a saved playlist
+    Add {
+        name: String,
+        #[arg(required = true, value_name = "PATH_OR_URL")]
+        paths: Vec<String>,
+        /// Create the playlist when no saved one has this name
+        #[arg(long)]
+        create: bool,
     },
 }
 
@@ -511,6 +520,15 @@ fn main() -> color_eyre::Result<()> {
                 let dir = playlists_dir()?;
                 remove_saved(&dir, &name)?;
             }
+            PlaylistCmd::Add {
+                name,
+                paths,
+                create,
+            } => {
+                let dir = playlists_dir()?;
+                let added = playlist_add(&dir, &name, &paths, create)?;
+                println!("{}", added_message(added, &name));
+            }
         },
         Some(Commands::Station { command }) => match command {
             StationCmd::List => list_stations()?,
@@ -675,8 +693,7 @@ fn ensure_default_config_at(path: &Path) -> std::io::Result<bool> {
     if std::fs::symlink_metadata(path).is_ok() {
         return Ok(false);
     }
-    znicz_tui::config_file::write_atomically(path, DEFAULT_CONFIG)
-        .map_err(std::io::Error::other)?;
+    znicz_core::fs_util::write_atomically(path, DEFAULT_CONFIG)?;
     Ok(true)
 }
 
@@ -709,7 +726,7 @@ struct InitOutcome {
 /// `force`, which first copies it to `<path>.bak`.
 fn init_config(path: &Path, force: bool) -> Result<InitOutcome, String> {
     if std::fs::symlink_metadata(path).is_err() {
-        znicz_tui::config_file::write_atomically(path, DEFAULT_CONFIG)?;
+        znicz_core::fs_util::write_atomically(path, DEFAULT_CONFIG).map_err(|e| e.to_string())?;
         return Ok(InitOutcome { backup: None });
     }
     if !force {
@@ -720,7 +737,7 @@ fn init_config(path: &Path, force: bool) -> Result<InitOutcome, String> {
     }
     let backup = backup_path(path);
     std::fs::copy(path, &backup).map_err(|e| format!("cannot back up {}: {e}", path.display()))?;
-    znicz_tui::config_file::write_atomically(path, DEFAULT_CONFIG)?;
+    znicz_core::fs_util::write_atomically(path, DEFAULT_CONFIG).map_err(|e| e.to_string())?;
     Ok(InitOutcome {
         backup: Some(backup),
     })
@@ -991,6 +1008,28 @@ fn list_playlists() -> color_eyre::Result<()> {
         println!("{name}");
     }
     Ok(())
+}
+
+/// Append `paths` to a saved playlist: files, or http(s) URLs as streams.
+/// Returns how many rows were added.
+/// The line `playlist add` prints: "added 1 row to NAME", "added 2 rows to NAME".
+fn added_message(added: usize, name: &str) -> String {
+    let rows = if added == 1 { "row" } else { "rows" };
+    format!("added {added} {rows} to {name}")
+}
+
+fn playlist_add(
+    dir: &Path,
+    name: &str,
+    paths: &[String],
+    create: bool,
+) -> color_eyre::Result<usize> {
+    let items = paths
+        .iter()
+        .map(|path| checked_item(path))
+        .collect::<std::result::Result<Vec<QueueItem>, String>>()
+        .map_err(|e| color_eyre::eyre::eyre!("{e}"))?;
+    Ok(append_to_saved(dir, name, &items, create)?)
 }
 
 fn load_playlist_and_run(
@@ -1419,6 +1458,107 @@ mod tests {
     use super::*;
     use clap::CommandFactory;
     use tempfile::TempDir;
+
+    #[test]
+    fn playlist_add_parses_paths_and_create() {
+        let cli = Cli::try_parse_from([
+            "znicz",
+            "playlist",
+            "add",
+            "evening",
+            "a.flac",
+            "https://example.com/live",
+            "--create",
+        ])
+        .expect("parse");
+        match cli.command {
+            Some(Commands::Playlist {
+                command:
+                    PlaylistCmd::Add {
+                        name,
+                        paths,
+                        create,
+                    },
+            }) => {
+                assert_eq!(name, "evening");
+                assert_eq!(
+                    paths,
+                    vec!["a.flac".to_string(), "https://example.com/live".to_string()]
+                );
+                assert!(create);
+            }
+            other => panic!("expected playlist add, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn playlist_add_appends_files_and_streams() {
+        let dir = TempDir::new().unwrap();
+        let track = dir.path().join("a.flac");
+        std::fs::write(&track, b"x").unwrap();
+        std::fs::write(dir.path().join("evening.m3u"), "#EXTM3U\n").unwrap();
+        let paths = vec![
+            track.to_string_lossy().into_owned(),
+            "https://example.com/live".to_string(),
+        ];
+
+        let added = playlist_add(dir.path(), "evening", &paths, false).expect("add");
+
+        assert_eq!(added, 2);
+        let doc = znicz_core::Document::load(&dir.path().join("evening.m3u")).unwrap();
+        assert_eq!(doc.entries().len(), 2);
+        assert_eq!(doc.entries()[1].location, "https://example.com/live");
+    }
+
+    #[test]
+    fn playlist_add_needs_create_for_a_new_name() {
+        let dir = TempDir::new().unwrap();
+        let paths = vec!["https://example.com/live".to_string()];
+
+        let err = playlist_add(dir.path(), "night", &paths, false).expect_err("unknown name");
+        assert!(err.to_string().contains("night"), "{err}");
+        assert!(!dir.path().join("night.m3u").exists());
+
+        assert_eq!(
+            playlist_add(dir.path(), "night", &paths, true).expect("create"),
+            1
+        );
+        assert!(dir.path().join("night.m3u").is_file());
+    }
+
+    #[test]
+    fn playlist_add_refuses_a_missing_file_and_writes_nothing() {
+        let dir = TempDir::new().unwrap();
+        std::fs::write(dir.path().join("evening.m3u"), "#EXTM3U\n").unwrap();
+        let paths = vec![
+            "https://example.com/live".to_string(),
+            dir.path().join("gone.flac").to_string_lossy().into_owned(),
+        ];
+
+        let err = playlist_add(dir.path(), "evening", &paths, false).expect_err("missing file");
+        assert!(err.to_string().contains("gone.flac"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("evening.m3u")).unwrap(),
+            "#EXTM3U\n"
+        );
+    }
+
+    #[test]
+    fn playlist_add_refuses_an_ftp_url() {
+        let dir = TempDir::new().unwrap();
+        let paths = vec!["ftp://example.com/x.mp3".to_string()];
+
+        let err = playlist_add(dir.path(), "night", &paths, true).expect_err("ftp");
+        assert!(err.to_string().contains("ftp://example.com/x.mp3"), "{err}");
+        assert!(!dir.path().join("night.m3u").exists());
+    }
+
+    #[test]
+    fn added_message_counts_rows_in_the_right_grammar() {
+        assert_eq!(added_message(1, "evening"), "added 1 row to evening");
+        assert_eq!(added_message(0, "evening"), "added 0 rows to evening");
+        assert_eq!(added_message(2, "evening"), "added 2 rows to evening");
+    }
 
     #[test]
     fn version_is_wired() {

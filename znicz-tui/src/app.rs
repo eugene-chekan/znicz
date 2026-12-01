@@ -30,11 +30,15 @@ use crate::keys::Context;
 use crate::layout;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, Item, LibraryPane, Mode};
 use crate::line_edit::LineEdit;
+use crate::marks::Marks;
 use crate::meta::{Entry, MetaCache};
 use crate::settings::{Row, SettingsValues, Tab};
 use crate::toast::Toasts;
 use crate::tui_config::{CoverProtocol, TuiConfig};
 
+mod marking;
+mod playlist_picker;
+mod playlist_view;
 mod settings_ui;
 mod spotify_browse_ui;
 mod spotify_mode;
@@ -192,6 +196,8 @@ pub enum Modal {
     Help,
     Devices,
     Playlists,
+    /// Choose a saved playlist to append the selection to; see `playlist_picker`.
+    PlaylistPicker,
     Radio,
     Messages,
     Update,
@@ -306,6 +312,7 @@ impl Modal {
             Self::Help
                 | Self::Devices
                 | Self::Playlists
+                | Self::PlaylistPicker
                 | Self::Radio
                 | Self::Messages
                 | Self::Update
@@ -364,6 +371,12 @@ pub struct App {
     pub queue_title_slot: usize,
     pub queue_cursor: Cursor,
     pub library: LibraryPane,
+    /// Library tracks marked with `x`, keyed by path, in the order they were marked.
+    pub(crate) library_marks: Marks<PathBuf>,
+    /// Queue rows marked with `x`, keyed by queue index.
+    pub(crate) queue_marks: Marks<usize>,
+    /// The queue revision `queue_marks` were made at; a new revision clears them.
+    pub(crate) queue_marks_revision: u64,
     pub hits: HitMap,
     /// The cover settings the Stage shows while an overlay covers the cover:
     /// changes (Settings, a new stream cover) wait until it closes, because a
@@ -377,6 +390,13 @@ pub struct App {
     pub playlists: Vec<String>,
     pub playlist_cursor: Cursor,
     pub playlist_prompt: Option<PlaylistPrompt>,
+    /// The open `L` picker, with the items it will append.
+    pub(crate) playlist_picker: Option<playlist_picker::PlaylistPicker>,
+    /// The playlist the last `L` added to; the next picker opens on it.
+    pub(crate) last_playlist: Option<String>,
+    /// The rows of the playlist `o` opened, while the Playlists overlay shows them.
+    pub(crate) playlist_view: Option<playlist_view::PlaylistView>,
+    pub(crate) picker_list_state: ratatui::widgets::ListState,
     pub stations_path: PathBuf,
     pub stations: Vec<znicz_core::Station>,
     pub station_cursor: Cursor,
@@ -808,6 +828,9 @@ impl App {
             queue_title_slot: 0,
             queue_cursor: Cursor::new(),
             library: LibraryPane::new(library),
+            library_marks: Marks::default(),
+            queue_marks: Marks::default(),
+            queue_marks_revision: 0,
             hits: HitMap::default(),
             stage_frozen: None,
             devices: load_output_devices(),
@@ -818,6 +841,10 @@ impl App {
             playlists: Vec::new(),
             playlist_cursor: Cursor::new(),
             playlist_prompt: None,
+            playlist_picker: None,
+            last_playlist: None,
+            playlist_view: None,
+            picker_list_state: ratatui::widgets::ListState::default(),
             stations_path: znicz_library::default_stations_path()
                 .unwrap_or_else(|| temp_fallback("znicz-stations.toml")),
             stations: Vec::new(),
@@ -1247,7 +1274,11 @@ impl App {
                 let len = self.device_rows();
                 self.device_cursor.step(delta, len);
             }
-            Modal::Playlists => self.playlist_cursor.step(delta, self.playlists.len()),
+            Modal::Playlists => {
+                let len = self.playlists_rows();
+                self.playlists_cursor_mut().step(delta, len);
+            }
+            Modal::PlaylistPicker => self.step_playlist_picker(delta),
             Modal::Radio => self.station_cursor.step(delta, self.stations.len()),
             Modal::Messages => {
                 self.message_cursor.step(delta, self.toasts.history_len());
@@ -1409,7 +1440,11 @@ impl App {
                         let len = self.device_rows();
                         self.device_cursor.set(index, len);
                     }
-                    Modal::Playlists => self.playlist_cursor.set(index, self.playlists.len()),
+                    Modal::Playlists => {
+                        let len = self.playlists_rows();
+                        self.playlists_cursor_mut().set(index, len);
+                    }
+                    Modal::PlaylistPicker => self.set_playlist_picker_cursor(index),
                     Modal::Radio => self.station_cursor.set(index, self.stations.len()),
                     Modal::Messages => {
                         self.message_cursor.set(index, self.toasts.history_len());
@@ -1435,6 +1470,7 @@ impl App {
     ///
     /// Public so the bindings can be driven from tests without a real terminal.
     pub fn on_key(&mut self, key: KeyEvent) {
+        self.drop_stale_queue_marks();
         self.handle_key(key);
         self.drop_removal_outside_settings();
     }
@@ -1447,6 +1483,10 @@ impl App {
         }
         if self.modal == Modal::Update {
             self.on_update_key(key);
+            return;
+        }
+        if self.modal == Modal::PlaylistPicker {
+            self.on_playlist_picker_key(key);
             return;
         }
 
@@ -1534,6 +1574,10 @@ impl App {
             return;
         }
 
+        if self.on_marking_key(key) || self.on_add_to_playlist_key(key) {
+            return;
+        }
+
         if self.on_global_key(key) {
             return;
         }
@@ -1588,6 +1632,13 @@ impl App {
             } else {
                 self.spotify_browser.back();
             }
+            return;
+        }
+        // Esc first drops the focused list's marks; a second Esc goes back as before.
+        if self.modal == Modal::Playlists && self.on_playlist_view_esc() {
+            return;
+        }
+        if self.clear_marks_on_esc() {
             return;
         }
         // Esc cancels the typed value and leaves Settings open.
@@ -1942,7 +1993,10 @@ impl App {
             Modal::Settings if self.settings_prompt.is_some() => Context::SettingsPrompt,
             Modal::Settings if self.settings_on_tab_bar => Context::SettingsTabs,
             Modal::Settings => Context::Settings,
+            Modal::Playlists if self.playlist_view.is_some() => Context::PlaylistView,
             Modal::Playlists => Context::Playlists,
+            Modal::PlaylistPicker if self.picker_naming() => Context::Prompt,
+            Modal::PlaylistPicker => Context::PlaylistPicker,
             Modal::Radio => Context::Radio,
             Modal::Messages => Context::Messages,
             Modal::Update => Context::Update,
@@ -2004,6 +2058,7 @@ impl App {
     }
 
     fn toggle_playlists_modal(&mut self) {
+        self.playlist_view = None;
         if self.modal == Modal::Playlists {
             self.modal = Modal::None;
             self.playlist_prompt = None;
@@ -2041,6 +2096,10 @@ impl App {
     fn close_modal(&mut self) {
         self.settings_confirm = None;
         self.spotify_confirm = None;
+        if self.modal == Modal::PlaylistPicker {
+            self.close_playlist_picker();
+            return;
+        }
         if self.modal == Modal::Help {
             self.modal = self.help.return_to;
             return;
@@ -2054,6 +2113,7 @@ impl App {
         self.leave_messages();
         self.modal = Modal::None;
         self.playlist_prompt = None;
+        self.playlist_view = None;
         self.radio_prompt = None;
     }
 
@@ -2090,7 +2150,10 @@ impl App {
         match self.modal {
             Modal::Radio => self.reload_stations(),
             Modal::Messages | Modal::Update | Modal::Settings => {}
-            Modal::Playlists => self.reload_playlists(),
+            Modal::Playlists => {
+                self.reload_playlists();
+                self.reload_playlist_view();
+            }
             Modal::Devices => {
                 self.devices = load_output_devices();
                 let len = self.device_rows();
@@ -2109,7 +2172,11 @@ impl App {
     }
 
     fn on_playlists_key(&mut self, key: KeyEvent) -> bool {
+        if self.playlist_view.is_some() {
+            return self.on_playlist_view_key(key);
+        }
         match key.code {
+            KeyCode::Char('o') => self.open_playlist_view(),
             KeyCode::Enter => self.play_selected_playlist(false),
             KeyCode::Char('a') => self.play_selected_playlist(true),
             KeyCode::Char('n') => self.begin_playlist_save(),
@@ -2412,10 +2479,7 @@ impl App {
         let queue = self.player.state().queue;
         match write_path(&path, &queue) {
             Ok(()) => {
-                let stem = name
-                    .strip_suffix(".m3u8")
-                    .or_else(|| name.strip_suffix(".m3u"))
-                    .unwrap_or(&name);
+                let stem = playlist_stem(&name);
                 self.toasts.success(format!("saved {stem}"));
                 self.reload_playlists();
             }
@@ -2472,6 +2536,9 @@ impl App {
                 }
             }
             KeyCode::Char('d') | KeyCode::Delete => {
+                if self.remove_marked_rows() {
+                    return;
+                }
                 if let Some(index) = self.queue_cursor.selected(state.queue.len()) {
                     self.apply(
                         Command::QueueRemove(index),
@@ -2499,7 +2566,10 @@ impl App {
             KeyCode::Char('/') => self.library.begin_search(),
             KeyCode::Enter => self.library_enter(),
             KeyCode::Char('a') => {
-                let tracks = self.library.selected_tracks(strip);
+                let tracks = match self.take_marked_tracks() {
+                    Some(tracks) => tracks,
+                    None => self.library.selected_tracks(strip),
+                };
                 self.enqueue(tracks);
             }
             KeyCode::Char('A') => {
@@ -2701,7 +2771,7 @@ impl App {
         } else if self.modal == Modal::Radio {
             self.stations.len()
         } else if self.modal == Modal::Playlists {
-            self.playlists.len()
+            self.playlists_rows()
         } else if self.modal == Modal::Devices {
             self.device_rows()
         } else if self.focus == Focus::Queue && self.queue_open {
@@ -2726,7 +2796,7 @@ impl App {
         } else if self.modal == Modal::Radio {
             self.station_cursor.step(delta, len);
         } else if self.modal == Modal::Playlists {
-            self.playlist_cursor.step(delta, len);
+            self.playlists_cursor_mut().step(delta, len);
         } else if self.modal == Modal::Devices {
             self.device_cursor.step(delta, len);
         } else if self.focus == Focus::Queue && self.queue_open {
@@ -2754,7 +2824,7 @@ impl App {
         } else if self.modal == Modal::Radio {
             self.station_cursor.page(delta, len);
         } else if self.modal == Modal::Playlists {
-            self.playlist_cursor.page(delta, len);
+            self.playlists_cursor_mut().page(delta, len);
         } else if self.modal == Modal::Devices {
             self.device_cursor.page(delta, len);
         } else if self.focus == Focus::Queue && self.queue_open {
@@ -2783,7 +2853,7 @@ impl App {
         } else if self.modal == Modal::Radio {
             self.station_cursor.first();
         } else if self.modal == Modal::Playlists {
-            self.playlist_cursor.first();
+            self.playlists_cursor_mut().first();
         } else if self.modal == Modal::Devices {
             self.device_cursor.first();
         } else if self.focus == Focus::Queue && self.queue_open {
@@ -2813,7 +2883,7 @@ impl App {
         } else if self.modal == Modal::Radio {
             self.station_cursor.last(len);
         } else if self.modal == Modal::Playlists {
-            self.playlist_cursor.last(len);
+            self.playlists_cursor_mut().last(len);
         } else if self.modal == Modal::Devices {
             self.device_cursor.last(len);
         } else if self.focus == Focus::Queue && self.queue_open {
@@ -2962,18 +3032,7 @@ impl App {
     }
 
     fn queue_label_len(&self, item: &znicz_core::QueueItem) -> usize {
-        match item {
-            znicz_core::QueueItem::Stream { name, .. } => name.chars().count(),
-            znicz_core::QueueItem::File { path } => match self.meta.get(path) {
-                Some(entry) => entry.label().chars().count(),
-                None => path
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .unwrap_or("?")
-                    .chars()
-                    .count(),
-            },
-        }
+        views::queue::item_title(&self.meta, item).chars().count()
     }
 
     fn selected_queue_middle(&self, state: &PlayerState) -> usize {
@@ -3112,6 +3171,13 @@ fn default_folder_text() -> String {
         (Some(music), None) if music.is_dir() => music.display().to_string(),
         _ => "~/".to_string(),
     }
+}
+
+/// The name without its `.m3u` / `.m3u8` suffix, for messages.
+fn playlist_stem(name: &str) -> &str {
+    name.strip_suffix(".m3u8")
+        .or_else(|| name.strip_suffix(".m3u"))
+        .unwrap_or(name)
 }
 
 /// Where to keep data when the user data directory cannot be found: the

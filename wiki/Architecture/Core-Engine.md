@@ -55,7 +55,9 @@ bytes are not pulled while paused.
 
 `player/fade.rs` decides which commands fade out first. A fade-out runs before
 `Pause`, `Stop`, `NextTrack`, `PreviousTrack`, `Play`, `QueuePlayIndex`,
-`ReplaceQueue`, `SetDevice`, and `QueueRemove` of the playing row. Their times
+`ReplaceQueue`, `SetDevice`, `QueueRemove` of the playing row, and `QueueRemoveMany`
+when its indices include the playing row (`d` on marked queue rows sends one
+`QueueRemoveMany`, so the queue changes once). Their times
 come from `[audio.fade]`: `pause_ms`, `stop_ms`, and `track_ms` for the track
 commands; a zero time turns the fade off. Nothing fades when nothing is audible
 (not Playing, or no stream open), and every other command runs at once.

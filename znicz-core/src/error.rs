@@ -27,6 +27,10 @@ pub enum ZniczError {
         message: String,
     },
 
+    /// A saved playlist could not be found or changed; the message is shown as is.
+    #[error("{0}")]
+    Playlist(String),
+
     #[error("not implemented: {0}")]
     NotImplemented(String),
 }

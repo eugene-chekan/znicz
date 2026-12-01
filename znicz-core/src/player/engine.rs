@@ -420,6 +420,7 @@ impl PlayerEngine {
             }
             Command::QueuePlayIndex(index) => self.play_queue_index(index, true)?,
             Command::QueueRemove(index) => self.remove_from_queue(index)?,
+            Command::QueueRemoveMany(indices) => self.remove_many_from_queue(indices)?,
             Command::QueueMove { from, to } => self.move_in_queue(from, to)?,
             Command::ReplaceQueue { items, position } => self.replace_queue(items, position)?,
             Command::SetRepeat(mode) => {
@@ -821,36 +822,59 @@ impl PlayerEngine {
     }
 
     fn remove_from_queue(&mut self, index: usize) -> Result<()> {
+        self.remove_many_from_queue(vec![index])
+    }
+
+    /// Remove several rows as one change. Indices past the end are ignored.
+    fn remove_many_from_queue(&mut self, mut indices: Vec<usize>) -> Result<()> {
+        indices.sort_unstable();
+        indices.dedup();
         let playing_removed = {
             let mut state = self.state.write().unwrap();
-            if index >= state.queue.len() {
+            indices.retain(|&index| index < state.queue.len());
+            if indices.is_empty() {
                 return Ok(());
             }
             let playing = state.status != PlaybackStatus::Stopped;
-            let was_playing_row = index == state.queue_position && playing;
-            state.queue.items_mut().remove(index);
-            if index < state.queue_position {
-                state.queue_position -= 1;
+            let (position, hit_playing_row) = after_removing(state.queue_position, &indices);
+            let items = state.queue.items_mut();
+            for &index in indices.iter().rev() {
+                items.remove(index);
             }
-            was_playing_row
+            let restart = playing && hit_playing_row;
+            // Stopped, the position may now be past the end; keep it on a row.
+            // (A restart decides this itself: it stops when no row follows.)
+            state.queue_position = if restart {
+                position
+            } else {
+                position.min(state.queue.len().saturating_sub(1))
+            };
+            restart
         };
 
         self.event_tx.send(PlayerEvent::QueueChanged).ok();
 
         if playing_removed {
-            self.stop()?;
-            let (pos, len) = {
-                let state = self.state.read().unwrap();
-                (state.queue_position, state.queue.len())
-            };
-            if pos < len {
-                self.play_queue_index(pos, true)?;
-            } else {
-                self.state.write().unwrap().queue_position = len.saturating_sub(1);
-            }
+            self.restart_after_playing_row_removed()?;
         }
 
         self.emit_state_changed();
+        Ok(())
+    }
+
+    /// The playing row was removed: stop, then play the row now in its place,
+    /// or park the index on the last row when there is none.
+    fn restart_after_playing_row_removed(&mut self) -> Result<()> {
+        self.stop()?;
+        let (pos, len) = {
+            let state = self.state.read().unwrap();
+            (state.queue_position, state.queue.len())
+        };
+        if pos < len {
+            self.play_queue_index(pos, true)?;
+        } else {
+            self.state.write().unwrap().queue_position = len.saturating_sub(1);
+        }
         Ok(())
     }
 
@@ -1125,11 +1149,19 @@ pub(crate) fn moved_position(position: usize, from: usize, to: usize) -> usize {
     }
 }
 
+/// Where the playing row sits once `removed` (sorted, no repeats) rows are
+/// gone, and whether the playing row is one of them. A row that was removed
+/// hands its index to the row after it, so the index can be past the end.
+pub(crate) fn after_removing(position: usize, removed: &[usize]) -> (usize, bool) {
+    let above = removed.iter().filter(|&&index| index < position).count();
+    (position - above, removed.binary_search(&position).is_ok())
+}
+
 #[cfg(test)]
 mod tests {
     use super::{
         Arc, AudioConfig, AudioDecoder, Crossfade, Duration, FadeTimes, PlayerEngine, PlayerHandle,
-        PlayerState, RwLock, moved_position, spawn_player,
+        PlayerState, RwLock, after_removing, moved_position, spawn_player,
     };
     use crate::player::commands::Command;
     use crate::player::state::QueueItem;
@@ -1189,6 +1221,71 @@ mod tests {
 
         assert_eq!(revision(&player), before + 1);
         assert_eq!(player.state().queue, files(&["b", "c", "a"]));
+    }
+
+    #[test]
+    fn removing_several_rows_is_one_revision() {
+        let player = player();
+        player
+            .send_blocking(Command::QueueAdd(files(&["a", "b", "c", "d"])))
+            .expect("add");
+        let before = revision(&player);
+        player
+            .send_blocking(Command::QueueRemoveMany(vec![3, 0, 2]))
+            .expect("remove");
+        assert_eq!(player.state().queue, files(&["b"]));
+        assert_eq!(revision(&player), before + 1);
+    }
+
+    #[test]
+    fn removing_rows_above_the_playing_row_moves_it_up() {
+        // Queue of 5, playing row 3; remove rows 1 and 3.
+        assert_eq!(after_removing(3, &[1, 3]), (2, true));
+    }
+
+    #[test]
+    fn removing_the_playing_row_and_the_last_row_leaves_the_index_past_the_end() {
+        // Rows 3 and 4 go, so the index stays at 3 (the caller parks it on row 2).
+        assert_eq!(after_removing(3, &[3, 4]), (3, true));
+    }
+
+    #[test]
+    fn removing_a_row_above_the_playing_row_is_not_the_playing_row() {
+        assert_eq!(after_removing(3, &[0]), (2, false));
+    }
+
+    #[test]
+    fn removing_rows_below_the_playing_row_leaves_it_where_it_is() {
+        assert_eq!(after_removing(1, &[3, 4]), (1, false));
+    }
+
+    #[test]
+    fn removing_the_last_rows_while_stopped_keeps_the_position_on_a_row() {
+        let player = player();
+        player
+            .send_blocking(Command::ReplaceQueue {
+                items: files(&["a", "b", "c", "d", "e"]),
+                position: 3,
+            })
+            .expect("queue");
+        player
+            .send_blocking(Command::QueueRemoveMany(vec![3, 4]))
+            .expect("remove");
+        let state = player.state();
+        assert_eq!(state.queue, files(&["a", "b", "c"]));
+        assert_eq!(state.queue_position, 2);
+    }
+
+    #[test]
+    fn rows_past_the_end_are_ignored() {
+        let player = player();
+        player
+            .send_blocking(Command::QueueAdd(files(&["a", "b"])))
+            .expect("add");
+        player
+            .send_blocking(Command::QueueRemoveMany(vec![1, 9]))
+            .expect("remove");
+        assert_eq!(player.state().queue, files(&["a"]));
     }
 
     #[test]

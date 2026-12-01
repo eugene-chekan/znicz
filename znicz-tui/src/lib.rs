@@ -18,6 +18,7 @@ pub mod keys;
 pub mod layout;
 pub mod library_pane;
 pub mod line_edit;
+pub mod marks;
 pub mod marquee;
 pub mod meta;
 pub mod osc52;

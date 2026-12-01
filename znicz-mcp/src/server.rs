@@ -14,10 +14,10 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use znicz_core::{
-    AudioOutput, Command, IpcClient, LibraryHost, LibraryOp, LoadResult, PlaybackStatus,
-    PlayerState, ScanSummary, SpotifyHost, SpotifyOp, SpotifyReply, SpotifyState, apply_to_player,
-    copy_saved, list_saved, load_path, remove_saved, rename_saved, sanitize_stem, saved_path,
-    wait_for_library, write_path,
+    AudioOutput, Command, Document, IpcClient, LibraryHost, LibraryOp, LoadResult, PlaybackStatus,
+    PlayerState, ScanSummary, SpotifyHost, SpotifyOp, SpotifyReply, SpotifyState, append_to_saved,
+    apply_to_player, copy_saved, list_saved, load_path, remove_saved, rename_saved, sanitize_stem,
+    saved_path, wait_for_library, write_path,
 };
 use znicz_library::{Library, Track};
 
@@ -460,6 +460,16 @@ struct PlaylistNameParams {
     name: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+struct AddToPlaylistParams {
+    name: String,
+    /// File paths, or http(s) URLs that become stream rows.
+    paths: Vec<String>,
+    /// Create the playlist when no saved one has this name.
+    #[serde(default)]
+    create: bool,
+}
+
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 struct StationAddParams {
     name: String,
@@ -836,6 +846,58 @@ impl ZniczMcpServer {
     ) -> Result<rmcp::model::CallToolResult, McpError> {
         remove_saved(&self.playlists_dir, &params.name).map_err(Self::map_io)?;
         Self::json_result(&serde_json::json!({ "removed": params.name }))
+    }
+
+    #[tool(
+        description = "Append file paths and http(s) stream URLs to a saved M3U playlist; create it with create = true"
+    )]
+    fn add_to_playlist(
+        &self,
+        Parameters(params): Parameters<AddToPlaylistParams>,
+    ) -> Result<rmcp::model::CallToolResult, McpError> {
+        if params.paths.is_empty() {
+            return Err(McpError::invalid_params("no paths given", None));
+        }
+        if !params.create && saved_path(&self.playlists_dir, &params.name).is_none() {
+            return Err(McpError::invalid_params(
+                format!("no playlist named {:?}", params.name),
+                None,
+            ));
+        }
+        let items = params
+            .paths
+            .iter()
+            .map(|path| znicz_core::checked_item(path))
+            .collect::<Result<Vec<_>, String>>()
+            .map_err(|e| McpError::invalid_params(e, None))?;
+        let added = append_to_saved(&self.playlists_dir, &params.name, &items, params.create)
+            .map_err(Self::map_io)?;
+        Self::json_result(&serde_json::json!({ "playlist": params.name, "added": added }))
+    }
+
+    #[tool(
+        description = "List the rows of a saved M3U playlist with each row's location, title and whether it is missing"
+    )]
+    fn playlist_tracks(
+        &self,
+        Parameters(params): Parameters<PlaylistNameParams>,
+    ) -> Result<rmcp::model::CallToolResult, McpError> {
+        let path = saved_path(&self.playlists_dir, &params.name).ok_or_else(|| {
+            McpError::invalid_params(format!("no playlist named {:?}", params.name), None)
+        })?;
+        let doc = Document::load(&path).map_err(Self::map_io)?;
+        let rows: Vec<serde_json::Value> = doc
+            .entries()
+            .iter()
+            .map(|entry| {
+                serde_json::json!({
+                    "location": entry.location,
+                    "title": entry.label(),
+                    "missing": entry.item.is_none(),
+                })
+            })
+            .collect();
+        Self::json_result(&rows)
     }
 
     #[tool(description = "Add a radio station (name + HTTP URL)")]
@@ -2440,6 +2502,159 @@ mod tests {
             serde_json::from_str(&result_text(&result)).expect("remove json");
         assert_eq!(payload["removed"], "evening");
         assert!(!dir.path().join("evening.m3u").is_file());
+    }
+
+    #[test]
+    fn add_to_playlist_appends_to_an_existing_playlist() {
+        let (server, dir) = playlist_server();
+        std::fs::write(dir.path().join("evening.m3u"), "#EXTM3U\n").unwrap();
+        let track = touch_track(dir.path(), "a.flac");
+
+        let result = server
+            .add_to_playlist(Parameters(AddToPlaylistParams {
+                name: "evening".into(),
+                paths: vec![
+                    track.to_string_lossy().into_owned(),
+                    "https://example.com/live".into(),
+                ],
+                create: false,
+            }))
+            .expect("add_to_playlist");
+
+        let payload: serde_json::Value =
+            serde_json::from_str(&result_text(&result)).expect("add json");
+        assert_eq!(payload["added"], 2);
+        let doc = Document::load(&dir.path().join("evening.m3u")).expect("load");
+        assert_eq!(doc.entries().len(), 2);
+        assert_eq!(doc.entries()[1].location, "https://example.com/live");
+    }
+
+    #[test]
+    fn add_to_playlist_needs_create_for_a_new_name() {
+        let (server, dir) = playlist_server();
+        let track = touch_track(dir.path(), "a.flac");
+        let paths = vec![track.to_string_lossy().into_owned()];
+
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "evening".into(),
+            paths: paths.clone(),
+            create: false,
+        }));
+        match result {
+            Err(err) => assert!(err.message.contains("evening"), "{err:?}"),
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+        assert!(!dir.path().join("evening.m3u").exists());
+
+        server
+            .add_to_playlist(Parameters(AddToPlaylistParams {
+                name: "evening".into(),
+                paths,
+                create: true,
+            }))
+            .expect("create");
+        assert!(dir.path().join("evening.m3u").is_file());
+    }
+
+    #[test]
+    fn add_to_playlist_refuses_a_missing_file_and_writes_nothing() {
+        let (server, dir) = playlist_server();
+        std::fs::write(dir.path().join("evening.m3u"), "#EXTM3U\n").unwrap();
+
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "evening".into(),
+            paths: vec!["gone.flac".into()],
+            create: false,
+        }));
+        match result {
+            Err(err) => {
+                assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}");
+                assert!(err.message.contains("gone.flac"), "{err:?}");
+            }
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("evening.m3u")).unwrap(),
+            "#EXTM3U\n"
+        );
+    }
+
+    #[test]
+    fn add_to_playlist_refuses_an_ftp_url() {
+        let (server, dir) = playlist_server();
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "night".into(),
+            paths: vec!["ftp://example.com/x.mp3".into()],
+            create: true,
+        }));
+        match result {
+            Err(err) => assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}"),
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+        assert!(!dir.path().join("night.m3u").exists());
+    }
+
+    #[test]
+    fn add_to_playlist_refuses_an_empty_list() {
+        let (server, dir) = playlist_server();
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "evening".into(),
+            paths: Vec::new(),
+            create: true,
+        }));
+        match result {
+            Err(err) => assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}"),
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+        assert!(!dir.path().join("evening.m3u").exists());
+    }
+
+    #[test]
+    fn add_to_unknown_playlist_without_create_is_invalid_params() {
+        let (server, dir) = playlist_server();
+        let track = touch_track(dir.path(), "a.flac");
+        let result = server.add_to_playlist(Parameters(AddToPlaylistParams {
+            name: "evening".into(),
+            paths: vec![track.to_string_lossy().into_owned()],
+            create: false,
+        }));
+        match result {
+            Err(err) => assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS, "{err:?}"),
+            Ok(ok) => panic!("expected an error, got {ok:?}"),
+        }
+    }
+
+    #[test]
+    fn playlist_tracks_lists_location_title_and_missing() {
+        let (server, dir) = playlist_server();
+        let track = touch_track(dir.path(), "a.flac");
+        std::fs::write(
+            dir.path().join("evening.m3u"),
+            format!(
+                "#EXTM3U\n#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n{}\ngone.flac\n",
+                track.display()
+            ),
+        )
+        .unwrap();
+
+        let result = server
+            .playlist_tracks(Parameters(PlaylistNameParams {
+                name: "evening".into(),
+            }))
+            .expect("playlist_tracks");
+
+        let rows: serde_json::Value =
+            serde_json::from_str(&result_text(&result)).expect("rows json");
+        let rows = rows.as_array().expect("rows array");
+        assert_eq!(rows.len(), 3, "{rows:?}");
+        assert_eq!(rows[0]["location"], "http://radio/jazz");
+        assert_eq!(rows[0]["title"], "Jazz FM");
+        assert_eq!(rows[0]["missing"], false);
+        assert_eq!(rows[1]["title"], "a.flac");
+        assert_eq!(rows[1]["missing"], false);
+        assert_eq!(rows[2]["location"], "gone.flac");
+        assert_eq!(rows[2]["title"], "gone.flac");
+        assert_eq!(rows[2]["missing"], true);
     }
 
     /// Path is captured at `ZniczMcpServer::new`; set `ZNICZ_STATIONS_PATH` first.

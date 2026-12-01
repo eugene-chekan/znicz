@@ -34,6 +34,10 @@ pub enum Context {
     SettingsLogin,
     Stage,
     Playlists,
+    /// The rows of one saved playlist, open in the Playlists overlay (`o`).
+    PlaylistView,
+    /// The `L` picker of saved playlists.
+    PlaylistPicker,
     Radio,
     Messages,
     Update,
@@ -79,6 +83,11 @@ const QUEUE_CLOSE: Hint = hint("] close", KeyCode::Char(']'));
 const PLAYLISTS_OPEN: Hint = hint("P playlists", KeyCode::Char('P'));
 const RADIO_OPEN: Hint = hint("R radio", KeyCode::Char('R'));
 const ENTER_PLAY: Hint = hint("Enter play", KeyCode::Enter);
+const MOVE_ROW: Hint = Hint {
+    label: "Alt-↑↓ move",
+    key: KeyEvent::new(KeyCode::Down, KeyModifiers::ALT),
+};
+const BACK: Hint = hint("Esc back", KeyCode::Esc);
 const REMOVE: Hint = hint("d remove", KeyCode::Char('d'));
 const JUMP: Hint = hint("o jump", KeyCode::Char('o'));
 const CLEAR: Hint = hint("C clear", KeyCode::Char('C'));
@@ -102,6 +111,7 @@ pub const MESSAGES_OPEN: Hint = hint("M messages", KeyCode::Char('M'));
 // Prompt and help hints: these keys belong to a prompt, not a binding table.
 const ENTER_SEARCH: Hint = hint("Enter search", KeyCode::Enter);
 const ENTER_SAVE: Hint = hint("Enter save", KeyCode::Enter);
+const ENTER_ADD: Hint = hint("Enter add", KeyCode::Enter);
 const CANCEL: Hint = hint("Esc cancel", KeyCode::Esc);
 const COPY_URL: Hint = hint("c copy URL", KeyCode::Char('c'));
 const PASTE_ADDRESS: Hint = hint("Enter paste", KeyCode::Enter);
@@ -149,6 +159,8 @@ pub fn context_hints(context: Context) -> &'static [Hint] {
         Context::SettingsLogin => &[COPY_URL, PASTE_ADDRESS, CANCEL],
         Context::Stage => &[SPACE_PAUSE, NEXT, BROWSE, QUEUE_OPEN],
         Context::Playlists | Context::Radio => &[ENTER_PLAY, ADD, NEW, EDIT, DELETE, CLOSE],
+        Context::PlaylistView => &[ENTER_PLAY, DELETE, MOVE_ROW, BACK],
+        Context::PlaylistPicker => &[ENTER_ADD, CANCEL],
         Context::Messages => &[CLEAR, CLOSE],
         Context::Update => &[CLOSE],
         Context::Prompt => &[ENTER_SAVE, CANCEL],
@@ -182,6 +194,7 @@ pub fn more_hint(context: Context) -> Option<Hint> {
             | Context::Help
             | Context::HelpFilter
             | Context::Update
+            | Context::PlaylistPicker
             | Context::SpotifySearch
     );
     (!typed_or_help).then_some(MORE)
@@ -225,10 +238,14 @@ pub const NAVIGATION: &[Binding] = &[
 
 pub const QUEUE: &[Binding] = &[
     b("Enter", "play the selected track"),
-    b("d / Del", "remove from the queue"),
+    b("d / Del", "remove marked rows, or the selected"),
     b("C", "clear the queue"),
     b("o", "jump to the playing track"),
     b("Alt-↑ / Alt-↓", "move the row up / down"),
+    b("x", "mark / unmark the row"),
+    b("Shift-↑ / Shift-↓", "mark while moving"),
+    b("X", "drop all marks"),
+    b("L", "add to a playlist"),
 ];
 
 pub const LIBRARY: &[Binding] = &[
@@ -236,12 +253,16 @@ pub const LIBRARY: &[Binding] = &[
     b("Enter", "open / expand, or play track"),
     b("Space / o", "expand or collapse (tree)"),
     b("Tab / Shift-Tab", "next / previous column"),
-    b("a", "add selection to the queue"),
+    b("a", "add marked tracks, or the selection"),
     b("A", "add everything listed"),
+    b("x", "mark / unmark the track or album"),
+    b("Shift-↑ / Shift-↓", "mark while moving"),
+    b("X", "drop all marks"),
+    b("L", "add to a playlist"),
     b("J", "jump to the playing track"),
     b("F", "add a music folder"),
     b("U", "rescan music folders"),
-    b("Esc", "back one browse level"),
+    b("Esc", "drop marks, or back one browse level"),
 ];
 
 pub const DEVICES: &[Binding] = &[
@@ -252,12 +273,26 @@ pub const DEVICES: &[Binding] = &[
 
 pub const PLAYLISTS: &[Binding] = &[
     b("Enter", "clear the queue and play"),
+    b("o", "open the playlist's rows"),
     b("a", "add to the queue"),
     b("n", "new (save the queue)"),
     b("e", "edit name"),
     b("c", "copy"),
     b("d", "delete"),
     b("Esc", "close"),
+];
+
+/// The playlist view: the rows of the playlist `o` opened.
+pub const PLAYLIST_VIEW: &[Binding] = &[
+    b("Enter", "clear the queue and play from here"),
+    b("a", "add the row or marks to the queue"),
+    b("L", "add the row or marks to a playlist"),
+    b("d / Del", "delete the row or marks"),
+    b("Alt-↑↓", "move the row up / down"),
+    b("x", "mark / unmark the row"),
+    b("Shift-↑ / Shift-↓", "mark while moving"),
+    b("X", "drop all marks"),
+    b("Esc", "drop marks, else back to the list"),
 ];
 
 pub const RADIO: &[Binding] = &[
@@ -332,6 +367,7 @@ const CONTEXT_SECTIONS: &[(&str, &[Binding])] = &[
     ("Library", LIBRARY),
     ("Queue", QUEUE),
     ("Playlists", PLAYLISTS),
+    ("Playlist view", PLAYLIST_VIEW),
     ("Radio", RADIO),
     ("Devices", DEVICES),
     ("Settings", SETTINGS),
@@ -354,6 +390,7 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         | Context::SettingsLogin => Some("Settings"),
         Context::Stage => Some("Stage"),
         Context::Playlists => Some("Playlists"),
+        Context::PlaylistView => Some("Playlist view"),
         Context::Radio => Some("Radio"),
         Context::Messages => Some("Messages"),
         Context::Help => Some("Help"),
@@ -362,7 +399,11 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         | Context::SpotifyStage
         | Context::SpotifyQueue
         | Context::SpotifyDevices => Some("Spotify"),
-        Context::Update | Context::Prompt | Context::StationPrompt | Context::HelpFilter => None,
+        Context::Update
+        | Context::Prompt
+        | Context::StationPrompt
+        | Context::HelpFilter
+        | Context::PlaylistPicker => None,
     }
 }
 
@@ -450,7 +491,7 @@ mod tests {
         }
     }
 
-    const ALL_CONTEXTS: [Context; 24] = [
+    const ALL_CONTEXTS: [Context; 26] = [
         Context::Library,
         Context::LibraryTree,
         Context::Search,
@@ -463,6 +504,8 @@ mod tests {
         Context::SettingsLogin,
         Context::Stage,
         Context::Playlists,
+        Context::PlaylistView,
+        Context::PlaylistPicker,
         Context::Radio,
         Context::Messages,
         Context::Update,
@@ -507,6 +550,7 @@ mod tests {
                 | Context::Update
                 | Context::Help
                 | Context::HelpFilter
+                | Context::PlaylistPicker
                 | Context::SpotifySearch => {
                     assert_eq!(more_hint(context), None, "{context:?}")
                 }
@@ -538,6 +582,22 @@ mod tests {
     }
 
     #[test]
+    fn the_playlist_view_footer_names_its_keys() {
+        let labels: Vec<&str> = context_hints(Context::PlaylistView)
+            .iter()
+            .map(|h| h.label)
+            .collect();
+        assert_eq!(
+            labels,
+            ["Enter play", "d delete", "Alt-↑↓ move", "Esc back"]
+        );
+        assert_eq!(
+            help_sections(Context::PlaylistView)[0].title,
+            "Playlist view"
+        );
+    }
+
+    #[test]
     fn the_tree_offers_expand_instead_of_pause() {
         let labels: Vec<&str> = context_hints(Context::LibraryTree)
             .iter()
@@ -559,10 +619,17 @@ mod tests {
                     "Tab" => KeyCode::Tab,
                     "←/→" => KeyCode::Right,
                     "↓" => KeyCode::Down,
+                    "Alt-↑↓" => KeyCode::Down,
                     one => KeyCode::Char(one.chars().next().unwrap()),
                 };
+                // Alt-↑↓ is the one hint with a modifier: it sends Alt-↓.
+                let modifiers = if token == "Alt-↑↓" {
+                    KeyModifiers::ALT
+                } else {
+                    KeyModifiers::NONE
+                };
                 assert_eq!(hint.key.code, expected, "{context:?}: {}", hint.label);
-                assert_eq!(hint.key.modifiers, KeyModifiers::NONE);
+                assert_eq!(hint.key.modifiers, modifiers, "{context:?}: {}", hint.label);
             }
         }
     }
@@ -582,6 +649,7 @@ mod tests {
                 "Navigation",
                 "Library",
                 "Playlists",
+                "Playlist view",
                 "Radio",
                 "Devices",
                 "Settings",
@@ -595,7 +663,7 @@ mod tests {
         assert_eq!(
             dims,
             [
-                false, false, false, true, true, true, true, true, true, true, true, true
+                false, false, false, true, true, true, true, true, true, true, true, true, true
             ]
         );
     }
@@ -619,7 +687,7 @@ mod tests {
         for context in [Context::Prompt, Context::StationPrompt] {
             let sections = help_sections(context);
             assert_eq!(sections[0].title, "Playback", "{context:?}");
-            assert_eq!(sections.len(), 12, "every table still listed once");
+            assert_eq!(sections.len(), 13, "every table still listed once");
             assert_eq!(context_title(context), None);
         }
     }
@@ -664,6 +732,7 @@ mod tests {
             Context::Devices,
             Context::Stage,
             Context::Playlists,
+            Context::PlaylistView,
             Context::Radio,
             Context::Messages,
         ] {
