@@ -76,7 +76,8 @@ owns its location and its own `#EXTINF` line, and comments or blank lines above
 it stay where they are when it is deleted or moved. The header is the first
 non-blank line (`#EXTM3U`, with or without attributes). A file keeps its BOM,
 its line endings (a file with any CRLF is written with CRLF throughout; mixed
-endings are not kept) and whether it ends with a line break. Appended rows are absolute paths (streams get an `#EXTINF` name when
+endings are not kept) and whether it ends with a line break. Appended rows are absolute paths, written as given, without the `\\?\` prefix
+Windows adds when a path is canonicalised (streams get an `#EXTINF` name when
 they have one). A save writes a temp file beside the target and renames it
 over the file, so a failed write leaves the old file; a symlink is written
 through to its target, and the file keeps its permissions. The playlist view

@@ -43,6 +43,16 @@ pub fn load_path(path: &Path) -> Result<LoadResult> {
     Ok(parse(&text, base))
 }
 
+/// How a file row is written: its absolute path as other players read it.
+/// `std::path::absolute`, not `canonicalize`: on Windows the latter adds the
+/// `\\?\` verbatim prefix, which many players and editors do not understand.
+pub(crate) fn file_location(path: &Path) -> String {
+    std::path::absolute(path)
+        .unwrap_or_else(|_| path.to_path_buf())
+        .to_string_lossy()
+        .into_owned()
+}
+
 /// UTF-8, no BOM. Files as absolute paths; streams as URL lines, with
 /// `#EXTINF:-1,Name` when the name is not the URL.
 pub fn write_text(queue: &[QueueItem]) -> String {
@@ -50,8 +60,7 @@ pub fn write_text(queue: &[QueueItem]) -> String {
     for item in queue {
         match item {
             QueueItem::File { path } => {
-                let absolute = path.canonicalize().unwrap_or_else(|_| path.clone());
-                out.push_str(&absolute.to_string_lossy());
+                out.push_str(&file_location(path));
                 out.push('\n');
             }
             QueueItem::Stream { name, url } => {
@@ -397,16 +406,14 @@ mod tests {
         let text = write_text(&[QueueItem::file(a.clone()), QueueItem::file(b.clone())]);
         assert!(!text.contains('\u{feff}'));
         let result = parse(&text, dir);
-        // `write_text` writes `canonicalize()` output. On Windows that adds a
-        // `\\?\` prefix and may expand 8.3 names (`RUNNER~1`), so the strings
-        // are not the temp paths we started with. The files are the same.
         assert_eq!(
             result.items,
             vec![
-                QueueItem::file(a.canonicalize().unwrap()),
-                QueueItem::file(b.canonicalize().unwrap())
+                QueueItem::file(std::path::absolute(&a).unwrap()),
+                QueueItem::file(std::path::absolute(&b).unwrap())
             ]
         );
+        assert!(!text.contains(r"\\?\"), "no verbatim prefix: {text}");
         assert_eq!(result.skipped, 0);
     }
 
@@ -545,7 +552,7 @@ mod tests {
         assert_eq!(
             parsed.items,
             vec![
-                QueueItem::file(a.canonicalize().unwrap()),
+                QueueItem::file(std::path::absolute(&a).unwrap()),
                 QueueItem::stream("Live", "http://127.0.0.1:1/s"),
                 QueueItem::stream("http://example.com/bare", "http://example.com/bare"),
             ]

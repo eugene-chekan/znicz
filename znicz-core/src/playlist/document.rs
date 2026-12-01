@@ -269,15 +269,12 @@ impl Document {
     pub fn append(&mut self, items: &[QueueItem]) {
         for item in items {
             self.entries.push(match item {
-                QueueItem::File { path } => {
-                    let absolute = path.canonicalize().unwrap_or_else(|_| path.clone());
-                    Entry {
-                        comments: Vec::new(),
-                        extinf: None,
-                        location: absolute.to_string_lossy().into_owned(),
-                        item: Some(item.clone()),
-                    }
-                }
+                QueueItem::File { path } => Entry {
+                    comments: Vec::new(),
+                    extinf: None,
+                    location: super::file_location(path),
+                    item: Some(item.clone()),
+                },
                 QueueItem::Stream { name, url } => {
                     let extinf = (name != url).then(|| format!("#EXTINF:-1,{name}"));
                     Entry {
@@ -433,7 +430,9 @@ mod tests {
         ]);
         doc.save().unwrap();
         let text = fs::read_to_string(&path).unwrap();
-        assert!(text.contains(&file.canonicalize().unwrap().to_string_lossy().to_string()));
+        let location = std::path::absolute(&file).unwrap();
+        assert!(text.contains(&*location.to_string_lossy()), "{text}");
+        assert!(!text.contains(r"\\?\"), "no verbatim prefix: {text}");
         assert!(text.contains("#EXTINF:-1,Jazz FM\nhttp://radio/jazz\n"));
         assert_eq!(Document::load(&path).unwrap().entries().len(), 2);
     }
