@@ -24,19 +24,19 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// Remove and return the lines above the row that are not its own
-    /// `#EXTINF` (the last one): comments and blank lines that belong to the
-    /// file around it.
+    /// Remove and return the lines above the row's own `#EXTINF` (the last
+    /// one): comments and blank lines that belong to the file around it.
+    /// Everything from that `#EXTINF` down belongs to the row, including
+    /// per-row directives between it and the location (`#EXTVLCOPT:`,
+    /// `#KODIPROP:`, `#EXTGRP:`). A row without `#EXTINF` owns no lines.
     fn take_notes(&mut self) -> Vec<String> {
         let own = self
             .extinf
             .as_ref()
-            .and_then(|extinf| self.comments.iter().rposition(|line| line == extinf));
-        let mut notes = std::mem::take(&mut self.comments);
-        if let Some(at) = own {
-            self.comments.push(notes.remove(at));
-        }
-        notes
+            .and_then(|extinf| self.comments.iter().rposition(|line| line == extinf))
+            .unwrap_or(self.comments.len());
+        let row_lines = self.comments.split_off(own);
+        std::mem::replace(&mut self.comments, row_lines)
     }
 
     /// The `#EXTINF` title, else the location's file name, else the location.
@@ -326,6 +326,14 @@ impl Document {
     }
 }
 
+/// The path or URL a row is written with.
+fn row_location(item: &QueueItem) -> String {
+    match item {
+        QueueItem::File { path } => path.to_string_lossy().into_owned(),
+        QueueItem::Stream { url, .. } => url.clone(),
+    }
+}
+
 /// One `playlist add` input as a row: an http(s) URL becomes a stream, an
 /// existing file becomes its absolute path. Anything else is refused, and the
 /// message names the input.
@@ -349,6 +357,18 @@ pub fn checked_item(input: &str) -> std::result::Result<QueueItem, String> {
 /// Append `items` to the saved playlist `name` in `dir`, and return how many
 /// were added. A name with no file is an error unless `create` is set.
 pub fn append_to_saved(dir: &Path, name: &str, items: &[QueueItem], create: bool) -> Result<usize> {
+    // A line break in a path or URL would split the row into broken lines.
+    // Stream names are cleaned in `append`; these are refused, before anything
+    // is written.
+    if let Some(bad) = items
+        .iter()
+        .map(row_location)
+        .find(|l| l.contains(['\n', '\r']))
+    {
+        return Err(ZniczError::Playlist(format!(
+            "{bad:?} contains a line break and cannot be a playlist row"
+        )));
+    }
     let mut doc = match super::saved_path(dir, name) {
         Some(path) => Document::load(&path)?,
         None if create => {
@@ -361,7 +381,7 @@ pub fn append_to_saved(dir: &Path, name: &str, items: &[QueueItem], create: bool
                 Document::empty(path)
             }
         }
-        None => return Err(ZniczError::Player(format!("no playlist named {name}"))),
+        None => return Err(ZniczError::Playlist(format!("no playlist named {name}"))),
     };
     doc.append(items);
     doc.save()?;
@@ -525,6 +545,50 @@ mod tests {
                 "{there:?} then {back:?}"
             );
         }
+    }
+
+    #[test]
+    fn directives_after_extinf_stay_with_their_row() {
+        let dir = dir_with(&["a.flac", "b.flac"]);
+        let path = dir.path().join("mix.m3u");
+        let body = "#EXTM3U\n# streams\n#EXTINF:-1,X\n#EXTVLCOPT:http-user-agent=foo\nhttp://x\na.flac\nb.flac\n";
+        fs::write(&path, body).unwrap();
+
+        // Moving two other rows leaves the directive block as written.
+        let mut doc = Document::load(&path).unwrap();
+        doc.move_row(1, 2);
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "#EXTM3U\n# streams\n#EXTINF:-1,X\n#EXTVLCOPT:http-user-agent=foo\nhttp://x\nb.flac\na.flac\n"
+        );
+
+        // Moving the stream takes its directive; the comment stays put.
+        let mut doc = Document::load(&path).unwrap();
+        doc.move_row(0, 2);
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "#EXTM3U\n# streams\nb.flac\na.flac\n#EXTINF:-1,X\n#EXTVLCOPT:http-user-agent=foo\nhttp://x\n"
+        );
+
+        // Deleting it takes the directive too.
+        let mut doc = Document::load(&path).unwrap();
+        doc.remove(2);
+        doc.save().unwrap();
+        assert_eq!(
+            fs::read_to_string(&path).unwrap(),
+            "#EXTM3U\n# streams\nb.flac\na.flac\n"
+        );
+    }
+
+    #[test]
+    fn a_path_with_a_line_break_is_refused_and_nothing_is_written() {
+        let dir = dir_with(&[]);
+        let item = crate::QueueItem::file(dir.path().join("two\nlines.flac"));
+        let err = append_to_saved(dir.path(), "evening", &[item], true).unwrap_err();
+        assert!(err.to_string().contains("line break"), "{err}");
+        assert!(!dir.path().join("evening.m3u").exists());
     }
 
     #[test]

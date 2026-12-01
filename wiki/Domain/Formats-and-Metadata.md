@@ -72,8 +72,10 @@ Override with `ZNICZ_PLAYLISTS_DIR`. The folder is created on first save.
 `add_to_playlist`) goes through `playlist::Document`, which keeps every line
 as written: comments, blank lines, `#EXTINF` lines, relative paths, and rows
 whose file is missing. Only the row you delete, move or append changes: a row
-owns its location and its own `#EXTINF` line, and comments or blank lines above
-it stay where they are when it is deleted or moved. The header is the first
+owns its location and everything from its own `#EXTINF` line down (per-row
+directives such as `#EXTVLCOPT:` travel with it); comments and blank lines
+above that stay where they are when it is deleted or moved. A path or URL with
+a line break is refused. The header is the first
 non-blank line (`#EXTM3U`, with or without attributes). A file keeps its BOM,
 its line endings (a file with any CRLF is written with CRLF throughout; mixed
 endings are not kept) and whether it ends with a line break. Appended rows are absolute paths, written as given, without the `\\?\` prefix

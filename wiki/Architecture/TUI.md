@@ -266,14 +266,16 @@ no duration (`—`).
 playing. `d` on the playing row starts the next remaining one, or stops if
 that was the last row. `Alt-↑` / `Alt-↓` move the highlighted row (the cursor
 follows it, the playing track keeps playing, and the ends do nothing). It works
-with the drawer focused on Browse or Stage. `x`, Shift-↑ / Shift-↓ and `X` mark
-rows as in the library; Esc drops the marks first, and the next Esc acts as
-usual. `d` with marks removes them all in one revision. `L`
-adds the marked rows (in list order) or the highlighted row to a saved
-playlist, streams included. A marked
-row that is also playing keeps its status symbol and shows `●` before its title. A queue
-change made elsewhere drops the marks, since they are keyed by row. An older running player answers with
-a hint to run `znicz player stop`.
+with the drawer focused on Browse or Stage. An older running player answers a
+move (or a removal of several marked rows) with a hint to run `znicz player
+stop`.
+
+`x`, Shift-↑ / Shift-↓ and `X` mark rows as in the library; Esc drops the marks
+first, and the next Esc acts as usual. `d` with marks removes them all in one
+revision. `L` adds the marked rows (in list order) or the highlighted row to a
+saved playlist, streams included. A marked row that is also playing keeps its
+status symbol and shows `●` before its title. A queue change made elsewhere
+drops the marks, since they are keyed by row.
 
 `+` / `-` change volume by 1 % (snapped to whole percent). The volume bar has
 eighth-cell resolution: 6 cells on the Browse transport, 10 on Stage.
@@ -907,6 +909,7 @@ top of the player.
 | `app/marking.rs` | `x`, Shift-↑/↓, `X` and the `a` / `d` mark actions in the library and queue |
 | `views/playlists.rs` | saved M3U overlay (`P`) |
 | `views/playlist_picker.rs` | the `L` picker: saved playlists and `+ New playlist…` |
+| `app/playlist_picker.rs` | the `L` picker's keys: collecting the selection, appending, the new-playlist prompt |
 | `app/playlist_view.rs` | the playlist view (`o`): rows, delete, move, play, marks |
 | `views/radio.rs` | saved stations overlay (`R`) |
 | `views/status.rs` | footer hint line for the current context |
