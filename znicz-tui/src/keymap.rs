@@ -113,7 +113,7 @@ pub enum Action {
     NextTab,
     PreviousTab,
     GoToTab(u8),
-    FocusTabs,
+    FocusRows,
     LoginCopy,
     LoginPaste,
     LoginCancel,
@@ -141,15 +141,20 @@ pub enum Group {
     Area(&'static str),
 }
 
-/// One key: where it acts, what it does, and the footer hint and help row it shows.
+/// One key: what it does, and the footer hint and help row it shows.
+///
+/// `contexts` are where the key acts today, and only there. The footer hint
+/// shows in every context of an entry that has a hint. A key that acts in more
+/// contexts than its hint shows in gets a second, dispatch-only entry (same
+/// action, no hint, no help) for the rest.
 #[derive(Debug)]
 pub struct Entry {
-    /// Where the key acts, and where its footer hint shows.
+    /// Where the key acts.
     pub contexts: &'static [Context],
     /// The key a hint sends. Hints use NONE modifiers, except `Alt-↑↓ move`.
     pub key: KeyEvent,
     pub action: Action,
-    /// Footer label; the hint's key is `key`.
+    /// Footer label, shown in every context of this entry.
     pub hint: Option<&'static str>,
     /// Help row, on exactly one entry per row.
     pub help: Option<(Group, Binding)>,
@@ -210,6 +215,7 @@ pub const KEY_CONTEXTS: &[Context] = &[
     Context::Settings,
     Context::SettingsTabs,
     Context::SettingsLogin,
+    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -235,7 +241,8 @@ pub const TEXT_CONTEXTS: &[Context] = &[
     Context::SpotifySearch,
 ];
 
-// Context sets for entries whose key acts in most, but not all, key contexts.
+// Context sets. Each one lists where a key acts today, so an entry never
+// claims a context whose handler ignores the key.
 const LIB: &[Context] = &[Context::Library, Context::LibraryTree];
 const TREE: &[Context] = &[Context::LibraryTree];
 const SPACE_HINT: &[Context] = &[
@@ -256,7 +263,28 @@ const SPOTIFY_NO_DEVICES: &[Context] = &[
     Context::SpotifyStage,
     Context::SpotifyQueue,
 ];
-/// Key contexts without the Spotify ones (Spotify has its own `,`, `s`, `]`).
+/// Where the global keys act: every key context whose handler passes an
+/// unlisted key on. Help, Update and the playlist picker return early. The
+/// Settings login panel passes them on too: `?` opens help there today.
+const GLOBAL: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::Stage,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Messages,
+    Context::SpotifyBrowse,
+    Context::SpotifyStage,
+    Context::SpotifyQueue,
+    Context::SpotifyDevices,
+];
+/// Global keys without the Spotify contexts (Spotify has its own `,`, `s`, `]`).
 const NO_SPOTIFY: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -268,54 +296,43 @@ const NO_SPOTIFY: &[Context] = &[
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
-    Context::PlaylistPicker,
     Context::Radio,
     Context::Messages,
-    Context::Update,
-    Context::Help,
 ];
-/// Key contexts without the Settings ones (Tab is the tab bar there).
+/// Global keys without the Settings contexts (Tab is the tab bar there).
 const NO_SETTINGS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
-    Context::PlaylistPicker,
     Context::Radio,
     Context::Messages,
-    Context::Update,
-    Context::Help,
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Key contexts without the settings tab bar (its Right key switches tabs).
+/// Global keys without the settings tab bar (its Right key switches tabs).
 const NO_SETTINGS_TABS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
-    Context::PlaylistPicker,
     Context::Radio,
     Context::Messages,
-    Context::Update,
-    Context::Help,
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Key contexts without the playlist and radio lists (`e` edits there).
+/// Global keys without the playlist and radio lists (`e` edits there).
 const NO_PLAYLISTS_RADIO: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -326,16 +343,13 @@ const NO_PLAYLISTS_RADIO: &[Context] = &[
     Context::SettingsLogin,
     Context::Stage,
     Context::PlaylistView,
-    Context::PlaylistPicker,
     Context::Messages,
-    Context::Update,
-    Context::Help,
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Key contexts without devices and radio (`r` rescans or reloads there).
+/// Global keys without devices and radio (`r` rescans or reloads there).
 const NO_DEVICES_RADIO: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -346,16 +360,13 @@ const NO_DEVICES_RADIO: &[Context] = &[
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
-    Context::PlaylistPicker,
     Context::Messages,
-    Context::Update,
-    Context::Help,
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Key contexts without the Spotify browser and queue (`]` is Spotify's queue there).
+/// Global keys without the Spotify browser and queue (`]` is Spotify's queue there).
 const NO_BROWSE_QUEUE: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -367,18 +378,51 @@ const NO_BROWSE_QUEUE: &[Context] = &[
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
-    Context::PlaylistPicker,
     Context::Radio,
     Context::Messages,
-    Context::Update,
-    Context::Help,
     Context::SpotifyStage,
     Context::SpotifyDevices,
 ];
-/// Key contexts where `?` opens help.
-const HELP_OPENERS: &[Context] = &[
+/// Dispatch-only: `Space` plays or pauses where its hint is not shown.
+const SPACE_DISPATCH: &[Context] = &[
+    Context::Queue,
+    Context::Devices,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Messages,
+];
+/// Dispatch-only: `n` skips where its hint is not shown.
+const NEXT_DISPATCH: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::PlaylistView,
+    Context::Messages,
+];
+/// Dispatch-only: `v` toggles the stage where its hint is not shown.
+const TOGGLE_STAGE_DISPATCH: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Messages,
+    Context::SpotifyBrowse,
+    Context::SpotifyQueue,
+    Context::SpotifyDevices,
+];
+/// Dispatch-only: `P` and `R` open their lists where their hint is not shown.
+const OPEN_DISPATCH: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
@@ -394,8 +438,24 @@ const HELP_OPENERS: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// The list panes, where the navigation keys move.
-const NAV: &[Context] = &[
+/// Dispatch-only: `M` opens messages where its hint is not shown.
+const MESSAGES_DISPATCH: &[Context] = &[
+    Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::Stage,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::SpotifyBrowse,
+    Context::SpotifyStage,
+    Context::SpotifyQueue,
+    Context::SpotifyDevices,
+];
+/// `j`, `k`, `g`: the list panes, and help, which scrolls with them.
+const NAV_HELP: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
@@ -407,6 +467,34 @@ const NAV: &[Context] = &[
     Context::Messages,
     Context::SpotifyQueue,
     Context::SpotifyDevices,
+    Context::Help,
+];
+/// `h` and `l`: the list panes without the picker (it ignores them).
+const NAV_LIST: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Devices,
+    Context::Messages,
+    Context::SpotifyQueue,
+    Context::SpotifyDevices,
+];
+/// Ctrl-d: the list panes, and help, which scrolls half a page.
+const NAV_CTRL: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Devices,
+    Context::Messages,
+    Context::SpotifyQueue,
+    Context::SpotifyDevices,
+    Context::Help,
 ];
 
 /// The table. Hints and help rows are listed in the order they must appear:
@@ -414,6 +502,14 @@ const NAV: &[Context] = &[
 /// Playback rows follow the old global order. Keep the layout: one entry per line.
 #[rustfmt::skip]
 pub const TABLE: &[Entry] = &[
+    // Dispatch-only: the same key and action as a hint entry below, for the
+    // contexts where that hint is not shown. No hint, no help row.
+    ent(SPACE_DISPATCH, ch(' '), Action::PlayPause, None, None),
+    ent(NEXT_DISPATCH, ch('n'), Action::NextTrack, None, None),
+    ent(TOGGLE_STAGE_DISPATCH, ch('v'), Action::ToggleStage, None, None),
+    ent(OPEN_DISPATCH, ch('P'), Action::OpenPlaylists, None, None),
+    ent(OPEN_DISPATCH, ch('R'), Action::OpenRadio, None, None),
+    ent(MESSAGES_DISPATCH, ch('M'), Action::OpenMessages, None, None),
     // Playback and Library
     ent(SPACE_HINT, ch(' '), Action::PlayPause, Some("Space pause"), row(PLAYBACK_G, "Space", "play / pause")),
     ent(LIB, ch('/'), Action::LibrarySearch, Some("/ search"), row(LIBRARY_G, "/", "search the library")),
@@ -422,10 +518,11 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, key(KeyCode::Tab), Action::FocusNext, None, row(LIBRARY_G, "Tab / Shift-Tab", "next / previous column")),
     ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(LIBRARY_G, "a", "add marked tracks, or the selection")),
     ent(TREE, ch('o'), Action::Expand, Some("o expand"), None),
+    // Same key and action as the Playback `]` row; split so this hint sits before `P` in the footer.
     ent(LIB, ch(']'), Action::ToggleQueue, Some("] queue"), None),
     ent(NO_SPOTIFY, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
     ent(STAGE_BOTH, ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),
-    ent(KEY_CONTEXTS, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
+    ent(GLOBAL, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
     ent(LIB, ch('P'), Action::OpenPlaylists, Some("P playlists"), row(PLAYBACK_G, "P", "playlists")),
     ent(LIB, ch('R'), Action::OpenRadio, Some("R radio"), row(PLAYBACK_G, "R", "radio")),
     ent(LIB, ch('A'), Action::AddAllToQueue, None, row(LIBRARY_G, "A", "add everything listed")),
@@ -438,29 +535,31 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch('U'), Action::RescanLibrary, None, row(LIBRARY_G, "U", "rescan music folders")),
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(LIBRARY_G, "Esc", "drop marks, or back one browse level")),
     ent(NO_SETTINGS_TABS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
-    ent(KEY_CONTEXTS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
-    ent(KEY_CONTEXTS, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
-    ent(KEY_CONTEXTS, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
+    ent(GLOBAL, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
+    ent(GLOBAL, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
+    ent(GLOBAL, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
     ent(NO_PLAYLISTS_RADIO, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
     ent(NO_DEVICES_RADIO, ch('r'), Action::ReloadList, None, row(PLAYBACK_G, "r", "reload list")),
-    ent(KEY_CONTEXTS, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
+    ent(GLOBAL, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
     ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
     ent(NO_SETTINGS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next column, or library ↔ queue")),
     ent(NO_SETTINGS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous column / queue focus")),
-    ent(KEY_CONTEXTS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
+    ent(GLOBAL, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
     ent(STAGE_BOTH, ch('v'), Action::ToggleStage, Some("v browse"), row(PLAYBACK_G, "v / i", "now playing (stage)")),
+    // Same key and action as the Playback `]` row; split so this hint sits after `v`.
     ent(&[Context::Stage], ch(']'), Action::ToggleQueue, Some("] queue"), None),
     ent(&[Context::Stage], key(KeyCode::Esc), Action::Back, None, row(STAGE_G, "v / i / Esc", "back to browse")),
     ent(NO_SPOTIFY, ch(','), Action::ToggleDevices, None, row(PLAYBACK_G, ",", "devices")),
-    ent(KEY_CONTEXTS, ch('S'), Action::OpenSettings, None, row(PLAYBACK_G, "S", "settings")),
+    ent(GLOBAL, ch('S'), Action::OpenSettings, None, row(PLAYBACK_G, "S", "settings")),
     ent(LIB, ch('M'), Action::OpenMessages, Some("M messages"), row(PLAYBACK_G, "M", "messages")),
-    ent(HELP_OPENERS, ch('?'), Action::OpenHelp, None, row(PLAYBACK_G, "?", "this help")),
-    ent(KEY_CONTEXTS, ch('q'), Action::Quit, None, row(PLAYBACK_G, "q", "quit TUI")),
+    ent(GLOBAL, ch('?'), Action::OpenHelp, None, row(PLAYBACK_G, "?", "this help")),
+    ent(GLOBAL, ch('q'), Action::Quit, None, row(PLAYBACK_G, "q", "quit TUI")),
     // Queue
     ent(&[Context::Queue], key(KeyCode::Enter), Action::QueuePlayRow, Some("Enter play"), row(QUEUE_G, "Enter", "play the selected track")),
     ent(&[Context::Queue], ch('d'), Action::QueueRemove, Some("d remove"), row(QUEUE_G, "d / Del", "remove marked rows, or the selected")),
     ent(&[Context::Queue], ch('C'), Action::QueueClear, None, row(QUEUE_G, "C", "clear the queue")),
     ent(&[Context::Queue], ch('o'), Action::JumpToPlaying, Some("o jump"), row(QUEUE_G, "o", "jump to the playing track")),
+    // Same key and action as the `C` help row above; split so this hint sits after `o`.
     ent(&[Context::Queue], ch('C'), Action::QueueClear, Some("C clear"), None),
     ent(&[Context::Queue], ch(']'), Action::ToggleQueue, Some("] close"), None),
     ent(&[Context::Queue], with(KeyCode::Up, KeyModifiers::ALT), Action::MoveRowUp, None, row(QUEUE_G, "Alt-↑ / Alt-↓", "move the row up / down")),
@@ -475,18 +574,23 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::SpotifyDevices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), None),
     ent(&[Context::SpotifyDevices], key(KeyCode::Esc), Action::Close, Some("Esc close"), None),
     // Settings
+    // Stands for `Enter / Space`; the table holds Enter only.
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, Some("Enter change"), row(SETTINGS_G, "Enter / Space", "change")),
+    // Guarded: the slider's Enter, for the row that takes a typed value.
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, None, row(SETTINGS_G, "Enter on a slider", "type a value")),
     ent(&[Context::Settings], ch('h'), Action::SettingsPrevious, Some("h/l choose"), row(SETTINGS_G, "h / l", "choose")),
     ent(&[Context::Settings], ch('d'), Action::SettingsRemoveFolder, None, row(SETTINGS_G, "d", "remove folder")),
     ent(&[Context::Settings], key(KeyCode::Tab), Action::NextTab, Some("Tab next tab"), row(SETTINGS_G, "Tab / Shift-Tab", "next / previous tab")),
+    // Stands for `1–6`; only key 1 is in the table.
     ent(&[Context::Settings], ch('1'), Action::GoToTab(1), None, row(SETTINGS_G, "1–6", "go to a tab")),
     ent(&[Context::SettingsLogin], ch('c'), Action::LoginCopy, Some("c copy URL"), row(SETTINGS_G, "Login: c", "copy the login URL")),
     ent(&[Context::SettingsLogin], key(KeyCode::Enter), Action::LoginPaste, Some("Enter paste"), row(SETTINGS_G, "Login: Enter", "paste the redirect address")),
     ent(&[Context::SettingsLogin], key(KeyCode::Esc), Action::LoginCancel, Some("Esc cancel"), row(SETTINGS_G, "Login: Esc", "cancel the login")),
-    ent(&[Context::Settings], key(KeyCode::Up), Action::FocusTabs, None, row(SETTINGS_G, "↑ on the first row", "tab bar")),
+    // Stands for the first-row tab bar jump; the handler focuses the tab bar on the first row.
+    ent(&[Context::Settings], key(KeyCode::Up), Action::MoveUp, None, row(SETTINGS_G, "↑ on the first row", "tab bar")),
     ent(&[Context::SettingsTabs], key(KeyCode::Right), Action::NextTab, Some("←/→ tab"), None),
-    ent(&[Context::SettingsTabs], key(KeyCode::Down), Action::FocusTabs, Some("↓ rows"), None),
+    ent(&[Context::SettingsTabs], key(KeyCode::Down), Action::FocusRows, Some("↓ rows"), None),
+    ent(&[Context::SettingsTabs], key(KeyCode::Enter), Action::FocusRows, None, None),
     ent(&[Context::Settings, Context::SettingsTabs], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(SETTINGS_G, "Esc", "close")),
     // Playlists
     ent(&[Context::Playlists], key(KeyCode::Enter), Action::PlaylistPlay, Some("Enter play"), row(PLAYLISTS_G, "Enter", "clear the queue and play")),
@@ -542,6 +646,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::SpotifyBrowse], ch('h'), Action::SpotifyBack, None, row(SPOTIFY_G, "h / Esc", "back one browser level")),
     ent(&[Context::SpotifyBrowse], ch('r'), Action::ReloadList, None, row(SPOTIFY_G, "r", "reload the list")),
     ent(&[Context::SpotifyBrowse], ch('/'), Action::SpotifySearch, Some("/ search"), row(SPOTIFY_G, "/", "search Spotify")),
+    // Same key and action as the `Enter` help row above; split so this hint sits after `/`.
     ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, Some("Enter play"), None),
     ent(&[Context::SpotifyBrowse], ch('a'), Action::SpotifyQueueAdd, Some("a add"), row(SPOTIFY_G, "a", "add the track to Spotify's queue")),
     ent(&[Context::SpotifyBrowse], ch(']'), Action::SpotifyQueueToggle, Some("] queue"), row(SPOTIFY_G, "]", "Spotify's queue: open / close")),
@@ -556,16 +661,18 @@ pub const TABLE: &[Entry] = &[
     ent(SPOTIFY_ALL, ch('z'), Action::ToggleShuffle, None, row(SPOTIFY_G, "z", "shuffle")),
     ent(SPOTIFY_NO_DEVICES, ch(','), Action::SpotifyDevices, None, row(SPOTIFY_G, ",", "Spotify Connect devices")),
     ent(SPOTIFY_ALL, ch('s'), Action::SpotifyStopRefused, None, row(SPOTIFY_G, "s", "no stop in Spotify: a toast; Space pauses")),
+    // Stands for `A / L / F / U / J`; only A is in the table.
     ent(SPOTIFY_ALL, ch('A'), Action::LibraryOnlyRefused, None, row(SPOTIFY_G, "A / L / F / U / J", "not in Spotify mode: a toast")),
     ent(&[Context::SpotifyQueue], ch(']'), Action::SpotifyQueueToggle, Some("] close"), None),
     ent(&[Context::SpotifyBrowse, Context::SpotifyStage], ch('v'), Action::ToggleStage, None, row(SPOTIFY_G, "v / i", "now playing (stage) / browse")),
     ent(SPOTIFY_NO_DEVICES, ch('O'), Action::SpotifyLeave, Some("O znicz"), row(SPOTIFY_G, "O", "leave Spotify mode")),
     // Navigation, shared by the list panes
-    ent(NAV, ch('j'), Action::MoveDown, None, row(NAV_G, "j / ↓", "down")),
-    ent(NAV, ch('k'), Action::MoveUp, None, row(NAV_G, "k / ↑", "up")),
-    ent(NAV, ch('h'), Action::ColumnLeft, None, row(NAV_G, "h / l", "left / right: column, level, back / into")),
-    ent(NAV, with(KeyCode::Char('d'), KeyModifiers::CONTROL), Action::HalfPageDown, None, row(NAV_G, "Ctrl-d / Ctrl-u", "half page down / up")),
-    ent(NAV, ch('g'), Action::First, None, row(NAV_G, "g / G", "first / last row")),
+    ent(NAV_HELP, ch('j'), Action::MoveDown, None, row(NAV_G, "j / ↓", "down")),
+    ent(NAV_HELP, ch('k'), Action::MoveUp, None, row(NAV_G, "k / ↑", "up")),
+    ent(NAV_LIST, ch('h'), Action::ColumnLeft, None, row(NAV_G, "h / l", "left / right: column, level, back / into")),
+    // Stands for `Ctrl-d / Ctrl-u`; only Ctrl-d is in the table.
+    ent(NAV_CTRL, with(KeyCode::Char('d'), KeyModifiers::CONTROL), Action::HalfPageDown, None, row(NAV_G, "Ctrl-d / Ctrl-u", "half page down / up")),
+    ent(NAV_HELP, ch('g'), Action::First, None, row(NAV_G, "g / G", "first / last row")),
 ];
 
 /// The action a key sends in a context, from the first table entry that
@@ -679,5 +786,28 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn keys_act_only_where_their_handler_runs() {
+        // Help's own handler: `q` closes help and is not a table action.
+        assert_eq!(action_for(Context::Help, press(KeyCode::Char('q'))), None);
+        // The playlist picker ignores everything but its own keys.
+        assert_eq!(
+            action_for(Context::PlaylistPicker, press(KeyCode::Char('S'))),
+            None
+        );
+        // Update's modal takes no global keys.
+        assert_eq!(action_for(Context::Update, press(KeyCode::Char('+'))), None);
+        // Space plays in the queue, where its footer hint is not shown.
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Char(' '))),
+            Some(Action::PlayPause)
+        );
+        // Up on the first settings row moves the cursor; the handler takes the tab bar from there.
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Up)),
+            Some(Action::MoveUp)
+        );
     }
 }
