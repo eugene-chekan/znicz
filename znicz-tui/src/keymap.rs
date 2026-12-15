@@ -748,6 +748,8 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Help], key(KeyCode::Esc), Action::CloseHelp, Some("Esc close"), None),
     // Dispatch-only: `?` closes help too. Its help row (under Playback) opens it.
     ent(&[Context::Help], ch('?'), Action::CloseHelp, None, None),
+    ent(&[Context::Help], ch('q'), Action::CloseHelp, None, None),
+    ent(&[Context::Update], ch('q'), Action::Close, None, None),
     ent(&[Context::Help], ch('u'), Action::CheckUpdates, None, row(HELP_G, "u", "check for updates")),
     // Text prompts: typed keys are text, only the control keys are entries
     ent(&[Context::Search], key(KeyCode::Enter), Action::SearchSubmit, Some("Enter search"), None),
@@ -1014,8 +1016,11 @@ mod tests {
 
     #[test]
     fn keys_act_only_where_their_handler_runs() {
-        // Help's own handler: `q` closes help and is not a table action.
-        assert_eq!(action_for(Context::Help, press(KeyCode::Char('q'))), None);
+        // Help's `q` closes help: a table entry like Esc and `?`.
+        assert_eq!(
+            action_for(Context::Help, press(KeyCode::Char('q'))),
+            Some(Action::CloseHelp)
+        );
         // The playlist picker ignores everything but its own keys.
         assert_eq!(
             action_for(Context::PlaylistPicker, press(KeyCode::Char('S'))),
@@ -1418,6 +1423,21 @@ mod tests {
             Some(Action::MoveUp)
         );
         assert_eq!(action_for(Context::Update, press(KeyCode::Char('g'))), None);
+    }
+
+    #[test]
+    fn help_and_update_q_close_and_ctrl_c_quits() {
+        assert_eq!(
+            action_for(Context::Update, press(KeyCode::Char('q'))),
+            Some(Action::Close)
+        );
+        assert_eq!(
+            action_for(Context::Help, press(KeyCode::Char('q'))),
+            Some(Action::CloseHelp)
+        );
+        let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+        assert_eq!(action_for(Context::Help, ctrl_c), Some(Action::Quit));
+        assert_eq!(action_for(Context::Update, ctrl_c), Some(Action::Quit));
     }
 
     #[test]

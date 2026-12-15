@@ -1729,8 +1729,6 @@ impl App {
             Some(Action::First) => self.help.scroll = 0,
             Some(Action::Last) => self.help.scroll = usize::MAX,
             Some(Action::CheckUpdates) => self.update_or_check(),
-            // `q` closes help; it is not a table entry (the keymap tests pin that).
-            _ if key.code == KeyCode::Char('q') => self.close_modal(),
             _ => {}
         }
     }
@@ -1757,7 +1755,8 @@ impl App {
                         self.leave_for_restart(None, true);
                     }
                 }
-                Some(Action::Close) => {
+                // Only Esc closes here: `q` is inert in this step.
+                Some(Action::Close) if key.code == KeyCode::Esc => {
                     self.update = None;
                     self.close_modal();
                 }
@@ -1776,7 +1775,10 @@ impl App {
                     };
                     self.leave_for_restart(Some(resume), true);
                 }
-                Some(Action::Close) => self.leave_for_restart(None, false),
+                // Only Esc leaves without resuming here: `q` is inert in this step.
+                Some(Action::Close) if key.code == KeyCode::Esc => {
+                    self.leave_for_restart(None, false);
+                }
                 _ => {}
             },
             UpdateStep::Offer | UpdateStep::NotInstallable | UpdateStep::Failed(_) => {
@@ -1796,8 +1798,6 @@ impl App {
                         self.start_install();
                     }
                     Some(Action::Confirm | Action::Close) => self.close_modal(),
-                    // `q` closes here; it is not a table entry, as in help.
-                    _ if key.code == KeyCode::Char('q') => self.close_modal(),
                     _ => {}
                 }
             }
