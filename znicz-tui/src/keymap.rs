@@ -215,7 +215,6 @@ pub const KEY_CONTEXTS: &[Context] = &[
     Context::Settings,
     Context::SettingsTabs,
     Context::SettingsLogin,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -239,6 +238,31 @@ pub const TEXT_CONTEXTS: &[Context] = &[
     Context::SettingsPrompt,
     Context::HelpFilter,
     Context::SpotifySearch,
+];
+
+/// Ctrl-c quits here: every key context, and the Settings value prompt, whose
+/// typed keys are text but which takes Ctrl keys (they reach `on_control_key`).
+const CTRL_C_CONTEXTS: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::SettingsPrompt,
+    Context::Stage,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::PlaylistPicker,
+    Context::Radio,
+    Context::Messages,
+    Context::Update,
+    Context::Help,
+    Context::SpotifyBrowse,
+    Context::SpotifyStage,
+    Context::SpotifyQueue,
+    Context::SpotifyDevices,
 ];
 
 // Context sets. Each one lists where a key acts today, so an entry never
@@ -315,13 +339,14 @@ const NO_SETTINGS: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Global keys without the settings tab bar (its Right key switches tabs).
+/// Plain and Shift Left/Right seek here. Settings and its tab bar take them first.
 const NO_SETTINGS_TABS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
     Context::Settings,
+    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -342,7 +367,6 @@ const NO_PLAYLISTS_RADIO: &[Context] = &[
     Context::SettingsTabs,
     Context::SettingsLogin,
     Context::Stage,
-    Context::PlaylistView,
     Context::Messages,
     Context::SpotifyBrowse,
     Context::SpotifyStage,
@@ -366,7 +390,8 @@ const NO_DEVICES_RADIO: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Global keys without the Spotify browser and queue (`]` is Spotify's queue there).
+/// Global keys without the Spotify browser, queue and devices (`]` is Spotify's queue there).
+/// Spotify's transport takes `]` in its stage, and its device list takes every key.
 const NO_BROWSE_QUEUE: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -380,10 +405,9 @@ const NO_BROWSE_QUEUE: &[Context] = &[
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyStage,
-    Context::SpotifyDevices,
 ];
-/// Dispatch-only: `Space` plays or pauses where its hint is not shown.
+/// Dispatch-only: `Space` plays or pauses where its hint is not shown. The login
+/// panel passes it on, so it reaches the playback keys.
 const SPACE_DISPATCH: &[Context] = &[
     Context::Queue,
     Context::Devices,
@@ -391,8 +415,10 @@ const SPACE_DISPATCH: &[Context] = &[
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
+    Context::SettingsLogin,
 ];
-/// Dispatch-only: `n` skips where its hint is not shown.
+/// Dispatch-only: `n` skips where its hint is not shown. The playlist view takes
+/// plain `n` for itself.
 const NEXT_DISPATCH: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -401,7 +427,57 @@ const NEXT_DISPATCH: &[Context] = &[
     Context::Settings,
     Context::SettingsTabs,
     Context::SettingsLogin,
+    Context::Messages,
+];
+/// `j`, `k`, `g`, `G`, Up and Down: the list panes, help (which scrolls with them),
+/// and Settings, where Up on the first row is the tab bar's and is taken first.
+const NAV_HELP: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Playlists,
     Context::PlaylistView,
+    Context::PlaylistPicker,
+    Context::Radio,
+    Context::Devices,
+    Context::Messages,
+    Context::Settings,
+    Context::SettingsLogin,
+    Context::Help,
+];
+/// Alt-↑ and Alt-↓ move the cursor where the queue and the playlist view do not take them.
+const STEP_ALT: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Playlists,
+    Context::Radio,
+    Context::Devices,
+    Context::Messages,
+    Context::Settings,
+    Context::SettingsLogin,
+];
+/// Shift-↑ and Shift-↓ move the cursor where marking does not take them (marking takes
+/// them in the library and the queue, and the playlist view takes them).
+const STEP_SHIFT: &[Context] = &[
+    Context::Playlists,
+    Context::Radio,
+    Context::Devices,
+    Context::Messages,
+    Context::Settings,
+    Context::SettingsLogin,
+];
+/// PgUp and PgDn page the lists, Settings and the login panel. Spotify's browser pages on its own.
+const NAV_PAGE: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
     Context::Messages,
 ];
 /// Dispatch-only: `v` toggles the stage where its hint is not shown.
@@ -454,21 +530,6 @@ const MESSAGES_DISPATCH: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// `j`, `k`, `g`: the list panes, and help, which scrolls with them.
-const NAV_HELP: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Queue,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::PlaylistPicker,
-    Context::Radio,
-    Context::Devices,
-    Context::Messages,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
-    Context::Help,
-];
 /// `h` and `l`: the list panes without the picker (it ignores them).
 const NAV_LIST: &[Context] = &[
     Context::Library,
@@ -482,17 +543,22 @@ const NAV_LIST: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Ctrl-d: the list panes, and help, which scrolls half a page.
+/// Ctrl-d and Ctrl-u page the lists, Settings (its cursor), the Spotify browser,
+/// and help, which scrolls half a page. The Spotify queue drawer blocks paging.
 const NAV_CTRL: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::SettingsPrompt,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
-    Context::Devices,
     Context::Messages,
-    Context::SpotifyQueue,
+    Context::SpotifyBrowse,
     Context::SpotifyDevices,
     Context::Help,
 ];
@@ -510,11 +576,39 @@ pub const TABLE: &[Entry] = &[
     ent(OPEN_DISPATCH, ch('P'), Action::OpenPlaylists, None, None),
     ent(OPEN_DISPATCH, ch('R'), Action::OpenRadio, None, None),
     ent(MESSAGES_DISPATCH, ch('M'), Action::OpenMessages, None, None),
+    ent(GLOBAL, ch('i'), Action::ToggleStage, None, None),
+    ent(&[Context::Library, Context::LibraryTree, Context::Queue, Context::Stage], ch('O'), Action::ToggleSpotifyMode, None, None),
+    ent(&[Context::Messages], ch('M'), Action::OpenMessages, None, None),
+    ent(GLOBAL, ch('='), Action::VolumeUp, None, None),
+    ent(GLOBAL, ch('-'), Action::VolumeDown, None, None),
+    ent(GLOBAL, ch('_'), Action::VolumeDown, None, None),
+    ent(NO_SETTINGS_TABS, key(KeyCode::Left), Action::SeekBackward5, None, None),
+    ent(GLOBAL, with(KeyCode::Left, KeyModifiers::SHIFT), Action::SeekBackward30, None, None),
+    ent(GLOBAL, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
+    ent(NAV_HELP, ch('G'), Action::Last, None, None),
+    ent(NAV_HELP, key(KeyCode::Home), Action::First, None, None),
+    ent(NAV_HELP, key(KeyCode::End), Action::Last, None, None),
+    ent(NAV_HELP, key(KeyCode::Up), Action::MoveUp, None, None),
+    ent(NAV_HELP, key(KeyCode::Down), Action::MoveDown, None, None),
+    ent(STEP_ALT, with(KeyCode::Up, KeyModifiers::ALT), Action::MoveUp, None, None),
+    ent(STEP_ALT, with(KeyCode::Down, KeyModifiers::ALT), Action::MoveDown, None, None),
+    ent(STEP_SHIFT, with(KeyCode::Up, KeyModifiers::SHIFT), Action::MoveUp, None, None),
+    ent(STEP_SHIFT, with(KeyCode::Down, KeyModifiers::SHIFT), Action::MoveDown, None, None),
+    ent(NAV_PAGE, key(KeyCode::PageUp), Action::PageUp, None, None),
+    ent(NAV_PAGE, key(KeyCode::PageDown), Action::PageDown, None, None),
+    ent(&[Context::Queue], with(KeyCode::Down, KeyModifiers::ALT), Action::MoveRowDown, None, None),
+    // Esc: `on_esc` decides what it does; these say where Esc is taken.
+    ent(&[Context::Queue], key(KeyCode::Esc), Action::Back, None, None),
+    ent(&[Context::SpotifyBrowse], key(KeyCode::Esc), Action::SpotifyBack, None, None),
+    ent(&[Context::SpotifyStage, Context::SpotifyQueue], key(KeyCode::Esc), Action::Back, None, None),
+    ent(CTRL_C_CONTEXTS, with(KeyCode::Char('c'), KeyModifiers::CONTROL), Action::Quit, None, None),
+    ent(NAV_CTRL, with(KeyCode::Char('u'), KeyModifiers::CONTROL), Action::HalfPageUp, None, None),
     // Playback and Library
     ent(SPACE_HINT, ch(' '), Action::PlayPause, Some("Space pause"), row(PLAYBACK_G, "Space", "play / pause")),
     ent(LIB, ch('/'), Action::LibrarySearch, Some("/ search"), row(LIBRARY_G, "/", "search the library")),
     ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(LIBRARY_G, "Enter", "open / expand, or play track")),
-    ent(TREE, ch(' '), Action::Expand, None, row(LIBRARY_G, "Space / o", "expand or collapse (tree)")),
+    // Space plays or pauses; in a tree it expands or collapses a parent first.
+    ent(TREE, ch(' '), Action::PlayPause, None, row(LIBRARY_G, "Space / o", "expand or collapse (tree)")),
     ent(LIB, key(KeyCode::Tab), Action::FocusNext, None, row(LIBRARY_G, "Tab / Shift-Tab", "next / previous column")),
     ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(LIBRARY_G, "a", "add marked tracks, or the selection")),
     ent(TREE, ch('o'), Action::Expand, Some("o expand"), None),
@@ -544,6 +638,8 @@ pub const TABLE: &[Entry] = &[
     ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
     ent(NO_SETTINGS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next column, or library ↔ queue")),
     ent(NO_SETTINGS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous column / queue focus")),
+    // Some terminals send BackTab without the Shift flag.
+    ent(NO_SETTINGS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
     ent(GLOBAL, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
     ent(STAGE_BOTH, ch('v'), Action::ToggleStage, Some("v browse"), row(PLAYBACK_G, "v / i", "now playing (stage)")),
     // Same key and action as the Playback `]` row; split so this hint sits after `v`.
@@ -670,6 +766,7 @@ pub const TABLE: &[Entry] = &[
     ent(NAV_HELP, ch('j'), Action::MoveDown, None, row(NAV_G, "j / ↓", "down")),
     ent(NAV_HELP, ch('k'), Action::MoveUp, None, row(NAV_G, "k / ↑", "up")),
     ent(NAV_LIST, ch('h'), Action::ColumnLeft, None, row(NAV_G, "h / l", "left / right: column, level, back / into")),
+    ent(NAV_LIST, ch('l'), Action::ColumnRight, None, None),
     // Stands for `Ctrl-d / Ctrl-u`; only Ctrl-d is in the table.
     ent(NAV_CTRL, with(KeyCode::Char('d'), KeyModifiers::CONTROL), Action::HalfPageDown, None, row(NAV_G, "Ctrl-d / Ctrl-u", "half page down / up")),
     ent(NAV_HELP, ch('g'), Action::First, None, row(NAV_G, "g / G", "first / last row")),
@@ -754,6 +851,98 @@ mod tests {
         }
     }
 
+    fn shift(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::SHIFT)
+    }
+
+    fn alt(code: KeyCode) -> KeyEvent {
+        KeyEvent::new(code, KeyModifiers::ALT)
+    }
+
+    #[test]
+    fn playback_keys_act_in_library_tree_queue_and_stage() {
+        for c in [
+            Context::Library,
+            Context::LibraryTree,
+            Context::Queue,
+            Context::Stage,
+        ] {
+            assert_eq!(
+                action_for(c, press(KeyCode::Char(' '))),
+                Some(Action::PlayPause),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('n'))),
+                Some(Action::NextTrack),
+                "{c:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn arrows_plain_alt_and_shift_are_distinct() {
+        assert_eq!(
+            action_for(Context::Library, press(KeyCode::Left)),
+            Some(Action::SeekBackward5)
+        );
+        assert_eq!(
+            action_for(Context::Library, shift(KeyCode::Left)),
+            Some(Action::SeekBackward30)
+        );
+        assert_eq!(
+            action_for(Context::Library, alt(KeyCode::Left)),
+            Some(Action::PanTitleLeft)
+        );
+    }
+
+    #[test]
+    fn uppercase_letters_match_with_or_without_shift() {
+        assert_eq!(
+            action_for(Context::Library, press(KeyCode::Char('G'))),
+            Some(Action::Last)
+        );
+        assert_eq!(
+            action_for(Context::Library, shift(KeyCode::Char('G'))),
+            Some(Action::Last)
+        );
+    }
+
+    #[test]
+    fn ctrl_c_quits_in_every_key_context_but_not_in_text() {
+        let ctrl_c = KeyEvent::new(KeyCode::Char('c'), KeyModifiers::CONTROL);
+        for &c in KEY_CONTEXTS {
+            assert_eq!(action_for(c, ctrl_c), Some(Action::Quit), "{c:?}");
+        }
+        assert_eq!(action_for(Context::Search, ctrl_c), None);
+    }
+
+    #[test]
+    fn an_unmapped_key_returns_none() {
+        assert_eq!(action_for(Context::Update, press(KeyCode::Char('z'))), None);
+    }
+
+    #[test]
+    fn esc_is_an_entry_in_every_context_that_takes_it() {
+        // Help, Update and the playlist picker take Esc in their own handlers.
+        for &c in KEY_CONTEXTS.iter().chain(&[Context::SettingsPrompt]) {
+            if matches!(c, Context::Help | Context::Update | Context::PlaylistPicker) {
+                continue;
+            }
+            assert!(
+                action_for(c, press(KeyCode::Esc)).is_some(),
+                "{c:?} has no Esc entry"
+            );
+        }
+    }
+
+    #[test]
+    fn key_contexts_list_each_context_once() {
+        for (i, c) in KEY_CONTEXTS.iter().enumerate() {
+            assert!(!KEY_CONTEXTS[..i].contains(c), "{c:?} is listed twice");
+        }
+    }
+
     #[test]
     fn action_for_ignores_shift_on_letters_only() {
         let shift = |code| KeyEvent::new(code, KeyModifiers::SHIFT);
@@ -769,7 +958,11 @@ mod tests {
             action_for(Context::Library, shift(KeyCode::Up)),
             Some(Action::ExtendMarkUp)
         );
-        assert_eq!(action_for(Context::Library, press(KeyCode::Up)), None);
+        // Shift matters for arrows: plain Up moves, Shift-Up marks.
+        assert_eq!(
+            action_for(Context::Library, press(KeyCode::Up)),
+            Some(Action::MoveUp)
+        );
     }
 
     #[test]

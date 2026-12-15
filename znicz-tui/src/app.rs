@@ -26,6 +26,7 @@ use crate::cover::CoverCache;
 use crate::cursor::Cursor;
 use crate::help_state::{HELP_PAGE, HelpState};
 use crate::hit::HitMap;
+use crate::keymap::{self, Action};
 use crate::keys::Context;
 use crate::layout;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, Item, LibraryPane, Mode};
@@ -1519,11 +1520,12 @@ impl App {
         }
 
         if key.modifiers.contains(KeyModifiers::CONTROL) {
-            self.on_control_key(key.code);
+            self.on_control_key(key);
             return;
         }
 
-        if key.code == KeyCode::Esc {
+        // Esc goes to `on_esc` wherever the table takes it; `on_esc` picks the effect.
+        if key.code == KeyCode::Esc && keymap::action_for(self.context(), key).is_some() {
             self.on_esc();
             return;
         }
@@ -1811,11 +1813,11 @@ impl App {
         }
     }
 
-    fn on_control_key(&mut self, code: KeyCode) {
-        match code {
-            KeyCode::Char('c') => self.should_quit = true,
-            KeyCode::Char('d') => self.page(HALF_PAGE),
-            KeyCode::Char('u') => self.page(-HALF_PAGE),
+    fn on_control_key(&mut self, key: KeyEvent) {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::Quit) => self.should_quit = true,
+            Some(Action::HalfPageDown) => self.page(HALF_PAGE),
+            Some(Action::HalfPageUp) => self.page(-HALF_PAGE),
             _ => {}
         }
     }
@@ -1829,20 +1831,24 @@ impl App {
         {
             return false;
         }
-        match key.code {
-            KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Char('?') => self.open_help(),
-            KeyCode::Char(',') => self.toggle_devices_modal(),
-            KeyCode::Char('i') => self.toggle_stage(),
-            KeyCode::Char('v') => self.toggle_stage(),
-            KeyCode::Char('P') => self.toggle_playlists_modal(),
-            KeyCode::Char('R') => self.toggle_radio_modal(),
-            KeyCode::Char('S') => self.toggle_settings_modal(),
-            KeyCode::Char('O') if self.modal == Modal::None => self.toggle_spotify_mode(),
-            KeyCode::Char('M') => self.toggle_messages_modal(),
+        let Some(action) = keymap::action_for(self.context(), key) else {
+            return false;
+        };
+        match action {
+            Action::Quit => self.should_quit = true,
+            Action::OpenHelp => self.open_help(),
+            Action::ToggleDevices => self.toggle_devices_modal(),
+            Action::ToggleStage => self.toggle_stage(),
+            Action::OpenPlaylists => self.toggle_playlists_modal(),
+            Action::OpenRadio => self.toggle_radio_modal(),
+            Action::OpenSettings => self.toggle_settings_modal(),
+            Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
+                self.toggle_spotify_mode();
+            }
+            Action::OpenMessages => self.toggle_messages_modal(),
 
-            KeyCode::Char(']') if self.modal.blocks_list_focus() => {}
-            KeyCode::Char(']') => {
+            Action::ToggleQueue if self.modal.blocks_list_focus() => {}
+            Action::ToggleQueue => {
                 if self.queue_open {
                     self.close_queue();
                 } else {
@@ -1850,99 +1856,73 @@ impl App {
                 }
             }
 
-            KeyCode::Tab if self.modal.blocks_list_focus() => {}
-            KeyCode::Tab => {
-                let strip = self.library_strip();
-                if self.view == View::Browse
-                    && self.focus == Focus::Library
-                    && matches!(self.library.mode(), Mode::Browse)
-                    && self.library.effective_layout(strip) == EffectiveLayout::Columns
-                    && !self.library.artists().is_empty()
-                    && self.modal == Modal::None
-                    && !self.library.is_typing()
-                {
-                    self.library.cycle_column(true);
-                } else if !self.queue_open {
-                    // `]` opens the drawer; Tab only moves focus
-                } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
-                    // no-op in sheet mode, and on Stage (the library is hidden)
-                } else {
-                    self.swap_focus();
-                }
-            }
-            KeyCode::BackTab if self.modal.blocks_list_focus() => {}
-            KeyCode::BackTab => {
-                let strip = self.library_strip();
-                if self.view == View::Browse
-                    && self.focus == Focus::Library
-                    && matches!(self.library.mode(), Mode::Browse)
-                    && self.library.effective_layout(strip) == EffectiveLayout::Columns
-                    && !self.library.artists().is_empty()
-                    && self.modal == Modal::None
-                    && !self.library.is_typing()
-                {
-                    self.library.cycle_column(false);
-                } else if !self.queue_open {
-                    // no-op while drawer is closed
-                } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
-                    // no-op in sheet mode, and on Stage (the library is hidden)
-                } else {
-                    self.swap_focus();
-                }
-            }
+            Action::FocusNext if self.modal.blocks_list_focus() => {}
+            Action::FocusNext => self.cycle_or_swap_focus(true),
+            Action::FocusPrevious if self.modal.blocks_list_focus() => {}
+            Action::FocusPrevious => self.cycle_or_swap_focus(false),
 
-            KeyCode::Char(' ') => {
+            // Space plays or pauses; in a tree it expands or collapses a parent first.
+            Action::PlayPause => {
                 if !self.library_toggle_tree_expand() {
                     self.toggle_pause();
                 }
             }
-            KeyCode::Char('s') => self.apply(Command::Stop, None),
-            KeyCode::Char('n') => self.skip_track(false),
-            KeyCode::Char('p') => self.skip_track(true),
+            Action::Stop => self.apply(Command::Stop, None),
+            Action::NextTrack => self.skip_track(false),
+            Action::PreviousTrack => self.skip_track(true),
 
-            // Alt-↑/↓ belong to the queue drawer only; elsewhere they fall
-            // through and move the cursor like ↑/↓.
-            KeyCode::Up
-                if key.modifiers.contains(KeyModifiers::ALT) && self.queue_reorder_active() =>
-            {
-                self.move_queue_row(-1)
-            }
-            KeyCode::Down
-                if key.modifiers.contains(KeyModifiers::ALT) && self.queue_reorder_active() =>
-            {
-                self.move_queue_row(1)
-            }
-            KeyCode::Right if key.modifiers.contains(KeyModifiers::ALT) => {
-                self.pan_titles(1);
-            }
-            KeyCode::Left if key.modifiers.contains(KeyModifiers::ALT) => {
-                self.pan_titles(-1);
-            }
-            KeyCode::Right | KeyCode::Left => {
-                if let Some(seconds) = seek_seconds(key) {
-                    self.seek_relative(seconds);
-                }
-            }
-            KeyCode::Char('l') => self.library_horizontal(true),
-            KeyCode::Char('h') => self.library_horizontal(false),
+            // Alt-↑/↓ belong to the queue drawer only; elsewhere they move the cursor.
+            Action::MoveRowUp if self.queue_reorder_active() => self.move_queue_row(-1),
+            Action::MoveRowDown if self.queue_reorder_active() => self.move_queue_row(1),
+            Action::MoveRowUp => self.step(-1),
+            Action::MoveRowDown => self.step(1),
+            Action::PanTitleLeft => self.pan_titles(-1),
+            Action::PanTitleRight => self.pan_titles(1),
+            Action::SeekBackward5 => self.seek_relative(-SEEK_SMALL),
+            Action::SeekForward5 => self.seek_relative(SEEK_SMALL),
+            Action::SeekBackward30 => self.seek_relative(-SEEK_LARGE),
+            Action::SeekForward30 => self.seek_relative(SEEK_LARGE),
+            Action::ColumnRight => self.library_horizontal(true),
+            Action::ColumnLeft => self.library_horizontal(false),
 
-            KeyCode::Char('+') | KeyCode::Char('=') => self.adjust_volume(VOLUME_STEP),
-            KeyCode::Char('-') | KeyCode::Char('_') => self.adjust_volume(-VOLUME_STEP),
-            KeyCode::Char('m') => self.toggle_mute(),
-            KeyCode::Char('e') => self.cycle_repeat(),
-            KeyCode::Char('r') => self.reload_front(),
-            KeyCode::Char('z') => self.toggle_shuffle(),
+            Action::VolumeUp => self.adjust_volume(VOLUME_STEP),
+            Action::VolumeDown => self.adjust_volume(-VOLUME_STEP),
+            Action::Mute => self.toggle_mute(),
+            Action::CycleRepeat => self.cycle_repeat(),
+            Action::ToggleShuffle => self.toggle_shuffle(),
+            Action::ReloadList | Action::RescanDevices | Action::RadioReload => self.reload_front(),
 
-            KeyCode::Down | KeyCode::Char('j') => self.step(1),
-            KeyCode::Up | KeyCode::Char('k') => self.step(-1),
-            KeyCode::PageDown => self.page(HALF_PAGE * 2),
-            KeyCode::PageUp => self.page(-HALF_PAGE * 2),
-            KeyCode::Char('g') | KeyCode::Home => self.go_first(),
-            KeyCode::Char('G') | KeyCode::End => self.go_last(),
+            Action::MoveDown => self.step(1),
+            Action::MoveUp => self.step(-1),
+            Action::PageDown => self.page(HALF_PAGE * 2),
+            Action::PageUp => self.page(-HALF_PAGE * 2),
+            Action::First => self.go_first(),
+            Action::Last => self.go_last(),
 
             _ => return false,
         }
         true
+    }
+
+    /// Tab and Shift-Tab: cycle the library's columns, else move focus between the panes.
+    fn cycle_or_swap_focus(&mut self, forward: bool) {
+        let strip = self.library_strip();
+        if self.view == View::Browse
+            && self.focus == Focus::Library
+            && matches!(self.library.mode(), Mode::Browse)
+            && self.library.effective_layout(strip) == EffectiveLayout::Columns
+            && !self.library.artists().is_empty()
+            && self.modal == Modal::None
+            && !self.library.is_typing()
+        {
+            self.library.cycle_column(forward);
+        } else if !self.queue_open {
+            // `]` opens the drawer; Tab only moves focus
+        } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
+            // no-op in sheet mode, and on Stage (the library is hidden)
+        } else {
+            self.swap_focus();
+        }
     }
 
     fn open_queue(&mut self) {
@@ -3103,19 +3083,6 @@ impl App {
 const HALF_PAGE: isize = 10;
 
 /// Seconds an arrow key seeks: 5 plain, 30 with Shift. `None` for other keys.
-fn seek_seconds(key: KeyEvent) -> Option<i64> {
-    let step = if key.modifiers.contains(KeyModifiers::SHIFT) {
-        SEEK_LARGE
-    } else {
-        SEEK_SMALL
-    };
-    match key.code {
-        KeyCode::Right => Some(step),
-        KeyCode::Left => Some(-step),
-        _ => None,
-    }
-}
-
 fn entry_from_track(track: &Track) -> Entry {
     Entry {
         title: track.title.clone(),
@@ -3280,11 +3247,15 @@ mod tests {
     fn arrows_seek_five_seconds_and_shift_arrows_thirty() {
         let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
         let shifted = |code| KeyEvent::new(code, KeyModifiers::SHIFT);
-        assert_eq!(seek_seconds(plain(KeyCode::Right)), Some(5));
-        assert_eq!(seek_seconds(plain(KeyCode::Left)), Some(-5));
-        assert_eq!(seek_seconds(shifted(KeyCode::Right)), Some(30));
-        assert_eq!(seek_seconds(shifted(KeyCode::Left)), Some(-30));
-        assert_eq!(seek_seconds(plain(KeyCode::Char('l'))), None);
+        let action = |key| keymap::action_for(Context::Library, key);
+        assert_eq!(action(plain(KeyCode::Right)), Some(Action::SeekForward5));
+        assert_eq!(action(plain(KeyCode::Left)), Some(Action::SeekBackward5));
+        assert_eq!(action(shifted(KeyCode::Right)), Some(Action::SeekForward30));
+        assert_eq!(action(shifted(KeyCode::Left)), Some(Action::SeekBackward30));
+        assert_ne!(
+            action(plain(KeyCode::Char('l'))),
+            Some(Action::SeekForward5)
+        );
     }
 
     #[test]
