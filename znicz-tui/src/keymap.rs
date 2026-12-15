@@ -340,13 +340,12 @@ const NO_SETTINGS: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Plain and Shift Left/Right seek here. Settings and its tab bar take them first.
+/// Plain Left/Right seek here. Settings takes them for its rows, and its tab bar for tabs.
 const NO_SETTINGS_TABS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
-    Context::Settings,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -686,19 +685,44 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, Some("Enter change"), row(SETTINGS_G, "Enter / Space", "change")),
     // Guarded: the slider's Enter, for the row that takes a typed value.
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, None, row(SETTINGS_G, "Enter on a slider", "type a value")),
+    // Dispatch-only: Space changes a row too; on the tab bar it does nothing.
+    ent(&[Context::Settings, Context::SettingsTabs], ch(' '), Action::SettingsChange, None, None),
     ent(&[Context::Settings], ch('h'), Action::SettingsPrevious, Some("h/l choose"), row(SETTINGS_G, "h / l", "choose")),
+    // Dispatch-only: the arrows choose too; the h / l help row covers them.
+    ent(&[Context::Settings], key(KeyCode::Left), Action::SettingsPrevious, None, None),
+    ent(&[Context::Settings], ch('l'), Action::SettingsNext, None, None),
+    ent(&[Context::Settings], key(KeyCode::Right), Action::SettingsNext, None, None),
     ent(&[Context::Settings], ch('d'), Action::SettingsRemoveFolder, None, row(SETTINGS_G, "d", "remove folder")),
     ent(&[Context::Settings], key(KeyCode::Tab), Action::NextTab, Some("Tab next tab"), row(SETTINGS_G, "Tab / Shift-Tab", "next / previous tab")),
-    // Stands for `1–6`; only key 1 is in the table.
+    // Dispatch-only: Shift-Tab, sent with or without the SHIFT flag.
+    ent(&[Context::Settings, Context::SettingsTabs], key(KeyCode::BackTab), Action::PreviousTab, None, None),
+    ent(&[Context::Settings, Context::SettingsTabs], with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::PreviousTab, None, None),
+    // Stands for `1–6`; key 1 carries the help row, and the other digits are dispatch-only.
     ent(&[Context::Settings], ch('1'), Action::GoToTab(1), None, row(SETTINGS_G, "1–6", "go to a tab")),
+    ent(&[Context::Settings, Context::SettingsTabs], ch('2'), Action::GoToTab(2), None, None),
+    ent(&[Context::Settings, Context::SettingsTabs], ch('3'), Action::GoToTab(3), None, None),
+    ent(&[Context::Settings, Context::SettingsTabs], ch('4'), Action::GoToTab(4), None, None),
+    ent(&[Context::Settings, Context::SettingsTabs], ch('5'), Action::GoToTab(5), None, None),
+    ent(&[Context::Settings, Context::SettingsTabs], ch('6'), Action::GoToTab(6), None, None),
+    ent(&[Context::SettingsTabs], ch('1'), Action::GoToTab(1), None, None),
     ent(&[Context::SettingsLogin], ch('c'), Action::LoginCopy, Some("c copy URL"), row(SETTINGS_G, "Login: c", "copy the login URL")),
     ent(&[Context::SettingsLogin], key(KeyCode::Enter), Action::LoginPaste, Some("Enter paste"), row(SETTINGS_G, "Login: Enter", "paste the redirect address")),
     ent(&[Context::SettingsLogin], key(KeyCode::Esc), Action::LoginCancel, Some("Esc cancel"), row(SETTINGS_G, "Login: Esc", "cancel the login")),
     // Stands for the first-row tab bar jump; the handler focuses the tab bar on the first row.
     ent(&[Context::Settings], key(KeyCode::Up), Action::MoveUp, None, row(SETTINGS_G, "↑ on the first row", "tab bar")),
+    // Dispatch-only: Tab, and the tab bar's arrows and h / l, which step one tab and stop at the ends.
+    ent(&[Context::SettingsTabs], key(KeyCode::Tab), Action::NextTab, None, None),
+    ent(&[Context::SettingsTabs], key(KeyCode::Left), Action::PreviousTab, None, None),
+    ent(&[Context::SettingsTabs], ch('h'), Action::PreviousTab, None, None),
     ent(&[Context::SettingsTabs], key(KeyCode::Right), Action::NextTab, Some("←/→ tab"), None),
+    ent(&[Context::SettingsTabs], ch('l'), Action::NextTab, None, None),
     ent(&[Context::SettingsTabs], key(KeyCode::Down), Action::FocusRows, Some("↓ rows"), None),
+    ent(&[Context::SettingsTabs], ch('j'), Action::FocusRows, None, None),
     ent(&[Context::SettingsTabs], key(KeyCode::Enter), Action::FocusRows, None, None),
+    // Dispatch-only: Up, k, Space and d do nothing on the tab bar; the handler consumes them there.
+    ent(&[Context::SettingsTabs], key(KeyCode::Up), Action::MoveUp, None, None),
+    ent(&[Context::SettingsTabs], ch('k'), Action::MoveUp, None, None),
+    ent(&[Context::SettingsTabs], ch('d'), Action::SettingsRemoveFolder, None, None),
     ent(&[Context::Settings, Context::SettingsTabs], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(SETTINGS_G, "Esc", "close")),
     // Playlists
     ent(&[Context::Playlists], key(KeyCode::Enter), Action::PlaylistPlay, Some("Enter play"), row(PLAYLISTS_G, "Enter", "clear the queue and play")),
@@ -1466,6 +1490,145 @@ mod tests {
         assert_eq!(
             action_for(Context::Devices, press(KeyCode::Char('j'))),
             Some(Action::MoveDown)
+        );
+    }
+
+    #[test]
+    fn settings_enter_changes_and_digits_go_to_a_tab() {
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Enter)),
+            Some(Action::SettingsChange)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Char('3'))),
+            Some(Action::GoToTab(3))
+        );
+    }
+
+    #[test]
+    fn login_c_copies_the_url() {
+        assert_eq!(
+            action_for(Context::SettingsLogin, press(KeyCode::Char('c'))),
+            Some(Action::LoginCopy)
+        );
+        assert_eq!(
+            action_for(Context::SettingsLogin, press(KeyCode::Enter)),
+            Some(Action::LoginPaste)
+        );
+        assert_eq!(
+            action_for(Context::SettingsLogin, press(KeyCode::Esc)),
+            Some(Action::LoginCancel)
+        );
+    }
+
+    #[test]
+    fn settings_prompt_types_action_letters_as_text() {
+        assert_eq!(
+            action_for(Context::SettingsPrompt, press(KeyCode::Char('d'))),
+            None
+        );
+        assert_eq!(
+            action_for(Context::SettingsPrompt, press(KeyCode::Char('3'))),
+            None
+        );
+        assert_eq!(
+            action_for(Context::SettingsPrompt, press(KeyCode::Enter)),
+            Some(Action::Confirm)
+        );
+    }
+
+    #[test]
+    fn settings_rows_and_tab_bar_keys_come_from_the_table() {
+        // Rows: Space, the arrows and h/l change a value; Up and k reach the tab bar.
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Char(' '))),
+            Some(Action::SettingsChange)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Left)),
+            Some(Action::SettingsPrevious)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Right)),
+            Some(Action::SettingsNext)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Char('l'))),
+            Some(Action::SettingsNext)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Up)),
+            Some(Action::MoveUp)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Char('d'))),
+            Some(Action::SettingsRemoveFolder)
+        );
+        // Tab and Shift-Tab switch tabs; some terminals send BackTab with SHIFT, some without.
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Tab)),
+            Some(Action::NextTab)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::BackTab)),
+            Some(Action::PreviousTab)
+        );
+        assert_eq!(
+            action_for(Context::Settings, shift(KeyCode::BackTab)),
+            Some(Action::PreviousTab)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Char('6'))),
+            Some(Action::GoToTab(6))
+        );
+        // Tab bar: the arrows and h/l move one tab, j and Down go to the rows.
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Left)),
+            Some(Action::PreviousTab)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Char('h'))),
+            Some(Action::PreviousTab)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Right)),
+            Some(Action::NextTab)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Char('l'))),
+            Some(Action::NextTab)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Down)),
+            Some(Action::FocusRows)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Char('j'))),
+            Some(Action::FocusRows)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Enter)),
+            Some(Action::FocusRows)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Up)),
+            Some(Action::MoveUp)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Char('k'))),
+            Some(Action::MoveUp)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Tab)),
+            Some(Action::NextTab)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, shift(KeyCode::BackTab)),
+            Some(Action::PreviousTab)
+        );
+        assert_eq!(
+            action_for(Context::SettingsTabs, press(KeyCode::Char('6'))),
+            Some(Action::GoToTab(6))
         );
     }
 }

@@ -4,12 +4,14 @@
 
 use std::time::{Duration, Instant};
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyEvent;
 use znicz_core::{
     SpotifyErrorKind, SpotifyLogin, SpotifyOp, SpotifyReply, SpotifyState, ZniczError,
 };
 
 use super::{App, Modal};
+use crate::keymap::{self, Action};
+use crate::keys::Context;
 use crate::line_edit::LineEdit;
 use crate::settings::Tab;
 use crate::spotify_mode;
@@ -374,7 +376,7 @@ impl App {
             .as_ref()
             .is_some_and(|p| p.paste.is_some());
         if pasting {
-            if key.code == KeyCode::Enter {
+            if keymap::action_for(Context::SettingsPrompt, key) == Some(Action::Confirm) {
                 self.submit_paste();
             } else if let Some(paste) = self.spotify_login.as_mut().and_then(|p| p.paste.as_mut()) {
                 paste.text.on_key(key);
@@ -382,9 +384,9 @@ impl App {
             }
             return true;
         }
-        match key.code {
-            KeyCode::Char('c') => self.copy_login_url(),
-            KeyCode::Enter => {
+        match keymap::action_for(Context::SettingsLogin, key) {
+            Some(Action::LoginCopy) => self.copy_login_url(),
+            Some(Action::LoginPaste) => {
                 if let Some(panel) = self.spotify_login.as_mut() {
                     panel.paste = Some(SpotifyPaste {
                         text: LineEdit::new(),
@@ -443,6 +445,7 @@ impl App {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use crossterm::event::KeyCode;
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
