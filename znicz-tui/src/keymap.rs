@@ -717,9 +717,15 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::PlaylistView], ch('a'), Action::AddToQueue, None, row(PLAYVIEW_G, "a", "add the row or marks to the queue")),
     ent(&[Context::PlaylistView], ch('L'), Action::AddToPlaylist, None, row(PLAYVIEW_G, "L", "add the row or marks to a playlist")),
     ent(&[Context::PlaylistView], ch('d'), Action::PlaylistRowDelete, Some("d delete"), row(PLAYVIEW_G, "d / Del", "delete the row or marks")),
+    // Dispatch-only: Del deletes too; its help row is the `d / Del` one above.
+    ent(&[Context::PlaylistView], key(KeyCode::Delete), Action::PlaylistRowDelete, None, None),
     ent(&[Context::PlaylistView], with(KeyCode::Down, KeyModifiers::ALT), Action::MoveRowDown, Some("Alt-↑↓ move"), row(PLAYVIEW_G, "Alt-↑↓", "move the row up / down")),
+    // Dispatch-only: Alt-↑ moves up too; its help row is the Alt-↑↓ one above.
+    ent(&[Context::PlaylistView], with(KeyCode::Up, KeyModifiers::ALT), Action::MoveRowUp, None, None),
     ent(&[Context::PlaylistView], ch('x'), Action::Mark, None, row(PLAYVIEW_G, "x", "mark / unmark the row")),
     ent(&[Context::PlaylistView], with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(PLAYVIEW_G, "Shift-↑ / Shift-↓", "mark while moving")),
+    // Dispatch-only: Shift-↓ marks too; its help row is the Shift-↑ one above.
+    ent(&[Context::PlaylistView], with(KeyCode::Down, KeyModifiers::SHIFT), Action::ExtendMarkDown, None, None),
     ent(&[Context::PlaylistView], ch('X'), Action::DropMarks, None, row(PLAYVIEW_G, "X", "drop all marks")),
     ent(&[Context::PlaylistView], key(KeyCode::Esc), Action::Back, Some("Esc back"), row(PLAYVIEW_G, "Esc", "drop marks, else back to the list")),
     // Messages
@@ -1109,6 +1115,120 @@ mod tests {
         assert_eq!(
             action_for(Context::Queue, alt(KeyCode::Up)),
             Some(Action::MoveRowUp)
+        );
+    }
+
+    #[test]
+    fn playlists_o_opens_rows_and_n_e_c_d_manage() {
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('o'))),
+            Some(Action::PlaylistOpen)
+        );
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('n'))),
+            Some(Action::PlaylistNew)
+        );
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('e'))),
+            Some(Action::PlaylistRename)
+        );
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('c'))),
+            Some(Action::PlaylistCopy)
+        );
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('d'))),
+            Some(Action::PlaylistDelete)
+        );
+    }
+
+    #[test]
+    fn playlist_view_enter_plays_its_row_and_d_deletes_it() {
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Enter)),
+            Some(Action::PlaylistRowPlay)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('d'))),
+            Some(Action::PlaylistRowDelete)
+        );
+    }
+
+    #[test]
+    fn playlist_view_keys_it_acts_on_are_all_table_entries() {
+        // Del, Alt-↑ and Shift-↓ act in the view, where their hints are not shown.
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Delete)),
+            Some(Action::PlaylistRowDelete)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, alt(KeyCode::Up)),
+            Some(Action::MoveRowUp)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, alt(KeyCode::Down)),
+            Some(Action::MoveRowDown)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, shift(KeyCode::Down)),
+            Some(Action::ExtendMarkDown)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, shift(KeyCode::Up)),
+            Some(Action::ExtendMarkUp)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('x'))),
+            Some(Action::Mark)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('X'))),
+            Some(Action::DropMarks)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('a'))),
+            Some(Action::AddToQueue)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('L'))),
+            Some(Action::AddToPlaylist)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Esc)),
+            Some(Action::Back)
+        );
+    }
+
+    #[test]
+    fn picker_enter_confirms_and_esc_cancels() {
+        assert_eq!(
+            action_for(Context::PlaylistPicker, press(KeyCode::Enter)),
+            Some(Action::Confirm)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistPicker, press(KeyCode::Esc)),
+            Some(Action::Cancel)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistPicker, press(KeyCode::Down)),
+            Some(Action::MoveDown)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistPicker, press(KeyCode::End)),
+            Some(Action::Last)
+        );
+        // The name prompt is Prompt: Enter creates, Esc closes it.
+        assert_eq!(
+            action_for(Context::Prompt, press(KeyCode::Enter)),
+            Some(Action::Confirm)
+        );
+        assert_eq!(
+            action_for(Context::Prompt, press(KeyCode::Esc)),
+            Some(Action::Cancel)
+        );
+        assert_eq!(
+            action_for(Context::Prompt, press(KeyCode::Char('n'))),
+            None
         );
     }
 

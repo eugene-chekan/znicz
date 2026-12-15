@@ -2,11 +2,13 @@
 //! playlists and `+ New playlist…`; the selection is the marked rows, or the
 //! highlighted row. Lives beside `app.rs` as a second `impl App`.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyEvent, KeyModifiers};
 use znicz_core::{QueueItem, append_to_saved, sanitize_stem};
 
 use super::{App, Focus, Modal, playlist_stem};
 use crate::cursor::Cursor;
+use crate::keymap::{self, Action};
+use crate::keys::Context;
 use crate::line_edit::LineEdit;
 
 /// Which marks a successful add clears.
@@ -34,8 +36,7 @@ impl App {
     /// `L` on the library or the queue, while the focused list is on screen.
     /// Returns whether `key` was `L`.
     pub(super) fn on_add_to_playlist_key(&mut self, key: KeyEvent) -> bool {
-        let is_l = key.code == KeyCode::Char('L')
-            && key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
+        let is_l = keymap::action_for(self.context(), key) == Some(Action::AddToPlaylist);
         if !is_l || !self.marking_list_visible() {
             return false;
         }
@@ -134,8 +135,9 @@ impl App {
     /// Keys while the picker is open. Anything else is ignored, so the list
     /// behind it does not move.
     pub(super) fn on_playlist_picker_key(&mut self, key: KeyEvent) {
+        // Ctrl-c quits here, also while the name prompt is open.
         if key.modifiers.contains(KeyModifiers::CONTROL) {
-            if key.code == KeyCode::Char('c') {
+            if keymap::action_for(Context::PlaylistPicker, key) == Some(Action::Quit) {
                 self.should_quit = true;
             }
             return;
@@ -144,13 +146,13 @@ impl App {
             self.on_picker_name_key(key);
             return;
         }
-        match key.code {
-            KeyCode::Esc => self.close_playlist_picker(),
-            KeyCode::Enter => self.choose_picker_row(),
-            KeyCode::Up | KeyCode::Char('k') => self.step_playlist_picker(-1),
-            KeyCode::Down | KeyCode::Char('j') => self.step_playlist_picker(1),
-            KeyCode::Home | KeyCode::Char('g') => self.set_playlist_picker_cursor(0),
-            KeyCode::End | KeyCode::Char('G') => {
+        match keymap::action_for(Context::PlaylistPicker, key) {
+            Some(Action::Cancel) => self.close_playlist_picker(),
+            Some(Action::Confirm) => self.choose_picker_row(),
+            Some(Action::MoveUp) => self.step_playlist_picker(-1),
+            Some(Action::MoveDown) => self.step_playlist_picker(1),
+            Some(Action::First) => self.set_playlist_picker_cursor(0),
+            Some(Action::Last) => {
                 let last = self.picker_rows().saturating_sub(1);
                 self.set_playlist_picker_cursor(last);
             }
@@ -203,13 +205,13 @@ impl App {
 
     /// Keys in the name prompt: typing, Enter creates, Esc only closes the prompt.
     fn on_picker_name_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => {
+        match keymap::action_for(Context::Prompt, key) {
+            Some(Action::Cancel) => {
                 if let Some(picker) = self.playlist_picker.as_mut() {
                     picker.naming = None;
                 }
             }
-            KeyCode::Enter => self.create_playlist_from_name(),
+            Some(Action::Confirm) => self.create_playlist_from_name(),
             _ => {
                 if let Some(edit) = self
                     .playlist_picker

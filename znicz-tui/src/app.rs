@@ -1594,6 +1594,11 @@ impl App {
             return;
         }
 
+        // The Playlists popup keeps the queue and library behind it from taking keys.
+        if self.modal == Modal::Playlists {
+            return;
+        }
+
         if self.modal == Modal::Messages {
             return;
         }
@@ -2155,14 +2160,14 @@ impl App {
         if self.playlist_view.is_some() {
             return self.on_playlist_view_key(key);
         }
-        match key.code {
-            KeyCode::Char('o') => self.open_playlist_view(),
-            KeyCode::Enter => self.play_selected_playlist(false),
-            KeyCode::Char('a') => self.play_selected_playlist(true),
-            KeyCode::Char('n') => self.begin_playlist_save(),
-            KeyCode::Char('e') => self.begin_playlist_rename(),
-            KeyCode::Char('c') => self.begin_playlist_copy(),
-            KeyCode::Char('d') => self.delete_selected_playlist(),
+        match keymap::action_for(self.context(), key) {
+            Some(Action::PlaylistOpen) => self.open_playlist_view(),
+            Some(Action::PlaylistPlay) => self.play_selected_playlist(false),
+            Some(Action::AddToQueue) => self.play_selected_playlist(true),
+            Some(Action::PlaylistNew) => self.begin_playlist_save(),
+            Some(Action::PlaylistRename) => self.begin_playlist_rename(),
+            Some(Action::PlaylistCopy) => self.begin_playlist_copy(),
+            Some(Action::PlaylistDelete) => self.delete_selected_playlist(),
             _ => return false,
         }
         true
@@ -2351,9 +2356,9 @@ impl App {
     }
 
     fn on_playlist_input_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => self.playlist_prompt = None,
-            KeyCode::Enter => self.confirm_playlist_prompt(),
+        match keymap::action_for(Context::Prompt, key) {
+            Some(Action::Cancel) => self.playlist_prompt = None,
+            Some(Action::Confirm) => self.confirm_playlist_prompt(),
             _ => {
                 if let Some(input) = self.playlist_prompt.as_mut() {
                     input.buffer_mut().on_key(key);
