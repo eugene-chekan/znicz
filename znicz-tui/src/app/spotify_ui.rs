@@ -1184,7 +1184,10 @@ pub(crate) mod tests {
             error: None,
         });
         assert_eq!(app.context(), crate::keys::Context::SettingsPrompt);
-        let lines = crate::keys::SETTINGS;
+        let lines: Vec<_> = crate::keys::help_sections(crate::keys::Context::Settings)
+            .into_iter()
+            .flat_map(|s| s.bindings)
+            .collect();
         assert!(lines.iter().any(|b| b.keys == "1–6"));
         assert!(lines.iter().any(|b| b.keys == "Login: c"));
         assert!(lines.iter().any(|b| b.keys == "Login: Enter"));
