@@ -1686,18 +1686,20 @@ impl App {
 
     /// Keys while help is open: scroll, filter, close. Everything else is inert.
     fn on_help_key(&mut self, key: KeyEvent) {
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        // Ctrl-c quits here even while the filter is typed; the filter's own
+        // entries are only Enter and Esc.
+        if keymap::action_for(Context::Help, key) == Some(Action::Quit) {
             self.should_quit = true;
             return;
         }
         if self.help.editing {
-            match key.code {
-                KeyCode::Esc => {
+            match keymap::action_for(Context::HelpFilter, key) {
+                Some(Action::ClearFilter) => {
                     self.help.query = LineEdit::new();
                     self.help.editing = false;
                     self.help.scroll = 0;
                 }
-                KeyCode::Enter => self.help.editing = false,
+                Some(Action::KeepFilter) => self.help.editing = false,
                 _ => {
                     if self.help.query.on_key(key) {
                         self.help.scroll = 0;
@@ -1708,33 +1710,36 @@ impl App {
         }
 
         if key.modifiers.contains(KeyModifiers::CONTROL) {
-            match key.code {
-                KeyCode::Char('c') => self.should_quit = true,
-                KeyCode::Char('d') => self.help.scroll_by(HELP_PAGE),
-                KeyCode::Char('u') => self.help.scroll_by(-HELP_PAGE),
+            match keymap::action_for(Context::Help, key) {
+                Some(Action::HalfPageDown) => self.help.scroll_by(HELP_PAGE),
+                Some(Action::HalfPageUp) => self.help.scroll_by(-HELP_PAGE),
                 _ => {}
             }
             return;
         }
 
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('?') | KeyCode::Char('q') => self.close_modal(),
-            KeyCode::Char('/') => self.help.editing = true,
-            KeyCode::Char('j') | KeyCode::Down => self.help.scroll_by(1),
-            KeyCode::Char('k') | KeyCode::Up => self.help.scroll_by(-1),
-            KeyCode::PageDown => self.help.scroll_by(HELP_PAGE),
-            KeyCode::PageUp => self.help.scroll_by(-HELP_PAGE),
-            KeyCode::Char('g') | KeyCode::Home => self.help.scroll = 0,
+        match keymap::action_for(Context::Help, key) {
+            Some(Action::CloseHelp) => self.close_modal(),
+            Some(Action::FilterHelp) => self.help.editing = true,
+            Some(Action::MoveDown) => self.help.scroll_by(1),
+            Some(Action::MoveUp) => self.help.scroll_by(-1),
+            Some(Action::PageDown) => self.help.scroll_by(HELP_PAGE),
+            Some(Action::PageUp) => self.help.scroll_by(-HELP_PAGE),
             // Clamped to the last page when help is drawn.
-            KeyCode::Char('G') | KeyCode::End => self.help.scroll = usize::MAX,
-            KeyCode::Char('u') => self.update_or_check(),
+            Some(Action::First) => self.help.scroll = 0,
+            Some(Action::Last) => self.help.scroll = usize::MAX,
+            Some(Action::CheckUpdates) => self.update_or_check(),
+            // `q` closes help; it is not a table entry (the keymap tests pin that).
+            _ if key.code == KeyCode::Char('q') => self.close_modal(),
             _ => {}
         }
     }
 
-    /// Keys while the Update modal is open.
+    /// Keys while the Update modal is open. Each step decides what Enter and
+    /// Esc do; the table says only which keys the modal takes.
     fn on_update_key(&mut self, key: KeyEvent) {
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        let action = keymap::action_for(Context::Update, key);
+        if action == Some(Action::Quit) {
             // Quitting mid-install could leave a half-written copy; the install ends on its own.
             if self.update_step != UpdateStep::Installing {
                 self.should_quit = true;
@@ -1743,8 +1748,8 @@ impl App {
         }
         match self.update_step {
             UpdateStep::Installing => {}
-            UpdateStep::Done => match key.code {
-                KeyCode::Enter => {
+            UpdateStep::Done => match action {
+                Some(Action::Confirm) => {
                     let state = self.player.state();
                     if restart_asks_about_player(state.status, state.queue.len()) {
                         self.update_step = UpdateStep::PlayerPlaying;
@@ -1752,14 +1757,14 @@ impl App {
                         self.leave_for_restart(None, true);
                     }
                 }
-                KeyCode::Esc => {
+                Some(Action::Close) => {
                     self.update = None;
                     self.close_modal();
                 }
                 _ => {}
             },
-            UpdateStep::PlayerPlaying => match key.code {
-                KeyCode::Enter => {
+            UpdateStep::PlayerPlaying => match action {
+                Some(Action::Confirm) => {
                     let state = self.player.state();
                     let seconds = match state.queue.get(state.queue_position) {
                         Some(QueueItem::File { .. }) => state.position.as_secs(),
@@ -1771,24 +1776,28 @@ impl App {
                     };
                     self.leave_for_restart(Some(resume), true);
                 }
-                KeyCode::Esc => self.leave_for_restart(None, false),
+                Some(Action::Close) => self.leave_for_restart(None, false),
                 _ => {}
             },
             UpdateStep::Offer | UpdateStep::NotInstallable | UpdateStep::Failed(_) => {
-                let scroll = match key.code {
-                    KeyCode::Char('j') | KeyCode::Down => Some(1),
-                    KeyCode::Char('k') | KeyCode::Up => Some(-1),
-                    KeyCode::PageDown => Some(HELP_PAGE),
-                    KeyCode::PageUp => Some(-HELP_PAGE),
+                let scroll = match action {
+                    Some(Action::MoveDown) => Some(1),
+                    Some(Action::MoveUp) => Some(-1),
+                    Some(Action::PageDown) => Some(HELP_PAGE),
+                    Some(Action::PageUp) => Some(-HELP_PAGE),
                     _ => None,
                 };
                 if let Some(delta) = scroll {
                     self.update_scroll = self.update_scroll.saturating_add_signed(delta);
                     return;
                 }
-                match key.code {
-                    KeyCode::Enter if self.update_step == UpdateStep::Offer => self.start_install(),
-                    KeyCode::Enter | KeyCode::Esc | KeyCode::Char('q') => self.close_modal(),
+                match action {
+                    Some(Action::Confirm) if self.update_step == UpdateStep::Offer => {
+                        self.start_install();
+                    }
+                    Some(Action::Confirm | Action::Close) => self.close_modal(),
+                    // `q` closes here; it is not a table entry, as in help.
+                    _ if key.code == KeyCode::Char('q') => self.close_modal(),
                     _ => {}
                 }
             }
@@ -2099,16 +2108,14 @@ impl App {
 
     /// Keys the Messages list owns. Returns false for anything else.
     fn on_messages_key(&mut self, key: KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Char('C') => {
-                // No message here: it would land in the history just cleared.
-                self.toasts.clear_history();
-                self.message_cursor.first();
-                self.message_h_offset = 0;
-                true
-            }
-            _ => false,
+        if keymap::action_for(self.context(), key) != Some(Action::ClearMessages) {
+            return false;
         }
+        // No message here: it would land in the history just cleared.
+        self.toasts.clear_history();
+        self.message_cursor.first();
+        self.message_h_offset = 0;
+        true
     }
 
     fn reload_playlists(&mut self) {
@@ -2625,7 +2632,7 @@ impl App {
     }
 
     fn on_devices_key(&mut self, key: KeyEvent) {
-        if key.code != KeyCode::Enter {
+        if keymap::action_for(Context::Devices, key) != Some(Action::UseDevice) {
             return;
         }
         let index = self.device_cursor.selected(self.device_rows());

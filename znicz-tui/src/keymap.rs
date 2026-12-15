@@ -324,12 +324,12 @@ const NO_SPOTIFY: &[Context] = &[
     Context::Radio,
     Context::Messages,
 ];
-/// Global keys without the Settings contexts (Tab is the tab bar there).
+/// Global keys without the Settings contexts (Tab is the tab bar there). Devices
+/// is out too: its popup blocks Tab's focus moves, so Tab does nothing there.
 const NO_SETTINGS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
-    Context::Devices,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -397,7 +397,6 @@ const NO_BROWSE_QUEUE: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
-    Context::Devices,
     Context::Settings,
     Context::SettingsTabs,
     Context::SettingsLogin,
@@ -467,7 +466,8 @@ const STEP_SHIFT: &[Context] = &[
     Context::Settings,
     Context::SettingsLogin,
 ];
-/// PgUp and PgDn page the lists, Settings and the login panel. Spotify's browser pages on its own.
+/// PgUp and PgDn page the lists, Settings, the login panel, help and the Update
+/// modal's scroll. Spotify's browser pages on its own.
 const NAV_PAGE: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -480,6 +480,8 @@ const NAV_PAGE: &[Context] = &[
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
+    Context::Help,
+    Context::Update,
 ];
 /// Dispatch-only: `v` toggles the stage where its hint is not shown.
 const TOGGLE_STAGE_DISPATCH: &[Context] = &[
@@ -531,7 +533,7 @@ const MESSAGES_DISPATCH: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// `h` and `l`: the list panes without the picker (it ignores them).
+/// `h` and `l`: the list panes without the picker and Devices (they ignore them).
 const NAV_LIST: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -539,7 +541,6 @@ const NAV_LIST: &[Context] = &[
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
-    Context::Devices,
     Context::Messages,
     Context::SpotifyQueue,
     Context::SpotifyDevices,
@@ -563,6 +564,10 @@ const NAV_CTRL: &[Context] = &[
     Context::SpotifyDevices,
     Context::Help,
 ];
+
+/// Update's scroll keys (j, k, the arrows) in the steps that scroll. Its
+/// Enter and Esc depend on the step, so the handler keeps those guards.
+const UPDATE_SCROLL: &[Context] = &[Context::Update];
 
 /// The table. Hints and help rows are listed in the order they must appear:
 /// a context's footer hints in table order, an area's help rows in table order.
@@ -732,10 +737,17 @@ pub const TABLE: &[Entry] = &[
     // Messages
     ent(&[Context::Messages], ch('C'), Action::ClearMessages, Some("C clear"), row(MESSAGES_G, "C", "clear the history")),
     ent(&[Context::Messages], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(MESSAGES_G, "Esc / M", "close")),
-    // Update and help
+    // Update and help. Update's Enter is a confirm; its step decides what it does.
+    ent(&[Context::Update], key(KeyCode::Enter), Action::Confirm, None, None),
+    ent(UPDATE_SCROLL, ch('j'), Action::MoveDown, None, None),
+    ent(UPDATE_SCROLL, key(KeyCode::Down), Action::MoveDown, None, None),
+    ent(UPDATE_SCROLL, ch('k'), Action::MoveUp, None, None),
+    ent(UPDATE_SCROLL, key(KeyCode::Up), Action::MoveUp, None, None),
     ent(&[Context::Update], key(KeyCode::Esc), Action::Close, Some("Esc close"), None),
     ent(&[Context::Help], ch('/'), Action::FilterHelp, Some("/ filter"), None),
     ent(&[Context::Help], key(KeyCode::Esc), Action::CloseHelp, Some("Esc close"), None),
+    // Dispatch-only: `?` closes help too. Its help row (under Playback) opens it.
+    ent(&[Context::Help], ch('?'), Action::CloseHelp, None, None),
     ent(&[Context::Help], ch('u'), Action::CheckUpdates, None, row(HELP_G, "u", "check for updates")),
     // Text prompts: typed keys are text, only the control keys are entries
     ent(&[Context::Search], key(KeyCode::Enter), Action::SearchSubmit, Some("Enter search"), None),
@@ -1327,6 +1339,113 @@ mod tests {
         assert_eq!(
             action_for(Context::Queue, press(KeyCode::Char('X'))),
             Some(Action::DropMarks)
+        );
+    }
+
+    #[test]
+    fn devices_enter_uses_and_r_rescans() {
+        assert_eq!(
+            action_for(Context::Devices, press(KeyCode::Enter)),
+            Some(Action::UseDevice)
+        );
+        assert_eq!(
+            action_for(Context::Devices, press(KeyCode::Char('r'))),
+            Some(Action::RescanDevices)
+        );
+    }
+
+    #[test]
+    fn help_u_checks_updates_and_slash_filters() {
+        assert_eq!(
+            action_for(Context::Help, press(KeyCode::Char('u'))),
+            Some(Action::CheckUpdates)
+        );
+        assert_eq!(
+            action_for(Context::Help, press(KeyCode::Char('/'))),
+            Some(Action::FilterHelp)
+        );
+        assert_eq!(
+            action_for(Context::Help, press(KeyCode::Char('?'))),
+            Some(Action::CloseHelp)
+        );
+    }
+
+    #[test]
+    fn help_filter_keeps_typed_text() {
+        assert_eq!(
+            action_for(Context::HelpFilter, press(KeyCode::Char('u'))),
+            None
+        );
+        assert_eq!(
+            action_for(Context::HelpFilter, press(KeyCode::Enter)),
+            Some(Action::KeepFilter)
+        );
+        assert_eq!(
+            action_for(Context::HelpFilter, press(KeyCode::Esc)),
+            Some(Action::ClearFilter)
+        );
+    }
+
+    #[test]
+    fn update_only_closes() {
+        assert_eq!(
+            action_for(Context::Update, press(KeyCode::Esc)),
+            Some(Action::Close)
+        );
+        assert_eq!(action_for(Context::Update, press(KeyCode::Char('z'))), None);
+    }
+
+    #[test]
+    fn messages_c_clears() {
+        assert_eq!(
+            action_for(Context::Messages, shift(KeyCode::Char('C'))),
+            Some(Action::ClearMessages)
+        );
+    }
+
+    #[test]
+    fn update_enter_confirms_and_scrolls_with_j_k_and_arrows() {
+        assert_eq!(
+            action_for(Context::Update, press(KeyCode::Enter)),
+            Some(Action::Confirm)
+        );
+        assert_eq!(
+            action_for(Context::Update, press(KeyCode::Char('j'))),
+            Some(Action::MoveDown)
+        );
+        assert_eq!(
+            action_for(Context::Update, press(KeyCode::Up)),
+            Some(Action::MoveUp)
+        );
+        assert_eq!(action_for(Context::Update, press(KeyCode::Char('g'))), None);
+    }
+
+    #[test]
+    fn help_pages_with_the_page_keys() {
+        assert_eq!(
+            action_for(Context::Help, press(KeyCode::PageDown)),
+            Some(Action::PageDown)
+        );
+        assert_eq!(
+            action_for(Context::Help, press(KeyCode::PageUp)),
+            Some(Action::PageUp)
+        );
+    }
+
+    #[test]
+    fn devices_has_no_entry_for_keys_that_do_nothing_there() {
+        // h, l, ] and Tab are consumed under the popup but change nothing there.
+        for code in [
+            KeyCode::Char('h'),
+            KeyCode::Char('l'),
+            KeyCode::Char(']'),
+            KeyCode::Tab,
+        ] {
+            assert_eq!(action_for(Context::Devices, press(code)), None, "{code:?}");
+        }
+        assert_eq!(
+            action_for(Context::Devices, press(KeyCode::Char('j'))),
+            Some(Action::MoveDown)
         );
     }
 }
