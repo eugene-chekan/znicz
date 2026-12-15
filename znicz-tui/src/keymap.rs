@@ -68,6 +68,7 @@ pub enum Action {
     Cancel,
     CompleteFolder,
     NextField,
+    PreviousField,
     // Library
     Activate,
     LibrarySearch,
@@ -748,6 +749,12 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Search], key(KeyCode::Esc), Action::SearchCancel, Some("Esc cancel"), None),
     ent(&[Context::FolderPrompt, Context::PlaylistPicker, Context::Prompt, Context::StationPrompt, Context::SettingsPrompt, Context::SpotifySearch], key(KeyCode::Esc), Action::Cancel, Some("Esc cancel"), None),
     ent(&[Context::StationPrompt], key(KeyCode::Tab), Action::NextField, Some("Tab next field"), None),
+    // Dispatch-only: Down and Up cycle the station form's fields too.
+    ent(&[Context::StationPrompt], key(KeyCode::Down), Action::NextField, None, None),
+    ent(&[Context::StationPrompt], key(KeyCode::Up), Action::PreviousField, None, None),
+    // Some terminals send BackTab without the Shift flag; others with it.
+    ent(&[Context::StationPrompt], key(KeyCode::BackTab), Action::PreviousField, None, None),
+    ent(&[Context::StationPrompt], with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::PreviousField, None, None),
     // Spotify
     ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, None, row(SPOTIFY_G, "Enter", "play the highlighted item")),
     ent(&[Context::SpotifyBrowse], ch('l'), Action::SpotifyOpen, None, row(SPOTIFY_G, "l", "open the highlighted item")),
@@ -1229,6 +1236,77 @@ mod tests {
         assert_eq!(
             action_for(Context::Prompt, press(KeyCode::Char('n'))),
             None
+        );
+    }
+
+    #[test]
+    fn radio_n_is_a_new_station_and_r_reloads() {
+        assert_eq!(
+            action_for(Context::Radio, press(KeyCode::Char('n'))),
+            Some(Action::RadioNew)
+        );
+        assert_eq!(
+            action_for(Context::Radio, press(KeyCode::Char('r'))),
+            Some(Action::RadioReload)
+        );
+    }
+
+    #[test]
+    fn radio_list_keys_are_table_entries() {
+        let keys = [
+            (KeyCode::Enter, Action::RadioPlay),
+            (KeyCode::Char('a'), Action::AddToQueue),
+            (KeyCode::Char('n'), Action::RadioNew),
+            (KeyCode::Char('e'), Action::RadioEdit),
+            (KeyCode::Char('c'), Action::RadioCopy),
+            (KeyCode::Char('d'), Action::RadioDelete),
+        ];
+        for (code, action) in keys {
+            assert_eq!(action_for(Context::Radio, press(code)), Some(action));
+        }
+    }
+
+    #[test]
+    fn station_prompt_types_action_letters_as_text() {
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::Char('n'))),
+            None
+        );
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::Char('d'))),
+            None
+        );
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::Tab)),
+            Some(Action::NextField)
+        );
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::Enter)),
+            Some(Action::Confirm)
+        );
+    }
+
+    #[test]
+    fn station_prompt_cycles_fields_both_ways_and_cancels_on_esc() {
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::Down)),
+            Some(Action::NextField)
+        );
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::Up)),
+            Some(Action::PreviousField)
+        );
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::BackTab)),
+            Some(Action::PreviousField)
+        );
+        assert_eq!(
+            action_for(Context::StationPrompt, shift(KeyCode::BackTab)),
+            Some(Action::PreviousField)
+        );
+        assert_eq!(
+            action_for(Context::StationPrompt, press(KeyCode::Esc)),
+            Some(Action::Cancel)
         );
     }
 

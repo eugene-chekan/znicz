@@ -1594,11 +1594,6 @@ impl App {
             return;
         }
 
-        // The Playlists popup keeps the queue and library behind it from taking keys.
-        if self.modal == Modal::Playlists {
-            return;
-        }
-
         if self.modal == Modal::Messages {
             return;
         }
@@ -2174,30 +2169,32 @@ impl App {
     }
 
     fn on_radio_key(&mut self, key: KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Enter => self.play_selected_station(),
-            KeyCode::Char('a') => self.queue_selected_station(),
-            KeyCode::Char('n') => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::RadioPlay) => self.play_selected_station(),
+            Some(Action::AddToQueue) => self.queue_selected_station(),
+            Some(Action::RadioNew) => {
                 self.radio_prompt = Some(RadioPrompt::new_station());
             }
-            KeyCode::Char('e') => self.begin_station_edit(),
-            KeyCode::Char('c') => self.begin_station_copy(),
-            KeyCode::Char('d') => self.delete_selected_station(),
+            Some(Action::RadioEdit) => self.begin_station_edit(),
+            Some(Action::RadioCopy) => self.begin_station_copy(),
+            Some(Action::RadioDelete) => self.delete_selected_station(),
             _ => return false,
         }
         true
     }
 
     fn on_radio_input_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => self.radio_prompt = None,
-            KeyCode::Enter => self.confirm_radio_prompt(),
-            KeyCode::Tab | KeyCode::Down => {
+        // The station form is StationPrompt; the copy prompt is Prompt. Its
+        // typed keys are LineEdit's, and its Tab and arrows do nothing.
+        match keymap::action_for(self.context(), key) {
+            Some(Action::Cancel) => self.radio_prompt = None,
+            Some(Action::Confirm) => self.confirm_radio_prompt(),
+            Some(Action::NextField) => {
                 if let Some(prompt) = self.radio_prompt.as_mut() {
                     prompt.cycle_field(true);
                 }
             }
-            KeyCode::BackTab | KeyCode::Up => {
+            Some(Action::PreviousField) => {
                 if let Some(prompt) = self.radio_prompt.as_mut() {
                     prompt.cycle_field(false);
                 }
