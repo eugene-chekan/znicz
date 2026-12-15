@@ -648,14 +648,14 @@ impl App {
     }
 
     fn on_folder_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::Cancel) => {
                 self.folder_prompt = None;
                 self.first_run_dismissed = true;
                 self.folder_prompt_closed();
             }
-            KeyCode::Enter => self.submit_folder(),
-            KeyCode::Tab => self.complete_folder(),
+            Some(Action::Confirm) => self.submit_folder(),
+            Some(Action::CompleteFolder) => self.complete_folder(),
             _ => {
                 if let Some(edit) = self.folder_prompt.as_mut() {
                     edit.on_key(key);
@@ -1796,12 +1796,12 @@ impl App {
     }
 
     fn on_search_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::SearchCancel) => {
                 self.library.cancel_search();
                 self.toasts.info("search cancelled");
             }
-            KeyCode::Enter => {
+            Some(Action::SearchSubmit) => {
                 let message = self.library.submit_search();
                 self.toasts.info(message);
             }
@@ -2542,24 +2542,24 @@ impl App {
 
     fn on_library_key(&mut self, key: KeyEvent) {
         let strip = self.library_strip();
-        match key.code {
-            KeyCode::Char('/') => self.library.begin_search(),
-            KeyCode::Enter => self.library_enter(),
-            KeyCode::Char('a') => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::LibrarySearch) => self.library.begin_search(),
+            Some(Action::Activate) => self.library_enter(),
+            Some(Action::AddToQueue) => {
                 let tracks = match self.take_marked_tracks() {
                     Some(tracks) => tracks,
                     None => self.library.selected_tracks(strip),
                 };
                 self.enqueue(tracks);
             }
-            KeyCode::Char('A') => {
+            Some(Action::AddAllToQueue) => {
                 let tracks = self.library.listed_tracks(strip);
                 self.enqueue(tracks);
             }
-            KeyCode::Char('J') => self.jump_to_playing(),
-            KeyCode::Char('F') => self.open_folder_prompt(),
-            KeyCode::Char('U') => self.rescan_folders(),
-            KeyCode::Char('o') => {
+            Some(Action::JumpToPlaying) => self.jump_to_playing(),
+            Some(Action::AddFolder) => self.open_folder_prompt(),
+            Some(Action::RescanLibrary) => self.rescan_folders(),
+            Some(Action::Expand) => {
                 let _ = self.library_toggle_tree_expand();
             }
             _ => {}

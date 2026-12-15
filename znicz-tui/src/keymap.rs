@@ -622,6 +622,8 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch('A'), Action::AddAllToQueue, None, row(LIBRARY_G, "A", "add everything listed")),
     ent(LIB, ch('x'), Action::Mark, None, row(LIBRARY_G, "x", "mark / unmark the track or album")),
     ent(LIB, with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(LIBRARY_G, "Shift-↑ / Shift-↓", "mark while moving")),
+    // Dispatch-only: Shift-↓ marks too; its help row is the Shift-↑ one above.
+    ent(LIB, with(KeyCode::Down, KeyModifiers::SHIFT), Action::ExtendMarkDown, None, None),
     ent(LIB, ch('X'), Action::DropMarks, None, row(LIBRARY_G, "X", "drop all marks")),
     ent(LIB, ch('L'), Action::AddToPlaylist, None, row(LIBRARY_G, "L", "add to a playlist")),
     ent(LIB, ch('J'), Action::JumpToPlaying, None, row(LIBRARY_G, "J", "jump to the playing track")),
@@ -1001,6 +1003,80 @@ mod tests {
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Up)),
             Some(Action::MoveUp)
+        );
+    }
+
+    #[test]
+    fn library_enter_activates_and_o_expands_only_in_the_tree() {
+        assert_eq!(
+            action_for(Context::Library, press(KeyCode::Enter)),
+            Some(Action::Activate)
+        );
+        assert_eq!(
+            action_for(Context::LibraryTree, press(KeyCode::Enter)),
+            Some(Action::Activate)
+        );
+        assert_eq!(
+            action_for(Context::LibraryTree, press(KeyCode::Char('o'))),
+            Some(Action::Expand)
+        );
+        assert_eq!(
+            action_for(Context::Library, press(KeyCode::Char('o'))),
+            None
+        );
+    }
+
+    #[test]
+    fn library_marking_keys_are_table_entries() {
+        assert_eq!(
+            action_for(Context::Library, press(KeyCode::Char('x'))),
+            Some(Action::Mark)
+        );
+        assert_eq!(
+            action_for(Context::Library, shift(KeyCode::Up)),
+            Some(Action::ExtendMarkUp)
+        );
+        assert_eq!(
+            action_for(Context::Library, shift(KeyCode::Down)),
+            Some(Action::ExtendMarkDown)
+        );
+        assert_eq!(
+            action_for(Context::Library, press(KeyCode::Char('X'))),
+            Some(Action::DropMarks)
+        );
+    }
+
+    #[test]
+    fn search_takes_action_letters_as_text() {
+        assert_eq!(action_for(Context::Search, press(KeyCode::Char('n'))), None);
+        assert_eq!(action_for(Context::Search, press(KeyCode::Char(' '))), None);
+        assert_eq!(
+            action_for(Context::Search, press(KeyCode::Enter)),
+            Some(Action::SearchSubmit)
+        );
+        assert_eq!(
+            action_for(Context::Search, press(KeyCode::Esc)),
+            Some(Action::SearchCancel)
+        );
+    }
+
+    #[test]
+    fn folder_prompt_control_keys_are_table_entries() {
+        assert_eq!(
+            action_for(Context::FolderPrompt, press(KeyCode::Enter)),
+            Some(Action::Confirm)
+        );
+        assert_eq!(
+            action_for(Context::FolderPrompt, press(KeyCode::Tab)),
+            Some(Action::CompleteFolder)
+        );
+        assert_eq!(
+            action_for(Context::FolderPrompt, press(KeyCode::Esc)),
+            Some(Action::Cancel)
+        );
+        assert_eq!(
+            action_for(Context::FolderPrompt, press(KeyCode::Char('n'))),
+            None
         );
     }
 }
