@@ -2509,13 +2509,13 @@ impl App {
 
     fn on_queue_key(&mut self, key: KeyEvent) {
         let state = self.player.state();
-        match key.code {
-            KeyCode::Enter => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::QueuePlayRow) => {
                 if let Some(index) = self.queue_cursor.selected(state.queue.len()) {
                     self.apply(Command::QueuePlayIndex(index), None);
                 }
             }
-            KeyCode::Char('d') | KeyCode::Delete => {
+            Some(Action::QueueRemove) => {
                 if self.remove_marked_rows() {
                     return;
                 }
@@ -2528,11 +2528,11 @@ impl App {
                     self.queue_cursor.clamp(len);
                 }
             }
-            KeyCode::Char('C') => {
+            Some(Action::QueueClear) => {
                 self.apply(Command::QueueClear, Some("queue cleared".into()));
                 self.queue_cursor.first();
             }
-            KeyCode::Char('o') => {
+            Some(Action::JumpToPlaying) => {
                 self.queue_cursor
                     .set(state.queue_position, state.queue.len());
             }

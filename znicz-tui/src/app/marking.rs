@@ -8,6 +8,7 @@ use znicz_library::Track;
 
 use super::{App, Focus, Modal, View};
 use crate::footer_hits::FooterLabel;
+use crate::keymap::{self, Action};
 use crate::marks::Marks;
 
 /// Marks `keys`. With `toggle`, `x` on keys that are all marked unmarks them
@@ -57,16 +58,14 @@ impl App {
             return false;
         }
         // Shift-↑/↓ run the marks; Alt- or Ctrl- chords are other commands.
-        let only_shift = key.modifiers == KeyModifiers::SHIFT;
-        let no_modifiers = key.modifiers.is_empty();
-        let delta = match key.code {
-            KeyCode::Up if only_shift => -1,
-            KeyCode::Down if only_shift => 1,
-            KeyCode::Char('x') if no_modifiers => {
+        let delta = match keymap::action_for(self.context(), key) {
+            Some(Action::ExtendMarkUp) => -1,
+            Some(Action::ExtendMarkDown) => 1,
+            Some(Action::Mark) => {
                 self.mark_row(true);
                 return true;
             }
-            KeyCode::Char('X') if key.modifiers.difference(KeyModifiers::SHIFT).is_empty() => {
+            Some(Action::DropMarks) => {
                 self.clear_focused_marks_now();
                 return true;
             }

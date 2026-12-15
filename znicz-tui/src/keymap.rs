@@ -655,6 +655,8 @@ pub const TABLE: &[Entry] = &[
     // Queue
     ent(&[Context::Queue], key(KeyCode::Enter), Action::QueuePlayRow, Some("Enter play"), row(QUEUE_G, "Enter", "play the selected track")),
     ent(&[Context::Queue], ch('d'), Action::QueueRemove, Some("d remove"), row(QUEUE_G, "d / Del", "remove marked rows, or the selected")),
+    // Dispatch-only: Del removes too; its help row is the `d / Del` one above.
+    ent(&[Context::Queue], key(KeyCode::Delete), Action::QueueRemove, None, None),
     ent(&[Context::Queue], ch('C'), Action::QueueClear, None, row(QUEUE_G, "C", "clear the queue")),
     ent(&[Context::Queue], ch('o'), Action::JumpToPlaying, Some("o jump"), row(QUEUE_G, "o", "jump to the playing track")),
     // Same key and action as the `C` help row above; split so this hint sits after `o`.
@@ -663,6 +665,8 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Queue], with(KeyCode::Up, KeyModifiers::ALT), Action::MoveRowUp, None, row(QUEUE_G, "Alt-↑ / Alt-↓", "move the row up / down")),
     ent(&[Context::Queue], ch('x'), Action::Mark, None, row(QUEUE_G, "x", "mark / unmark the row")),
     ent(&[Context::Queue], with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(QUEUE_G, "Shift-↑ / Shift-↓", "mark while moving")),
+    // Dispatch-only: Shift-↓ marks too; its help row is the Shift-↑ one above.
+    ent(&[Context::Queue], with(KeyCode::Down, KeyModifiers::SHIFT), Action::ExtendMarkDown, None, None),
     ent(&[Context::Queue], ch('X'), Action::DropMarks, None, row(QUEUE_G, "X", "drop all marks")),
     ent(&[Context::Queue], ch('L'), Action::AddToPlaylist, None, row(QUEUE_G, "L", "add to a playlist")),
     // Devices
@@ -1077,6 +1081,54 @@ mod tests {
         assert_eq!(
             action_for(Context::FolderPrompt, press(KeyCode::Char('n'))),
             None
+        );
+    }
+
+    #[test]
+    fn queue_keys_act_on_rows() {
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Enter)),
+            Some(Action::QueuePlayRow)
+        );
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Char('d'))),
+            Some(Action::QueueRemove)
+        );
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Delete)),
+            Some(Action::QueueRemove)
+        );
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Char('C'))),
+            Some(Action::QueueClear)
+        );
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Char('o'))),
+            Some(Action::JumpToPlaying)
+        );
+        assert_eq!(
+            action_for(Context::Queue, alt(KeyCode::Up)),
+            Some(Action::MoveRowUp)
+        );
+    }
+
+    #[test]
+    fn shift_arrows_extend_marks_and_x_toggles() {
+        assert_eq!(
+            action_for(Context::Queue, shift(KeyCode::Up)),
+            Some(Action::ExtendMarkUp)
+        );
+        assert_eq!(
+            action_for(Context::Queue, shift(KeyCode::Down)),
+            Some(Action::ExtendMarkDown)
+        );
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Char('x'))),
+            Some(Action::Mark)
+        );
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Char('X'))),
+            Some(Action::DropMarks)
         );
     }
 }
