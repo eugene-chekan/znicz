@@ -117,7 +117,7 @@ znicz spotify status
 
 ### Spotify
 
-Spotify does not let open-source apps share one client ID, so you use your own app. Register a free app at developer.spotify.com/dashboard, add the redirect URI `http://127.0.0.1:8898/callback`, and add yourself under User Management. Set `client_id` in `[spotify]` (or in Settings → Spotify, tab 6), then run `znicz spotify login`. Over SSH, paste the address you were sent to, or forward the port first with `ssh -L 8898:127.0.0.1:8898`. Playback control needs Spotify Premium. In the TUI, `O` switches to Spotify mode.
+Spotify does not let open-source apps share one client ID, so you use your own app. Register a free app at developer.spotify.com/dashboard, add the redirect URI `http://127.0.0.1:8898/callback`, and add yourself under User Management. Set `client_id` in `[spotify]` (or in the Spotify section of Settings), then run `znicz spotify login`. Over SSH, paste the address you were sent to, or forward the port first with `ssh -L 8898:127.0.0.1:8898`. Playback control needs Spotify Premium. In the TUI, `O` switches to Spotify mode.
 
 ### Music library
 
@@ -171,8 +171,8 @@ The index is a SQLite file, by default `~/.local/share/znicz/library.db`
 The library is the home screen. At 120 columns and wider, the queue sits in a
 panel on the right with the now-playing cover and text; narrower, it is a side
 drawer (`]`). A sidebar on the left (from 70 columns) opens Playlists, Radio,
-Devices, Messages and Settings with the mouse. Devices are a modal (`,`), `S` opens Settings, `P` opens saved playlists, and `R` opens radio stations.
-Those two overlays share a keymap: `n` new, `e` edit, `c` copy, `d` delete.
+Devices, Messages and Settings with the mouse. Devices is a page (`,`), `S` opens Settings, `P` opens saved playlists, and `R` opens radio stations.
+Those two pages share a keymap: `n` new, `e` edit, `c` copy, `d` delete.
 In Playlists, `o` opens a playlist's rows, where `d` deletes a row, `Alt-↑` / `Alt-↓` moves it,
 Enter plays from it and `a` queues it.
 While they are open, `n` and `e` are not next/repeat; close with Esc to get
@@ -234,7 +234,7 @@ The essentials:
 | Alt-← / Alt-→ | Pan a long title |
 | v / i | Stage: full-screen now playing (cover, details, signal path); again to return to Browse |
 | , | Devices |
-| S | Settings, in tabs: display, audio, playback (fades and crossfade), library (music folders), general (update check); saved to `config.toml` |
+| S | Settings, in sections: display, audio, playback (fades and crossfade), library (music folders), general (update check); saved to `config.toml` |
 | ? / q | Help / quit TUI (`s` stops playback) |
 
 Some terminals do not send Alt-arrows (for example macOS Terminal until you

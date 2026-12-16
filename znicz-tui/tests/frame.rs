@@ -774,10 +774,10 @@ fn a_lone_version_in_the_frame_edge_keeps_a_gap_from_the_hints_while_a_popup_is_
         "a blank after the hints: {bottom:?}"
     );
     assert!(
-        !bottom.contains("─v0.23.0"),
+        !bottom.contains("─v0.24.0"),
         "a gap before the version: {bottom:?}"
     );
-    assert!(bottom.ends_with("v0.23.0 ─╯"), "{bottom:?}");
+    assert!(bottom.ends_with("v0.24.0 ─╯"), "{bottom:?}");
 }
 
 #[test]
