@@ -1,0 +1,317 @@
+//! The frame's box drawing: the only place that knows the border characters,
+//! the junctions, divider titles, pane headers, popup boxes and selection styles.
+
+// Used from Task 3 of the frame plan; remove once wired.
+#![allow(dead_code)]
+
+use ratatui::Frame;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use ratatui::style::Style;
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{Block, BorderType, Borders, Clear, Paragraph};
+
+use crate::format;
+use crate::theme;
+
+/// The characters one box style draws with.
+pub struct BoxSet {
+    pub top_left: &'static str,
+    pub top_right: &'static str,
+    pub bottom_left: &'static str,
+    pub bottom_right: &'static str,
+    pub horizontal: &'static str,
+    pub vertical: &'static str,
+    /// ┬
+    pub down_horizontal: &'static str,
+    /// ┴
+    pub up_horizontal: &'static str,
+    /// ├
+    pub vertical_right: &'static str,
+    /// ┤
+    pub vertical_left: &'static str,
+    /// ┼
+    pub cross: &'static str,
+}
+
+pub struct Chrome {
+    pub set: BoxSet,
+}
+
+impl Chrome {
+    /// Rounded corners with thin edges: the only style today.
+    pub const STYLE1: Chrome = Chrome {
+        set: BoxSet {
+            top_left: "╭",
+            top_right: "╮",
+            bottom_left: "╰",
+            bottom_right: "╯",
+            horizontal: "─",
+            vertical: "│",
+            down_horizontal: "┬",
+            up_horizontal: "┴",
+            vertical_right: "├",
+            vertical_left: "┤",
+            cross: "┼",
+        },
+    };
+}
+
+impl Default for Chrome {
+    fn default() -> Self {
+        Self::STYLE1
+    }
+}
+
+/// The glyph where lines meet at a cell, given which sides carry a line.
+pub fn junction_glyph(
+    chrome: &Chrome,
+    up: bool,
+    down: bool,
+    left: bool,
+    right: bool,
+) -> &'static str {
+    let set = &chrome.set;
+    match (up, down, left, right) {
+        (true, true, true, true) => set.cross,
+        (true, true, true, false) => set.vertical_left,
+        (true, true, false, true) => set.vertical_right,
+        (false, true, true, true) => set.down_horizontal,
+        (true, false, true, true) => set.up_horizontal,
+        (false, true, false, true) => set.top_left,
+        (false, true, true, false) => set.top_right,
+        (true, false, false, true) => set.bottom_left,
+        (true, false, true, false) => set.bottom_right,
+        (true, true, false, false) | (true, false, false, false) | (false, true, false, false) => {
+            set.vertical
+        }
+        _ => set.horizontal,
+    }
+}
+
+/// Writes the outer rounded border of `area`.
+pub fn draw_frame(buf: &mut Buffer, area: Rect, chrome: &Chrome) {
+    if area.width < 2 || area.height < 2 {
+        return;
+    }
+    let style = theme::border_active();
+    let set = &chrome.set;
+    let (left, right) = (area.x, area.right() - 1);
+    let (top, bottom) = (area.y, area.bottom() - 1);
+    let edge = set.horizontal.repeat(usize::from(area.width - 2));
+
+    buf.set_string(left, top, set.top_left, style);
+    buf.set_string(right, top, set.top_right, style);
+    buf.set_string(left, bottom, set.bottom_left, style);
+    buf.set_string(right, bottom, set.bottom_right, style);
+    buf.set_string(left + 1, top, &edge, style);
+    buf.set_string(left + 1, bottom, &edge, style);
+    for y in top + 1..bottom {
+        buf.set_string(left, y, set.vertical, style);
+        buf.set_string(right, y, set.vertical, style);
+    }
+}
+
+/// Writes `─ title ─` into the first line of `row`, keeping `reserved` cells free on the right.
+fn divider_title_within(buf: &mut Buffer, row: Rect, title: &str, focused: bool, reserved: usize) {
+    if row.width == 0 {
+        return;
+    }
+    let line_style = if focused {
+        theme::border_active()
+    } else {
+        theme::border_idle()
+    };
+    let title_style = if focused {
+        theme::title()
+    } else {
+        theme::dim()
+    };
+    buf.set_string(row.x, row.y, "─".repeat(usize::from(row.width)), line_style);
+
+    let room = usize::from(row.width).saturating_sub(4 + reserved);
+    if room == 0 || title.is_empty() {
+        return;
+    }
+    buf.set_string(row.x + 2, row.y, format::truncate(title, room), title_style);
+}
+
+/// Writes `─ title ─` into `row`, using the title style when focused.
+pub fn divider_title(buf: &mut Buffer, row: Rect, title: &str, focused: bool) {
+    divider_title_within(buf, row, title, focused, 0);
+}
+
+/// Draws a pane header on the first row of `area` and returns the body below it.
+pub fn pane(buf: &mut Buffer, area: Rect, title: &str, focused: bool, right: Option<&str>) -> Rect {
+    let body = Rect {
+        x: area.x,
+        y: area.y.saturating_add(1),
+        width: area.width,
+        height: area.height.saturating_sub(1),
+    };
+    if area.height == 0 {
+        return body;
+    }
+    let right_text = right
+        .map(|text| format!(" {text} "))
+        .filter(|text| usize::from(area.width) >= text.chars().count() + 4);
+    let reserved = right_text.as_ref().map_or(0, |text| text.chars().count());
+
+    let row = Rect { height: 1, ..area };
+    divider_title_within(buf, row, title, focused, reserved);
+    if let Some(text) = right_text {
+        let x = area.right() - 1 - reserved as u16;
+        buf.set_string(x, area.y, text, theme::dim());
+    }
+    body
+}
+
+/// Clears `area`, draws the rounded popup box with `title` on its top edge and
+/// `hints` on its bottom edge, and returns the inner rect.
+pub fn popup(frame: &mut Frame, area: Rect, title: Line<'static>, hints: &str) -> Rect {
+    frame.render_widget(Clear, area);
+    let block = Block::default()
+        .borders(Borders::ALL)
+        .border_type(BorderType::Rounded)
+        .border_style(theme::border_active())
+        .title(title);
+    let inner = block.inner(area);
+    frame.render_widget(block, area);
+
+    if area.height > 0 {
+        let edge = Rect {
+            x: area.x,
+            y: area.bottom() - 1,
+            width: area.width,
+            height: 1,
+        };
+        frame.render_widget(
+            Paragraph::new(Line::from(Span::styled(hints.to_string(), theme::dim()))),
+            edge_text_area(edge),
+        );
+    }
+    inner
+}
+
+/// The style of the selected row: solid when its list has focus, grey otherwise.
+pub fn selection_style(focused: bool) -> Style {
+    if focused {
+        theme::selected()
+    } else {
+        theme::selected_idle()
+    }
+}
+
+/// The text span of a bottom edge: inset past the corners and one cell beside them.
+pub fn edge_text_area(edge: Rect) -> Rect {
+    Rect {
+        x: edge.x + 2,
+        y: edge.y,
+        width: edge.width.saturating_sub(4),
+        height: 1,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+    use ratatui::buffer::Buffer;
+    use ratatui::layout::Rect;
+
+    fn symbol(buf: &Buffer, x: u16, y: u16) -> &str {
+        buf.cell((x, y)).expect("cell in range").symbol()
+    }
+
+    /// Cells always report `bg`/`underline_color` as `Reset`, so compare the parts that show.
+    fn same_look(actual: Style, expected: Style) -> bool {
+        actual.fg == expected.fg && actual.add_modifier == expected.add_modifier
+    }
+
+    fn row_text(buf: &Buffer, y: u16) -> String {
+        (0..buf.area.width)
+            .map(|x| symbol(buf, x, y).to_string())
+            .collect()
+    }
+
+    #[test]
+    fn frame_corners_are_rounded_and_edges_are_thin() {
+        let area = Rect::new(0, 0, 6, 3);
+        let mut buf = Buffer::empty(area);
+        draw_frame(&mut buf, area, &Chrome::default());
+        assert_eq!(symbol(&buf, 0, 0), "╭");
+        assert_eq!(symbol(&buf, 5, 0), "╮");
+        assert_eq!(symbol(&buf, 0, 2), "╰");
+        assert_eq!(symbol(&buf, 5, 2), "╯");
+        assert_eq!(symbol(&buf, 2, 0), "─");
+        assert_eq!(symbol(&buf, 0, 1), "│");
+    }
+
+    #[test]
+    fn junction_glyph_picks_the_t_and_corner_shapes() {
+        let chrome = Chrome::default();
+        let glyph = |up, down, left, right| junction_glyph(&chrome, up, down, left, right);
+        assert_eq!(glyph(true, true, true, false), "┤");
+        assert_eq!(glyph(true, true, false, true), "├");
+        assert_eq!(glyph(false, true, true, true), "┬");
+        assert_eq!(glyph(true, false, true, true), "┴");
+        assert_eq!(glyph(true, true, true, true), "┼");
+        assert_eq!(glyph(false, true, false, true), "╭");
+        assert_eq!(glyph(true, false, true, false), "╯");
+        assert_eq!(glyph(true, true, false, false), "│");
+        assert_eq!(glyph(false, false, true, true), "─");
+        assert_eq!(glyph(false, false, false, false), "─");
+    }
+
+    #[test]
+    fn focused_divider_title_is_the_title_style_and_others_are_dim() {
+        let row = Rect::new(0, 0, 20, 1);
+        let mut buf = Buffer::empty(row);
+        divider_title(&mut buf, row, "Queue · 4", true);
+        assert!(same_look(buf.cell((2, 0)).unwrap().style(), theme::title()));
+
+        let mut buf = Buffer::empty(row);
+        divider_title(&mut buf, row, "Queue · 4", false);
+        assert!(same_look(buf.cell((2, 0)).unwrap().style(), theme::dim()));
+    }
+
+    #[test]
+    fn pane_returns_the_body_below_its_header_row() {
+        let area = Rect::new(2, 1, 20, 5);
+        let mut buf = Buffer::empty(Rect::new(0, 0, 30, 8));
+        let body = pane(&mut buf, area, "Albums", true, Some("12"));
+        assert_eq!(body, Rect::new(2, 2, 20, 4));
+        assert_eq!(symbol(&buf, 2, 1), "─");
+        assert!(row_text(&buf, 1).contains("Albums"));
+    }
+
+    #[test]
+    fn edge_text_area_leaves_the_corners_and_one_cell_each_side() {
+        assert_eq!(
+            edge_text_area(Rect::new(0, 23, 80, 1)),
+            Rect::new(2, 23, 76, 1)
+        );
+    }
+
+    #[test]
+    fn selection_style_is_the_solid_bar_when_focused_and_grey_when_not() {
+        assert_eq!(selection_style(true), theme::selected());
+        assert_eq!(selection_style(false), theme::selected_idle());
+    }
+
+    #[test]
+    fn popup_draws_its_title_in_the_top_edge_and_returns_the_inner_rect() {
+        let mut terminal = Terminal::new(TestBackend::new(40, 10)).unwrap();
+        let mut inner = Rect::default();
+        terminal
+            .draw(|frame| {
+                inner = popup(frame, Rect::new(5, 2, 20, 6), "Devices".into(), "Esc close");
+            })
+            .unwrap();
+        assert_eq!(inner, Rect::new(6, 3, 18, 4));
+        let buf = terminal.backend().buffer();
+        assert!(row_text(buf, 2).contains("Devices"));
+        assert!(row_text(buf, 7).contains("Esc close"));
+    }
+}

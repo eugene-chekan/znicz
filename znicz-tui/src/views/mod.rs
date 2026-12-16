@@ -1,5 +1,6 @@
 //! Drawing. Each pane lives in its own module; this one lays out the frame.
 
+pub mod chrome;
 mod devices;
 mod help;
 mod library;
