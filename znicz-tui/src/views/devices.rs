@@ -1,8 +1,8 @@
 //! The output device picker.
 //!
-//! Worth its own pane in a player that cares about the signal path: the device
-//! decides whether the file's own sample rate can be used at all. Opened from
-//! Settings it picks the default output instead, with System default first.
+//! Worth its own page in a player that cares about the signal path: the device
+//! decides whether the file's own sample rate can be used at all. Settings opens the
+//! same list as a popup to choose the default output, with System default first.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -10,39 +10,72 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, Paragraph};
 use znicz_core::PlayerState;
 
-use crate::app::{App, DevicesMode, Modal};
+use crate::app::App;
 use crate::format;
 use crate::hit::ListHit;
 use crate::theme;
-use crate::views;
+use crate::views::{self, MainTitle, pages};
 
-const DEFAULT_TITLE: &str = "Default output device";
-const DEFAULT_HINT: &str = "Enter choose · Esc back";
+const DEFAULT_TITLE: &str = "Default output";
+const DEFAULT_HINT: &str = "Enter choose · Esc cancel";
 const SYSTEM_DEFAULT: &str = "System default";
+const NO_DEVICES: &str = "No output devices found. Press R to look again.";
 
-pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App, state: &PlayerState) {
-    render(frame, popup, app, state);
+/// The Devices page in the main area. Its title names the open stream.
+pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App, state: &PlayerState) -> MainTitle {
+    let title = MainTitle {
+        text: pages::device_title(pages::open_format(state).as_deref()),
+        right: None,
+        focused: true,
+    };
+    if app.devices.is_empty() {
+        frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), main);
+        return title;
+    }
+    let items = device_items(app, state, false, usize::from(main.width));
+    let len = items.len();
+    let list = List::new(items).highlight_style(views::highlight(true));
+    app.device_list_state
+        .select(app.device_cursor.selected(len));
+    frame.render_stateful_widget(list, main, &mut app.device_list_state);
+    app.hits.page_list = Some(ListHit {
+        inner: main,
+        offset: app.device_list_state.offset(),
+        len,
+    });
+    title
 }
 
-pub fn render(frame: &mut Frame, area: Rect, app: &mut App, state: &PlayerState) {
-    let focused = app.modal == Modal::Devices;
-    let picking_default = app.devices_mode == DevicesMode::Default;
+/// The default-output chooser: a popup over Settings. Row 0 is System default.
+pub fn render_default_popup(frame: &mut Frame, popup: Rect, app: &mut App, state: &PlayerState) {
+    let items = device_items(app, state, true, views::inner_width(popup));
+    let len = items.len();
+    let inner = views::draw_popup(frame, popup, DEFAULT_TITLE, DEFAULT_HINT);
+    let list = List::new(items).highlight_style(views::highlight(true));
+    app.device_list_state
+        .select(app.device_cursor.selected(len));
+    frame.render_stateful_widget(list, inner, &mut app.device_list_state);
+    app.hits.overlay_list = Some(ListHit {
+        inner,
+        offset: app.device_list_state.offset(),
+        len,
+    });
+}
 
-    if app.devices.is_empty() && !picking_default {
-        let inner = views::draw_popup(frame, area, "Devices", "");
-        let hint = views::placeholder("No output devices found. Press R to look again.");
-        frame.render_widget(Paragraph::new(hint), inner);
-        return;
-    }
-    let width = views::inner_width(area);
-
-    // (in use, text) for each row, System default first when picking the default.
+/// One row per device, `▶` on the one in use. For the default-output chooser the rows
+/// are System default first, and the one in use is the saved default.
+fn device_items(
+    app: &App,
+    state: &PlayerState,
+    default_chooser: bool,
+    width: usize,
+) -> Vec<ListItem<'static>> {
     let mut rows: Vec<(bool, String)> = Vec::new();
-    if picking_default {
+    if default_chooser {
         rows.push((app.default_device.is_none(), SYSTEM_DEFAULT.to_string()));
     }
     for device in &app.devices {
-        let in_use = if picking_default {
+        let in_use = if default_chooser {
             app.default_device.as_deref() == Some(device.id.as_str())
         } else {
             state.device_id.as_deref() == Some(device.id.as_str())
@@ -51,8 +84,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App, state: &PlayerState)
         let tag = if device.is_default { " (default)" } else { "" };
         rows.push((in_use, format!("{}{tag}", device.name)));
     }
-    let items: Vec<ListItem> = rows
-        .into_iter()
+    rows.into_iter()
         .map(|(in_use, text)| {
             let marker = if in_use { "▶ " } else { "  " };
             let label = format::truncate(&text, width.saturating_sub(4));
@@ -68,33 +100,5 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App, state: &PlayerState)
                 ),
             ]))
         })
-        .collect();
-    let len = items.len();
-
-    let (title, hints) = if picking_default {
-        (DEFAULT_TITLE, DEFAULT_HINT.to_string())
-    } else {
-        // Show what the open stream actually settled on, not just the device name.
-        let summary = match state.output.as_ref() {
-            Some(output) => format!(
-                "open: {} {} {}",
-                format::khz(output.sample_rate),
-                format::channel_name(output.channels),
-                output.sample_format
-            ),
-            None => "no stream open".to_string(),
-        };
-        ("Devices", summary)
-    };
-    let inner = views::draw_popup(frame, area, title, &hints);
-    let list = List::new(items).highlight_style(views::highlight(focused));
-
-    app.device_list_state
-        .select(app.device_cursor.selected(len));
-    frame.render_stateful_widget(list, inner, &mut app.device_list_state);
-    app.hits.overlay_list = Some(ListHit {
-        inner,
-        offset: app.device_list_state.offset(),
-        len,
-    });
+        .collect()
 }

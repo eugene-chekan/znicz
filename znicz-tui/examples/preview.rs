@@ -16,6 +16,7 @@ use znicz_core::{
     AudioConfig, Command, OutputInfo, PlaybackStatus, PlayerState, TrackInfo, TrackTags,
     spawn_player,
 };
+use znicz_tui::app::Page;
 use znicz_tui::meta::Entry;
 use znicz_tui::{App, Focus, Modal, views};
 
@@ -67,16 +68,16 @@ fn main() {
     app.view = znicz_tui::View::Browse;
     app.focus = Focus::Library;
 
-    // A popup in the main area: the sidebar and the panel stay visible.
-    app.modal = Modal::Devices;
+    // A page in the main area: the sidebar and the panel stay visible.
+    app.page = Page::Devices;
     show(
-        "Devices popup, wide 120×40 — inside the main area",
+        "Devices page, wide 120×40 — in the main area",
         &mut app,
         &playing_state(&queue, true),
         120,
         40,
     );
-    app.modal = Modal::None;
+    app.page = Page::Library;
 
     // The narrow shape: the sidebar stays and the bar takes two rows.
     show(
@@ -115,7 +116,7 @@ fn main() {
         height,
     );
 
-    app.modal = Modal::Devices;
+    app.page = Page::Devices;
     show(
         "Devices",
         &mut app,

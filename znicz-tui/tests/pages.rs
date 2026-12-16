@@ -3,6 +3,8 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use znicz_core::{AudioConfig, PlayerHandle, Station, save_stations, spawn_player};
 use znicz_tui::app::{Page, View};
 use znicz_tui::{App, Focus, Modal, RadioPrompt, views};
@@ -150,4 +152,100 @@ fn opening_messages_puts_the_cursor_on_the_newest_row_as_today() {
     press(&mut app, KeyCode::Esc);
     press_char(&mut app, 'M');
     assert_eq!(app.message_cursor.selected(3), Some(0));
+}
+
+/// Draws one frame and returns its buffer.
+fn draw_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
+    let state = app.state();
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+    terminal
+        .draw(|frame| views::render(frame, app, &state))
+        .expect("draw");
+    terminal.backend().buffer().clone()
+}
+
+fn row_text(buf: &Buffer, y: u16) -> String {
+    (0..buf.area.width)
+        .map(|x| buf[(x, y)].symbol().to_string())
+        .collect()
+}
+
+/// The column (in characters) where `text` starts in `row`.
+fn column_of(row: &str, text: &str) -> Option<usize> {
+    row.find(text).map(|byte| row[..byte].chars().count())
+}
+
+#[test]
+fn the_messages_page_has_no_popup_box_and_its_title_in_the_top_edge() {
+    let mut app = new_app();
+    press_char(&mut app, 'M');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let column = column_of(&row_text(&buf, 0), "Messages").expect("the top edge names the page");
+    assert!(
+        column >= 20,
+        "the title sits over the main area, at {column}"
+    );
+    assert!(app.hits.overlay.is_none(), "a page draws no popup box");
+    assert!(app.hits.close.is_none(), "a page has no close X");
+}
+
+#[test]
+fn the_messages_page_hints_stay_in_the_bottom_edge() {
+    let mut app = new_app();
+    press_char(&mut app, 'M');
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        row_text(&buf, 39).contains("Esc close"),
+        "{:?}",
+        row_text(&buf, 39)
+    );
+}
+
+#[test]
+fn opening_messages_marks_them_read_and_the_sidebar_count_clears() {
+    let mut app = new_app();
+    app.toasts.warn("stream dropped");
+    assert!(app.toasts.unread_alerts().is_some());
+    let messages_count = |app: &App| {
+        views::sidebar::sidebar_entries(app)
+            .into_iter()
+            .find(|(_, label, _)| label == "Messages")
+            .and_then(|(_, _, count)| count)
+    };
+    assert_eq!(messages_count(&app).as_deref(), Some("1"));
+    press_char(&mut app, 'M');
+    assert!(app.toasts.unread_alerts().is_none());
+    assert_eq!(messages_count(&app), None);
+}
+
+#[test]
+fn the_devices_page_is_a_page_not_a_popup() {
+    let mut app = new_app();
+    draw_buffer(&mut app, 120, 40);
+    press_char(&mut app, ',');
+    draw_buffer(&mut app, 120, 40);
+    assert_eq!(app.page, Page::Devices);
+    assert_eq!(app.modal, Modal::None);
+    assert!(app.hits.overlay.is_none());
+}
+
+#[test]
+fn every_page_draws_at_tiny_sizes() {
+    for key in ['M', ','] {
+        for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14)] {
+            let mut app = new_app();
+            app.toasts.info("a message");
+            press_char(&mut app, key);
+            draw_buffer(&mut app, width, height);
+            let frame = Rect::new(0, 0, width, height);
+            if let Some(rows) = app.hits.page_list {
+                assert!(
+                    rows.inner.x + rows.inner.width <= frame.width
+                        && rows.inner.y + rows.inner.height <= frame.height,
+                    "{key}: the rows {:?} lie outside {width}x{height}",
+                    rows.inner
+                );
+            }
+        }
+    }
 }

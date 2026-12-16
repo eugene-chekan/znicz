@@ -11,6 +11,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use znicz_core::{AudioConfig, Command, PlayerHandle, spawn_player};
+use znicz_tui::app::Page;
 use znicz_tui::help_state::HelpState;
 use znicz_tui::keys::Context;
 use znicz_tui::line_edit::LineEdit;
@@ -201,7 +202,7 @@ fn every_view_draws_at_every_size() {
 
     for &(width, height) in SIZES {
         let mut app = App::with_library(player(), None);
-        app.modal = Modal::Devices;
+        app.page = Page::Devices;
         let screen = draw(&mut app, width, height);
         assert_eq!(
             screen.lines().count(),
@@ -618,11 +619,11 @@ fn the_search_prompt_draws_the_caret_in_the_middle() {
 fn the_focused_view_is_the_one_shown() {
     let mut app = App::with_library(player(), None);
 
-    app.modal = Modal::Devices;
+    app.page = Page::Devices;
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Devices"));
 
-    app.modal = Modal::None;
+    app.page = Page::Library;
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Library"));
 
@@ -803,10 +804,9 @@ fn below_list(screen: &str, list_height: u16) -> Vec<String> {
 fn no_modal_covers_the_transport_or_footer() {
     let modals = [
         Modal::Help,
-        Modal::Devices,
+        Modal::DefaultDevice,
         Modal::Playlists,
         Modal::Radio,
-        Modal::Messages,
         Modal::Settings,
     ];
     for &(width, height) in &[(80u16, 24u16), (120, 40), (60, 18), (40, 12)] {
@@ -827,6 +827,17 @@ fn no_modal_covers_the_transport_or_footer() {
                 "{modal:?} at {width}x{height} covered the transport:\n{screen}"
             );
         }
+        for page in [Page::Devices, Page::Messages] {
+            app.page = page;
+            let screen = draw(&mut app, width, height);
+            let rows = below_list(&screen, app.list_height + 1);
+            let transport = rows.len() - 1;
+            assert_eq!(
+                rows[..transport],
+                expected[..transport],
+                "{page:?} at {width}x{height} covered the transport:\n{screen}"
+            );
+        }
     }
 }
 
@@ -835,7 +846,7 @@ fn the_messages_list_shows_history_newest_first() {
     let mut app = App::with_library(player(), None);
     app.toasts.info("added 4 tracks");
     app.toasts.error("device refused 96 kHz");
-    app.modal = Modal::Messages;
+    app.page = Page::Messages;
     let screen = draw(&mut app, 100, 30);
     assert!(screen.contains("Messages"), "{screen}");
     let error = screen.find("device refused 96 kHz").expect("error row");
@@ -847,7 +858,7 @@ fn the_messages_list_shows_history_newest_first() {
 #[test]
 fn an_empty_messages_list_says_so() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Messages;
+    app.page = Page::Messages;
     let screen = draw(&mut app, 100, 30);
     assert!(screen.contains("No messages yet"), "{screen}");
 }

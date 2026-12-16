@@ -232,8 +232,8 @@ mod tests {
 
     /// The default-output picker opened from Settings: it returns to Settings when closed.
     fn default_devices_over_settings(app: &mut App) {
-        app.modal = Modal::Devices;
-        app.devices_mode = crate::app::DevicesMode::Default;
+        app.page = crate::app::Page::Settings;
+        app.modal = Modal::DefaultDevice;
     }
 
     #[test]

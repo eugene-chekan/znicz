@@ -10,7 +10,7 @@ use ratatui_image::picker::ProtocolType;
 use znicz_core::{Command, FadeTimes, LibraryOp, SpotifyConfig, SpotifyOp};
 use znicz_spotify::browser::OpenBrowser;
 
-use super::{App, DevicesMode, Modal, Page};
+use super::{App, Modal, Page};
 use crate::config_file::ConfigFile;
 use crate::keymap::{self, Action};
 use crate::keys::Context;
@@ -237,9 +237,10 @@ impl App {
         true
     }
 
-    /// Enter on Default output device: the Devices list, choosing the default.
+    /// Enter on Default output device: the device list as a popup, choosing the default.
     fn open_default_device_picker(&mut self) {
-        self.devices_mode = DevicesMode::Default;
+        // The chooser is open first: its row count includes System default.
+        self.modal = Modal::DefaultDevice;
         let index = match self.default_device.as_deref() {
             None => 0,
             Some(id) => self
@@ -250,7 +251,6 @@ impl App {
         };
         let rows = self.device_rows();
         self.device_cursor.set(index, rows);
-        self.modal = Modal::Devices;
     }
 
     /// Choose the Settings default output. `None` is System default, which
@@ -284,8 +284,8 @@ impl App {
 
     /// Leave the default-device list for Settings, on the device row.
     fn return_to_settings_from_devices(&mut self) {
-        self.devices_mode = DevicesMode::Switch;
         self.modal = Modal::Settings;
+        self.page = Page::Settings;
         self.select_setting(&Row::DefaultDevice);
     }
 
@@ -1244,10 +1244,9 @@ pub(crate) mod tests {
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
 
-        assert_eq!(app.modal, Modal::Devices);
-        assert_eq!(app.devices_mode, DevicesMode::Default);
+        assert_eq!(app.modal, Modal::DefaultDevice);
         let screen = screen_rows(&mut app).join("\n");
-        assert!(screen.contains("Default output device"), "{screen}");
+        assert!(screen.contains("Default output"), "{screen}");
         assert!(screen.contains("System default"), "{screen}");
 
         press(&mut app, KeyCode::Char('j'));
@@ -1304,7 +1303,6 @@ pub(crate) mod tests {
         press(&mut app, KeyCode::Esc);
 
         assert_eq!(app.modal, Modal::Settings);
-        assert_eq!(app.devices_mode, DevicesMode::Switch);
         assert_eq!(app.settings_rows[app.settings_cursor], Row::DefaultDevice);
         assert_eq!(app.default_device, None, "nothing was chosen");
     }

@@ -6,6 +6,7 @@ mod help;
 mod library;
 mod messages;
 mod now_playing;
+mod pages;
 mod panel;
 mod playlist_picker;
 mod playlists;
@@ -29,7 +30,7 @@ use ratatui::widgets::{Clear, Paragraph};
 use znicz_core::PlayerState;
 
 use crate::TuiConfig;
-use crate::app::{App, Modal};
+use crate::app::{App, Modal, Page};
 use crate::format;
 use crate::hit::HitMap;
 use crate::layout::FrameInput;
@@ -220,6 +221,8 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
 
         let title = if app.in_spotify_mode() {
             spotify::render_browser(frame, list, app)
+        } else if matches!(app.page, Page::Messages | Page::Devices) {
+            pages::render_page(frame, list, app, state)
         } else {
             library::render(frame, list, app)
         };
@@ -282,11 +285,12 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     }
     match (app.modal, popup) {
         (Modal::Help, Some(popup)) => help::render(frame, popup, app),
-        (Modal::Devices, Some(popup)) => devices::render_modal(frame, popup, app, state),
+        (Modal::DefaultDevice, Some(popup)) => {
+            devices::render_default_popup(frame, popup, app, state)
+        }
         (Modal::Playlists, Some(popup)) => playlists::render_modal(frame, popup, app),
         (Modal::PlaylistPicker, Some(popup)) => playlist_picker::render_modal(frame, popup, app),
         (Modal::Radio, Some(popup)) => radio::render_modal(frame, popup, app),
-        (Modal::Messages, Some(popup)) => messages::render_modal(frame, popup, app),
         (Modal::Update, Some(popup)) => update::render_modal(frame, popup, app),
         (Modal::Settings, Some(popup)) => settings::render(frame, popup, app),
         (Modal::SpotifyDevices, Some(popup)) => spotify::render_devices(frame, popup, app),
@@ -309,11 +313,10 @@ pub(crate) fn modal_area(modal: Modal, region: Rect) -> Option<Rect> {
             region,
             crate::layout::TAB_BAR_WIDTH,
         )),
-        Modal::Devices
+        Modal::DefaultDevice
         | Modal::Playlists
         | Modal::PlaylistPicker
         | Modal::Radio
-        | Modal::Messages
         | Modal::Update => Some(crate::layout::popup_rect(region)),
     }
 }

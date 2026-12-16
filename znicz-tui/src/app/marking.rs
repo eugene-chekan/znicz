@@ -29,6 +29,7 @@ impl App {
         // Spotify mode shows Spotify's browser and queue, not Znicz's lists.
         !self.spotify_mode
             && self.modal == Modal::None
+            && self.page == super::Page::Library
             && !self.library.is_typing()
             && self.folder_prompt.is_none()
             && ((self.focus == Focus::Queue && self.queue_open)

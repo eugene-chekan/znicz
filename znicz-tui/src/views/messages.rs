@@ -12,21 +12,26 @@ use crate::format;
 use crate::hit::ListHit;
 use crate::theme;
 use crate::toast::Entry;
-use crate::views;
+use crate::views::{self, MainTitle};
 
 /// Mark, space, three-column age, two spaces.
 const PREFIX: usize = 7;
 
-pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
+/// The Messages page in the main area: its title in the top edge, its rows below.
+pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let title = MainTitle {
+        text: "Messages".to_string(),
+        right: None,
+        focused: true,
+    };
     let len = app.toasts.history_len();
-    let inner = views::draw_popup(frame, popup, "Messages", "C clear · Esc close");
     if len == 0 {
         let empty = views::placeholder("No messages yet");
-        frame.render_widget(Paragraph::new(empty), inner);
-        return;
+        frame.render_widget(Paragraph::new(empty), main);
+        return title;
     }
 
-    let text_w = usize::from(inner.width).saturating_sub(PREFIX);
+    let text_w = usize::from(main.width).saturating_sub(PREFIX);
     let selected = app.message_cursor.selected(len);
     let longest = selected
         .and_then(|i| app.toasts.history().nth(i))
@@ -50,12 +55,13 @@ pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
 
     let list_widget = List::new(items).highlight_style(views::highlight(true));
     app.messages_list_state.select(selected);
-    frame.render_stateful_widget(list_widget, inner, &mut app.messages_list_state);
-    app.hits.overlay_list = Some(ListHit {
-        inner,
+    frame.render_stateful_widget(list_widget, main, &mut app.messages_list_state);
+    app.hits.page_list = Some(ListHit {
+        inner: main,
         offset: app.messages_list_state.offset(),
         len,
     });
+    title
 }
 
 fn message_row(entry: &Entry, now: Instant, text_w: usize, offset: usize) -> ListItem<'static> {

@@ -702,10 +702,9 @@ fn popup_row(buf: &Buffer, popup: ratatui::layout::Rect, y: u16) -> String {
 fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
     let modals = [
         (Modal::Help, "Keys"),
-        (Modal::Devices, "Devices"),
+        (Modal::DefaultDevice, "Default output"),
         (Modal::Playlists, "Playlists"),
         (Modal::Radio, "Radio"),
-        (Modal::Messages, "Messages"),
         (Modal::Update, "Update"),
         (Modal::Settings, "Settings"),
         (Modal::SpotifyDevices, "Spotify Connect"),
@@ -753,12 +752,12 @@ fn the_popup_bottom_edge_shows_its_hints() {
 #[test]
 fn a_popup_names_itself_and_sets_its_hints_off_like_the_frame_does() {
     let mut app = library_app();
-    app.modal = Modal::Devices;
+    app.modal = Modal::DefaultDevice;
     let buf = draw(&mut app, 120, 40);
-    let popup = app.hits.overlay.expect("the devices box");
+    let popup = app.hits.overlay.expect("the default output box");
     let top = popup_row(&buf, popup, popup.y);
     assert!(
-        top.starts_with("╭─ Devices ─"),
+        top.starts_with("╭─ Default output ─"),
         "the frame's `╭─ znicz ─` look: {top:?}"
     );
     let edge = popup_row(&buf, popup, popup.bottom() - 1);
@@ -787,9 +786,9 @@ fn a_lone_version_in_the_frame_edge_keeps_a_gap_from_the_hints_while_a_popup_is_
 #[test]
 fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
     let mut app = library_app();
-    app.modal = Modal::Devices;
+    app.modal = Modal::DefaultDevice;
     let buf = draw(&mut app, 80, 24);
-    let popup = app.hits.overlay.expect("the devices box");
+    let popup = app.hits.overlay.expect("the default output box");
     assert_eq!(buf[(popup.x, popup.y)].symbol(), "╭");
     assert_eq!(buf[(popup.right() - 1, popup.y)].symbol(), "╮");
     let close = app.hits.close.expect("a close hit");

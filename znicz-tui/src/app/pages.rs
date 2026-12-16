@@ -2,7 +2,7 @@
 //! One page is open at a time. Opening a page replaces whatever was open, and
 //! closing it returns to the Library.
 
-use super::{App, DevicesMode, Modal, View};
+use super::{App, Modal, View};
 use crate::settings::{self, Tab};
 
 /// The page on the main area. `Library` is the main area with no page on it.
@@ -17,15 +17,13 @@ pub enum Page {
     Settings,
 }
 
-/// The legacy `Modal` a page opens with while the old popups still draw. Tasks 2
-/// to 5 remove each page's `Modal` variant; this function goes with the last one.
+/// The legacy `Modal` a page opens with while the old popups still draw. Messages and
+/// Devices have none; Playlists, Radio and Settings keep theirs until their tasks remove them.
 fn bridged_modal(page: Page) -> Modal {
     match page {
-        Page::Library => Modal::None,
+        Page::Library | Page::Devices | Page::Messages => Modal::None,
         Page::Playlists => Modal::Playlists,
         Page::Radio => Modal::Radio,
-        Page::Devices => Modal::Devices,
-        Page::Messages => Modal::Messages,
         Page::Settings => Modal::Settings,
     }
 }
@@ -46,12 +44,6 @@ impl App {
     /// Open `page` in the main area, replacing whatever is open. The page takes the
     /// main area: Stage is left, the queue drawer closes and focus returns to the library.
     pub(crate) fn open_page(&mut self, page: Page) {
-        // Messages is tidied while it is still on screen, before the close below.
-        // Once Messages stops using `Modal` (Task 2), `close_all_modals` no longer
-        // reaches this, so the explicit call is what keeps the tidy-up.
-        if self.page == Page::Messages {
-            self.leave_messages();
-        }
         self.close_all_modals();
         if self.in_spotify_mode() {
             self.leave_spotify_mode();
@@ -69,7 +61,7 @@ impl App {
                 self.playlist_prompt = None;
                 self.reload_stations();
             }
-            Page::Devices => self.devices_mode = DevicesMode::Switch,
+            Page::Devices => {}
             Page::Messages => {
                 self.toasts.mark_read();
                 self.message_cursor.first();
@@ -87,6 +79,22 @@ impl App {
             }
         }
         self.modal = bridged_modal(page);
+    }
+
+    /// The page's own rows took a click: Messages moves its cursor to the row, Devices
+    /// moves its device cursor. The rows of the other pages are added as they are built.
+    pub(crate) fn on_page_row_click(&mut self, index: usize) {
+        match self.page {
+            Page::Messages => {
+                self.message_cursor.set(index, self.toasts.history_len());
+                self.message_h_offset = 0;
+            }
+            Page::Devices => {
+                let len = self.device_rows();
+                self.device_cursor.set(index, len);
+            }
+            Page::Library | Page::Playlists | Page::Radio | Page::Settings => {}
+        }
     }
 
     /// Close the open page and its prompts, and return to the Library.
@@ -132,15 +140,18 @@ mod tests {
     }
 
     #[test]
-    fn help_over_a_bridged_page_then_p_opens_playlists() {
+    fn help_over_a_bridged_page_ignores_p_and_esc_returns_to_the_page() {
         let mut app = app();
         press(&mut app, KeyCode::Char('P'));
         press(&mut app, KeyCode::Char('?'));
         assert_eq!(app.modal, Modal::Help);
+        // Help binds no page key: P does nothing while Help is open.
+        press(&mut app, KeyCode::Char('P'));
+        assert_eq!(app.modal, Modal::Help);
+        assert_eq!(app.page, Page::Playlists);
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.modal, Modal::Playlists);
         assert_eq!(app.page, Page::Playlists);
-        assert_ne!(app.modal, Modal::Help);
     }
 
     #[test]
@@ -149,7 +160,7 @@ mod tests {
         press(&mut app, KeyCode::Char('S'));
         press(&mut app, KeyCode::Char('2'));
         press(&mut app, KeyCode::Enter);
-        assert_eq!(app.modal, Modal::Devices);
+        assert_eq!(app.modal, Modal::DefaultDevice);
         assert_eq!(app.page, Page::Settings);
         press(&mut app, KeyCode::Char('S'));
         assert_eq!(app.page, Page::Settings);
@@ -164,8 +175,7 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char(','));
         assert_eq!(app.page, Page::Devices);
-        assert_eq!(app.modal, Modal::Devices);
-        assert_eq!(app.devices_mode, DevicesMode::Switch);
+        assert_eq!(app.modal, Modal::None);
     }
 
     #[test]
