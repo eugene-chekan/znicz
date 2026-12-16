@@ -666,6 +666,23 @@ fn the_radio_add_prompt_draws_the_caret_in_the_middle() {
         screen.contains("Ex█ample"),
         "the caret should sit at the cursor, not only at the end:\n{screen}"
     );
+    // The caret cell lies inside the form popup, which is drawn over the page.
+    let popup = app.hits.overlay.expect("the form records its popup");
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("Ex█ample"))
+        .expect("the caret line");
+    let column = line.chars().position(|c| c == '█').expect("the caret cell") as u16;
+    let row = row as u16;
+    assert!(
+        popup.x <= column && column < popup.right(),
+        "caret column {column} lies outside the popup {popup:?}"
+    );
+    assert!(
+        popup.y <= row && row < popup.bottom(),
+        "caret row {row} lies outside the popup {popup:?}"
+    );
 }
 
 #[test]

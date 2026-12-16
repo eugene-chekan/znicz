@@ -4,12 +4,13 @@
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{List, ListItem, Paragraph};
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
 use crate::app::{App, RadioPrompt, StationField};
 use crate::format;
 use crate::hit::ListHit;
 use crate::theme;
+use crate::views::window::visible_window;
 use crate::views::{self, MainTitle};
 
 /// Draws the Radio page in `main` and returns its title, `Radio` with the station count.
@@ -25,9 +26,17 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         return title;
     }
 
+    // Only the rows on screen are built, as the Library and Playlists lists do.
+    let len = app.stations.len();
+    let selected = app.station_cursor.selected(len);
+    let window = visible_window(
+        len,
+        selected,
+        app.station_list_state.offset(),
+        usize::from(main.height),
+    );
     let width = main.width as usize;
-    let items: Vec<ListItem> = app
-        .stations
+    let items: Vec<ListItem> = app.stations[window.clone()]
         .iter()
         .map(|station| {
             let label = format::truncate(&station.name, width);
@@ -36,13 +45,21 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         .collect();
 
     let list = List::new(items).highlight_style(views::highlight(true));
-    app.station_list_state
-        .select(app.station_cursor.selected(app.stations.len()));
-    frame.render_stateful_widget(list, main, &mut app.station_list_state);
+    // The visible rows are the list's first rows, so the selection is relative to the window.
+    let mut list_state = ListState::default();
+    list_state.select(
+        selected
+            .filter(|s| window.contains(s))
+            .map(|s| s - window.start),
+    );
+    frame.render_stateful_widget(list, main, &mut list_state);
+    // `select(None)` resets the offset, so select before setting it.
+    app.station_list_state.select(selected);
+    *app.station_list_state.offset_mut() = window.start;
     app.hits.page_list = Some(ListHit {
         inner: main,
-        offset: app.station_list_state.offset(),
-        len: app.stations.len(),
+        offset: window.start,
+        len,
     });
     title
 }
@@ -66,7 +83,12 @@ pub fn render_form_popup(frame: &mut Frame, main: Rect, app: &mut App) {
         "New station"
     };
     let popup = crate::layout::popup_rect(main);
-    let inner = views::draw_popup(frame, popup, title, "Tab field · Enter save · Esc cancel");
+    let inner = views::draw_popup(
+        frame,
+        popup,
+        title,
+        "Tab field · ← → move · Enter confirm · Esc cancel",
+    );
     let rows = Layout::default()
         .direction(Direction::Vertical)
         .constraints([
@@ -103,7 +125,12 @@ pub fn render_copy_popup(frame: &mut Frame, main: Rect, app: &mut App) {
         return;
     };
     let popup = crate::layout::popup_rect(main);
-    let inner = views::draw_popup(frame, popup, "copy station", "Enter confirm · Esc cancel");
+    let inner = views::draw_popup(
+        frame,
+        popup,
+        "copy station",
+        "← → move · Enter confirm · Esc cancel",
+    );
     frame.render_widget(Paragraph::new(views::prompt_line("copy: ", edit)), inner);
     app.hits.overlay = Some(popup);
     app.hits.close = views::close_button_rect(popup);
