@@ -474,6 +474,33 @@ mod tests {
     }
 
     #[test]
+    fn closing_a_popup_over_the_panel_cover_asks_for_a_full_repaint() {
+        use crate::app::needs_full_redraw;
+        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
+        let mut app = App::new(player);
+        app.tui.show_cover = true;
+        draw_at_120x40(&mut app);
+
+        app.modal = Modal::Help;
+        draw_at_120x40(&mut app);
+        let open = app.overlays();
+        assert!(open.modal);
+
+        app.on_key(crossterm::event::KeyEvent::new(
+            crossterm::event::KeyCode::Esc,
+            crossterm::event::KeyModifiers::NONE,
+        ));
+        assert_eq!(app.modal, Modal::None, "Esc closes the popup");
+        let closed = app.overlays();
+        assert!(
+            needs_full_redraw(app.cover_on_screen_last_frame, open, closed),
+            "the frame before the close drew the cover"
+        );
+        draw_at_120x40(&mut app);
+        assert_eq!(app.stage_frozen, None);
+    }
+
+    #[test]
     fn a_short_breadcrumb_is_joined_whole() {
         assert_eq!(
             breadcrumb(&["Library", "Miles", "Kind of Blue"], 40),

@@ -1164,11 +1164,19 @@ impl App {
         self.should_quit = true;
     }
 
-    fn overlays(&self) -> Overlays {
+    pub(crate) fn overlays(&self) -> Overlays {
         Overlays {
             modal: self.modal != Modal::None,
-            drawer: self.queue_open,
+            drawer: self.queue_drawer_drawn(),
         }
+    }
+
+    /// Whether a queue drawer is drawn over the view this frame: Stage's queue at any width,
+    /// the narrow shape's drawer over the main area. In the wide Browse shape the queue is
+    /// the panel, which covers nothing, so focusing it is not an overlay closing.
+    pub(crate) fn queue_drawer_drawn(&self) -> bool {
+        self.queue_open
+            && (self.view == View::Stage || self.frame_shape != Some(layout::FrameShape::Wide))
     }
 
     fn run_loop(&mut self, terminal: &mut ratatui::DefaultTerminal) -> color_eyre::Result<()> {
@@ -3358,6 +3366,66 @@ mod tests {
         assert!(!needs_full_redraw(true, none, both));
         assert!(!needs_full_redraw(true, both, both));
         assert!(!needs_full_redraw(true, drawer, both));
+    }
+
+    /// Draws one 120x40 frame of `app`, so the cover state is what the app shows.
+    fn draw_frame(app: &mut App) {
+        let state = app.state();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).expect("terminal");
+        terminal
+            .draw(|frame| crate::views::render(frame, app, &state))
+            .expect("draw");
+    }
+
+    #[test]
+    fn a_focus_switch_in_the_wide_panel_does_not_repaint_the_cover() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = crate::app::test_app();
+        app.tui.show_cover = true;
+        draw_frame(&mut app);
+        assert!(app.cover_on_screen_last_frame, "the panel draws its cover");
+
+        // Library to the panel queue: a focus change, not a drawer.
+        let before = app.overlays();
+        app.on_key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        draw_frame(&mut app);
+        assert_eq!(app.focus, crate::app::Focus::Queue);
+        assert!(!needs_full_redraw(
+            app.cover_on_screen_last_frame,
+            before,
+            app.overlays()
+        ));
+
+        // Back to the library: the drawer never covered the cover, so no repaint.
+        let before = app.overlays();
+        app.on_key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        draw_frame(&mut app);
+        assert_eq!(app.focus, crate::app::Focus::Library);
+        assert!(!needs_full_redraw(
+            app.cover_on_screen_last_frame,
+            before,
+            app.overlays()
+        ));
+    }
+
+    #[test]
+    fn only_a_drawn_queue_drawer_counts_as_an_overlay() {
+        let mut app = crate::app::test_app();
+        app.queue_open = true;
+        app.frame_shape = Some(layout::FrameShape::Wide);
+        app.view = View::Browse;
+        assert!(!app.overlays().drawer, "the wide panel is not a drawer");
+        app.view = View::Stage;
+        assert!(app.overlays().drawer, "Stage draws its queue drawer");
+        app.view = View::Browse;
+        app.frame_shape = Some(layout::FrameShape::Narrow);
+        assert!(
+            app.overlays().drawer,
+            "the narrow drawer covers the main area"
+        );
+        app.queue_open = false;
+        assert!(!app.overlays().drawer);
     }
 
     #[test]
