@@ -64,12 +64,32 @@ pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)>
     entries
 }
 
-/// The entry that shows as the current place: Spotify in Spotify mode, Library otherwise.
+/// The entry that shows as the current place: Spotify in Spotify mode, otherwise the
+/// entry of the open page (Library when no page is open).
 pub(crate) fn current_entry(app: &App) -> SidebarEntry {
     if app.in_spotify_mode() {
-        SidebarEntry::Spotify
-    } else {
-        SidebarEntry::Library
+        return SidebarEntry::Spotify;
+    }
+    match app.page {
+        Page::Library => SidebarEntry::Library,
+        Page::Playlists => SidebarEntry::Playlists,
+        Page::Radio => SidebarEntry::Radio,
+        Page::Devices => SidebarEntry::Devices,
+        Page::Messages => SidebarEntry::Messages,
+        Page::Settings => SidebarEntry::Settings,
+    }
+}
+
+/// The highlight of a row: the current entry gets the idle bar; the Settings section
+/// that is shown gets the bar, focused while the Settings tab bar has focus.
+fn row_style(app: &App, entry: SidebarEntry, current: SidebarEntry, dim: bool) -> Style {
+    match entry {
+        SidebarEntry::Section(tab) if tab == app.settings_tab => {
+            chrome::selection_style(app.settings_on_tab_bar)
+        }
+        _ if entry == current => chrome::selection_style(false),
+        _ if dim => theme::dim(),
+        _ => Style::default(),
     }
 }
 
@@ -115,13 +135,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
         };
         let selected = entry == current;
         let dim = entry == SidebarEntry::Spotify && !logged_in;
-        let style = if selected {
-            chrome::selection_style(false)
-        } else if dim {
-            theme::dim()
-        } else {
-            Style::default()
-        };
+        let style = row_style(app, entry, current, dim);
         // A section is indented two columns more than the entries above it.
         let indent = if matches!(entry, SidebarEntry::Section(_)) {
             2
@@ -296,5 +310,171 @@ mod tests {
         default_devices_over_settings(&mut app);
         app.open_sidebar_entry(SidebarEntry::Library);
         assert_eq!(app.modal, Modal::None);
+    }
+
+    fn press(app: &mut App, code: crossterm::event::KeyCode) {
+        app.on_key(crossterm::event::KeyEvent::new(
+            code,
+            crossterm::event::KeyModifiers::NONE,
+        ));
+    }
+
+    /// Draws `app` at 120x40 and returns the terminal, so a test can read the highlight.
+    fn draw_app(app: &mut App) -> ratatui::Terminal<ratatui::backend::TestBackend> {
+        let state = app.player.state();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+        terminal
+            .draw(|frame| crate::views::render(frame, app, &state))
+            .unwrap();
+        terminal
+    }
+
+    /// The row the sidebar drew for `entry`.
+    fn drawn_row(app: &App, entry: SidebarEntry) -> ratatui::layout::Rect {
+        app.hits
+            .sidebar
+            .iter()
+            .find(|(_, e)| *e == entry)
+            .map(|(rect, _)| *rect)
+            .unwrap_or_else(|| panic!("{entry:?} is not drawn"))
+    }
+
+    /// A left click on the label cell of `entry`'s drawn row.
+    fn click_entry(app: &mut App, entry: SidebarEntry) {
+        let row = drawn_row(app, entry);
+        app.on_mouse(crossterm::event::MouseEvent {
+            kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
+            column: row.x + 1,
+            row: row.y,
+            modifiers: crossterm::event::KeyModifiers::NONE,
+        });
+    }
+
+    /// Whether the drawn `entry` has the idle highlight bar.
+    fn highlighted(
+        app: &App,
+        terminal: &ratatui::Terminal<ratatui::backend::TestBackend>,
+        entry: SidebarEntry,
+    ) -> bool {
+        let row = drawn_row(app, entry);
+        let bg = terminal.backend().buffer()[(row.x + 1, row.y)].bg;
+        Some(bg) == theme::selected_idle().bg
+    }
+
+    #[test]
+    fn the_current_entry_follows_the_open_page() {
+        let mut app = app();
+        app.open_page(Page::Radio);
+        assert_eq!(current_entry(&app), SidebarEntry::Radio);
+        app.open_page(Page::Devices);
+        assert_eq!(current_entry(&app), SidebarEntry::Devices);
+    }
+
+    #[test]
+    fn the_open_page_is_the_highlighted_sidebar_row() {
+        let mut app = app();
+        app.open_page(Page::Radio);
+        let terminal = draw_app(&mut app);
+        assert!(highlighted(&app, &terminal, SidebarEntry::Radio));
+        assert!(!highlighted(&app, &terminal, SidebarEntry::Library));
+    }
+
+    #[test]
+    fn a_click_on_a_settings_section_shows_it() {
+        let mut app = app();
+        app.open_page(Page::Settings);
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Section(Tab::Audio));
+        assert_eq!(app.settings_tab, Tab::Audio);
+        assert_eq!(app.page, Page::Settings);
+        assert_eq!(app.focus, crate::app::Focus::Library);
+    }
+
+    #[test]
+    fn a_section_click_drops_an_open_value_prompt() {
+        let mut app = app();
+        // Playback's Crossfade is the slider: Audio's rows are a chooser and a switch.
+        press(&mut app, crossterm::event::KeyCode::Char('S'));
+        press(&mut app, crossterm::event::KeyCode::Char('3'));
+        press(&mut app, crossterm::event::KeyCode::Char('G'));
+        press(&mut app, crossterm::event::KeyCode::Enter);
+        assert!(app.settings_prompt.is_some());
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Section(Tab::Audio));
+        assert!(app.settings_prompt.is_none());
+        assert_eq!(app.settings_tab, Tab::Audio);
+    }
+
+    #[test]
+    fn a_section_highlight_follows_the_section_shown() {
+        let mut app = app();
+        app.open_page(Page::Settings);
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Section(Tab::Audio));
+        let terminal = draw_app(&mut app);
+        assert!(highlighted(
+            &app,
+            &terminal,
+            SidebarEntry::Section(Tab::Audio)
+        ));
+        assert!(!highlighted(
+            &app,
+            &terminal,
+            SidebarEntry::Section(Tab::Playback)
+        ));
+        assert!(highlighted(&app, &terminal, SidebarEntry::Settings));
+    }
+
+    #[test]
+    fn opening_settings_from_the_sidebar_shows_the_section_last_used() {
+        let mut app = app();
+        press(&mut app, crossterm::event::KeyCode::Char('S'));
+        press(&mut app, crossterm::event::KeyCode::Char('2'));
+        press(&mut app, crossterm::event::KeyCode::Char('P'));
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Settings);
+        assert_eq!(app.page, Page::Settings);
+        assert_eq!(app.settings_tab, Tab::Audio);
+    }
+
+    #[test]
+    fn a_page_click_in_spotify_mode_leaves_spotify_mode() {
+        let mut app = app();
+        logged_in(&mut app);
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Spotify);
+        assert!(app.in_spotify_mode());
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Radio);
+        assert!(!app.in_spotify_mode());
+        assert_eq!(app.page, Page::Radio);
+    }
+
+    #[test]
+    fn leaving_spotify_mode_returns_the_highlight_to_the_page_that_was_open() {
+        let mut app = app();
+        logged_in(&mut app);
+        app.open_page(Page::Radio);
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Spotify);
+        assert_eq!(app.page, Page::Radio, "the click keeps the page");
+        let terminal = draw_app(&mut app);
+        assert!(highlighted(&app, &terminal, SidebarEntry::Spotify));
+        assert!(!highlighted(&app, &terminal, SidebarEntry::Radio));
+        click_entry(&mut app, SidebarEntry::Spotify);
+        assert!(!app.in_spotify_mode());
+        assert_eq!(app.page, Page::Radio);
+        let terminal = draw_app(&mut app);
+        assert!(highlighted(&app, &terminal, SidebarEntry::Radio));
+    }
+
+    #[test]
+    fn a_click_on_the_open_page_keeps_it_open() {
+        let mut app = app();
+        app.open_page(Page::Playlists);
+        draw_app(&mut app);
+        click_entry(&mut app, SidebarEntry::Playlists);
+        assert_eq!(app.page, Page::Playlists);
     }
 }

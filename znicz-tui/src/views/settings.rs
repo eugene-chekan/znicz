@@ -23,10 +23,10 @@ use crate::views::{self, MainTitle, window::visible_window};
 const TAB_BAR_HELP: &str =
     "←/→ choose a tab, ↓ or Enter go to its settings. Tab and 1–6 switch tabs from anywhere.";
 
-/// Columns the row's label is indented by.
 /// Below this height the explanation takes one row instead of two.
 const TWO_LINE_STRIP_MIN_HEIGHT: u16 = 8;
 
+/// Columns the row's label is indented by.
 const INDENT: &str = "    ";
 
 /// Cells in a slider row's bar, and the fewest worth drawing.

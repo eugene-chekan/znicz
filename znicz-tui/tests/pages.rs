@@ -741,3 +741,25 @@ fn the_explanation_takes_two_rows_on_a_tall_settings_page() {
         .unwrap_or_default();
     assert!(!second.trim().is_empty(), "the second row is drawn");
 }
+
+#[test]
+fn a_click_on_a_row_selects_it_and_never_plays() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    press_char(&mut app, 'R');
+    draw(&mut app, 120, 40);
+    let rows = app
+        .hits
+        .page_list
+        .expect("the station rows are drawn")
+        .inner;
+    let status = app.state().status;
+    app.on_mouse(click(rows.x + 1, rows.y + 2));
+    assert_eq!(app.station_cursor.selected(3), Some(2));
+    assert_eq!(app.state().status, status);
+    assert!(app.state().current_track.is_none());
+}

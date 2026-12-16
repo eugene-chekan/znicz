@@ -1356,12 +1356,17 @@ impl App {
         if self.folder_prompt.is_some() {
             return;
         }
-        // A slider prompt takes no clicks but its own X, which cancels only the prompt.
+        // A slider prompt takes no clicks but its own X (which cancels only the prompt)
+        // and the sidebar's rows.
+        // The sidebar still opens its entries, which drop the typed value.
         if self.settings_prompt.is_some() {
             if self.hits.close.is_some_and(|r| point_in(r, column, row)) {
                 self.settings_prompt = None;
+                return;
             }
-            return;
+            if self.sidebar_entry_at(column, row).is_none() {
+                return;
+            }
         }
         if self.library.is_typing() {
             let on_prompt = self
@@ -1413,12 +1418,7 @@ impl App {
             && self.hits.overlay.is_some_and(|r| point_in(r, column, row));
         if !installing
             && !over_popup
-            && let Some(entry) = self
-                .hits
-                .sidebar
-                .iter()
-                .find(|(rect, _)| point_in(*rect, column, row))
-                .map(|(_, entry)| *entry)
+            && let Some(entry) = self.sidebar_entry_at(column, row)
         {
             self.open_sidebar_entry(entry);
             return;
@@ -1480,14 +1480,12 @@ impl App {
     /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
     pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
         match entry {
-            SidebarEntry::Library => {
-                self.close_all_modals();
-                if self.in_spotify_mode() {
-                    self.leave_spotify_mode();
-                }
-            }
+            SidebarEntry::Library => self.open_page(Page::Library),
             SidebarEntry::Spotify => {
-                self.close_all_modals();
+                // Spotify mode covers the page without closing it, so the page is back
+                // when the mode is left.
+                self.close_popups();
+                self.drop_settings_prompts();
                 if views::sidebar::spotify_logged_in(self) {
                     self.toggle_spotify_mode();
                 } else {
@@ -1500,8 +1498,20 @@ impl App {
             SidebarEntry::Devices => self.open_page(Page::Devices),
             SidebarEntry::Messages => self.open_page(Page::Messages),
             SidebarEntry::Settings => self.open_page(Page::Settings),
-            SidebarEntry::Section(_) => {}
+            SidebarEntry::Section(tab) => {
+                self.close_popups();
+                self.open_section(tab);
+            }
         }
+    }
+
+    /// The sidebar row drawn under the point, if any.
+    pub(crate) fn sidebar_entry_at(&self, column: u16, row: u16) -> Option<SidebarEntry> {
+        self.hits
+            .sidebar
+            .iter()
+            .find(|(rect, _)| point_in(*rect, column, row))
+            .map(|(_, entry)| *entry)
     }
 
     fn library_click_at(&mut self, column: u16, row: u16) -> bool {
@@ -2221,6 +2231,13 @@ impl App {
     /// Closes every popup in the stack, Help and the pickers included, and ends at no popup
     /// and on the Library page.
     pub(crate) fn close_all_modals(&mut self) {
+        self.close_popups();
+        self.leave_messages();
+        self.page = Page::Library;
+    }
+
+    /// Closes every popup in the stack, leaving the open page as it is.
+    pub(crate) fn close_popups(&mut self) {
         // Each close moves one level down the stack; the bound stops a loop if one ever does not.
         for _ in 0..4 {
             if self.modal == Modal::None {
@@ -2230,8 +2247,14 @@ impl App {
         }
         self.modal = Modal::None;
         self.help.return_to = Modal::None;
-        self.leave_messages();
-        self.page = Page::Library;
+    }
+
+    /// Drops a typed slider value and any pending Settings or Spotify question: they were
+    /// about the row shown, and a page or section that takes its place must not get them.
+    pub(crate) fn drop_settings_prompts(&mut self) {
+        self.settings_prompt = None;
+        self.settings_confirm = None;
+        self.spotify_confirm = None;
     }
 
     /// Keys the Messages list owns. Returns false for anything else.

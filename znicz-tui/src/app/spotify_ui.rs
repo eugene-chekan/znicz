@@ -1493,7 +1493,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "moved to tests/sidebar.rs in Task 6"]
     fn switching_tabs_with_a_login_panel_open_closes_it_and_cancels_the_login() {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(FakeHost::default());

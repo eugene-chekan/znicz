@@ -1809,7 +1809,6 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "moved to tests/sidebar.rs in Task 6"]
     fn a_click_on_a_tab_label_shows_that_tab() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);

@@ -127,10 +127,12 @@ fn a_click_on_playlists_opens_the_playlists_page() {
 #[test]
 fn a_click_on_library_closes_any_popup() {
     let mut app = new_app();
+    app.page = Page::Settings;
     app.modal = Modal::Help;
     draw(&mut app, 80, 24);
     click_entry(&mut app, SidebarEntry::Library);
     assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Library);
 }
 
 #[test]

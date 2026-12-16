@@ -33,8 +33,13 @@ impl App {
     /// main area: Stage is left, the queue drawer closes and focus returns to the library.
     pub(crate) fn open_page(&mut self, page: Page) {
         self.close_all_modals();
+        self.drop_settings_prompts();
         if self.in_spotify_mode() {
             self.leave_spotify_mode();
+        }
+        // The login panel is Settings' own: a page that replaces Settings closes it.
+        if page != Page::Settings {
+            self.close_login_panel();
         }
         self.view = View::Browse;
         self.close_queue();
@@ -65,6 +70,17 @@ impl App {
                     self.on_spotify_tab_shown();
                 }
             }
+        }
+    }
+
+    /// A Settings section chosen from the sidebar. It shows on the Settings page, which
+    /// opens first when it is not open; on the page the section changes as the Tab keys do.
+    pub(crate) fn open_section(&mut self, tab: Tab) {
+        if self.page == Page::Settings {
+            self.switch_settings_tab(tab);
+        } else {
+            self.settings_tab = tab;
+            self.open_page(Page::Settings);
         }
     }
 
