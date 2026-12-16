@@ -169,7 +169,12 @@ fn settings_with_a_folder() -> (App, Arc<LibraryService>, PathBuf, tempfile::Tem
     assert!(app.folder_prompt.is_none());
 
     press_char(&mut app, 'S');
-    press_char(&mut app, '4'); // Library tab
+    // The Library section, from the sidebar: Shift-Tab, three `j`, then Tab back to the rows.
+    press(&mut app, KeyCode::BackTab);
+    for _ in 0..3 {
+        press_char(&mut app, 'j');
+    }
+    press(&mut app, KeyCode::Tab);
     press_char(&mut app, 'd'); // ask to remove the folder under the cursor
     (app, service, music, dir)
 }

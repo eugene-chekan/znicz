@@ -26,11 +26,13 @@ pub const NO_LANE: &str = "Spotify is not connected in this session";
 /// The message row when a change or a read did not answer in time.
 pub const NETWORK_TEXT: &str =
     "Spotify did not answer: the change may still happen; the next status read shows the truth";
-/// Whether a key keeps its global meaning in Spotify mode: `P`, `R`, `S`, `M`, `?`, `q`, `v`, `i`, `O`.
+/// Whether a key keeps its global meaning in Spotify mode: `P`, `R`, `S`, `M`, `?`, `q`, `v`, `i`, `O`, and Tab.
 pub fn keeps_global(key: KeyEvent) -> bool {
     matches!(
         key.code,
         KeyCode::Char('q' | '?' | 'S' | 'P' | 'R' | 'M' | 'v' | 'i' | 'O')
+            | KeyCode::Tab
+            | KeyCode::BackTab
     )
 }
 

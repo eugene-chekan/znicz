@@ -1,12 +1,13 @@
 //! The sidebar launcher: the left column lists the sources and other entries with
-//! their counts, and a click opens one. It never takes keyboard focus.
+//! their counts. A click opens one; Tab moves keyboard focus here, where `j`/`k`
+//! move the cursor and open each entry.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use znicz_core::SpotifyLogin;
 
-use crate::app::{App, Page};
+use crate::app::{App, Focus, Page};
 use crate::settings::Tab;
 use crate::theme;
 use crate::views::chrome;
@@ -80,13 +81,14 @@ pub(crate) fn current_entry(app: &App) -> SidebarEntry {
     }
 }
 
-/// The highlight of a row: the current entry gets the idle bar; the Settings section
-/// that is shown gets the bar, focused while the Settings tab bar has focus.
+/// The highlight of a row: the cursor's row gets the solid bar while the sidebar has
+/// focus. The current entry, and the Settings section that is shown, get the idle bar.
 fn row_style(app: &App, entry: SidebarEntry, current: SidebarEntry, dim: bool) -> Style {
+    if app.focus == Focus::Sidebar && entry == app.sidebar_cursor {
+        return chrome::selection_style(true);
+    }
     match entry {
-        SidebarEntry::Section(tab) if tab == app.settings_tab => {
-            chrome::selection_style(app.settings_on_tab_bar)
-        }
+        SidebarEntry::Section(tab) if tab == app.settings_tab => chrome::selection_style(false),
         _ if entry == current => chrome::selection_style(false),
         _ if dim => theme::dim(),
         _ => Style::default(),
@@ -396,7 +398,7 @@ mod tests {
         let mut app = app();
         // Playback's Crossfade is the slider: Audio's rows are a chooser and a switch.
         press(&mut app, crossterm::event::KeyCode::Char('S'));
-        press(&mut app, crossterm::event::KeyCode::Char('3'));
+        app.open_section(Tab::Playback);
         press(&mut app, crossterm::event::KeyCode::Char('G'));
         press(&mut app, crossterm::event::KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
@@ -430,7 +432,7 @@ mod tests {
     fn opening_settings_from_the_sidebar_shows_the_section_last_used() {
         let mut app = app();
         press(&mut app, crossterm::event::KeyCode::Char('S'));
-        press(&mut app, crossterm::event::KeyCode::Char('2'));
+        app.open_section(Tab::Audio);
         press(&mut app, crossterm::event::KeyCode::Char('P'));
         draw_app(&mut app);
         click_entry(&mut app, SidebarEntry::Settings);

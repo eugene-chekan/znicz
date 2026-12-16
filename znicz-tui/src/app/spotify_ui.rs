@@ -1192,7 +1192,10 @@ pub(crate) mod tests {
             .into_iter()
             .flat_map(|s| s.bindings)
             .collect();
-        assert!(lines.iter().any(|b| b.keys == "1–6"));
+        assert!(
+            !lines.iter().any(|b| b.keys == "1–6"),
+            "digits no longer switch sections"
+        );
         assert!(lines.iter().any(|b| b.keys == "Login: c"));
         assert!(lines.iter().any(|b| b.keys == "Login: Enter"));
         assert!(lines.iter().any(|b| b.keys == "Login: Esc"));
@@ -1354,7 +1357,7 @@ pub(crate) mod tests {
             ..SpotifyState::default()
         });
         press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('6'));
+        app.open_section(Tab::Spotify);
         wait_until(&mut app, |app| {
             app.spotify_state.login == SpotifyLogin::NotLoggedIn
         });

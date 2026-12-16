@@ -62,7 +62,6 @@ impl App {
                 self.message_h_offset = 0;
             }
             Page::Settings => {
-                self.settings_on_tab_bar = false;
                 self.settings_rows =
                     settings::rows(self.settings_tab, &self.library_status.folders);
                 self.set_settings_cursor(0);
@@ -105,7 +104,6 @@ impl App {
             }
             Page::Settings => {
                 if index < self.settings_rows.len() {
-                    self.settings_on_tab_bar = false;
                     self.set_settings_cursor(index);
                 }
             }
@@ -273,7 +271,7 @@ mod tests {
     fn s_in_the_default_output_chooser_returns_to_settings() {
         let mut app = app();
         press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('2'));
+        app.open_section(Tab::Audio);
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.modal, Modal::DefaultDevice);
         assert_eq!(app.page, Page::Settings);
@@ -286,7 +284,7 @@ mod tests {
     fn comma_in_the_default_output_chooser_opens_the_devices_page() {
         let mut app = app();
         press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('2'));
+        app.open_section(Tab::Audio);
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char(','));
         assert_eq!(app.page, Page::Devices);
@@ -297,7 +295,7 @@ mod tests {
     fn opening_settings_keeps_the_section_last_used() {
         let mut app = app();
         press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('2'));
+        app.open_section(Tab::Audio);
         press(&mut app, KeyCode::Esc);
         press(&mut app, KeyCode::Char('S'));
         assert_eq!(app.page, Page::Settings);
@@ -308,7 +306,7 @@ mod tests {
     fn esc_closes_a_settings_value_prompt_first_and_keeps_the_settings_page() {
         let mut app = app();
         press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
         press(&mut app, KeyCode::Esc);

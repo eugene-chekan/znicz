@@ -365,7 +365,7 @@ fn tab_away_from_the_panel_queue_in_wide_reconciles_queue_open() {
 }
 
 #[test]
-fn tab_in_wide_leaves_the_library_alone_until_the_queue_is_open() {
+fn tab_in_wide_moves_to_the_sidebar_and_never_reaches_the_closed_queue() {
     let mut app = library_app();
     app.tui.library_layout = znicz_tui::LibraryLayout::Tree;
     draw(&mut app, 120, 40);
@@ -373,8 +373,8 @@ fn tab_in_wide_leaves_the_library_alone_until_the_queue_is_open() {
     draw(&mut app, 120, 40);
     assert_eq!(
         app.focus,
-        Focus::Library,
-        "Tab does not reach the closed queue"
+        Focus::Sidebar,
+        "Tab reaches the sidebar, not the closed queue"
     );
     assert!(!app.queue_open);
 

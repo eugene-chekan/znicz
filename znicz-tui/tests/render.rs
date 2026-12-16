@@ -15,6 +15,7 @@ use znicz_tui::app::Page;
 use znicz_tui::help_state::HelpState;
 use znicz_tui::keys::Context;
 use znicz_tui::line_edit::LineEdit;
+use znicz_tui::settings::Tab;
 use znicz_tui::{App, Focus, Modal, PlaylistPrompt, RadioPrompt, StationField, views};
 
 /// Sizes worth checking: a default terminal, a wide one, a cramped one, and a
@@ -97,6 +98,22 @@ fn dump(terminal: &Terminal<TestBackend>) -> String {
         out.push('\n');
     }
     out
+}
+
+/// Show a Settings section the way a user does: Shift-Tab to the sidebar, `j`/`k`
+/// to the section, then Tab back to the rows.
+fn show_section(app: &mut App, tab: Tab) {
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    app.on_key(key(KeyCode::BackTab));
+    let position = |t: Tab| Tab::ALL.iter().position(|x| *x == t).unwrap();
+    let (from, to) = (position(app.settings_tab), position(tab));
+    for _ in from..to {
+        app.on_key(key(KeyCode::Char('j')));
+    }
+    for _ in to..from {
+        app.on_key(key(KeyCode::Char('k')));
+    }
+    app.on_key(key(KeyCode::Tab));
 }
 
 #[test]
@@ -259,7 +276,7 @@ fn the_settings_page_draws_at_every_size() {
     assert!(screen.contains("Symbols used for icons"), "{screen}");
 
     // The General tab's only row, so it is drawn at every size too.
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    show_section(&mut app, Tab::General);
     for &(width, height) in SIZES {
         let screen = draw(&mut app, width, height);
         assert_eq!(screen.lines().count(), height as usize);
@@ -273,7 +290,7 @@ fn the_settings_page_draws_at_every_size() {
 fn the_slider_rows_and_their_prompt_draw_at_every_size() {
     let mut app = App::with_library(player(), None);
     app.on_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::NONE));
-    app.on_key(KeyEvent::new(KeyCode::Char('3'), KeyModifiers::NONE));
+    show_section(&mut app, Tab::Playback);
     // The Playback tab: fade bars, then Crossfade's bar and prompt.
     for &(width, height) in SIZES {
         let screen = draw(&mut app, width, height);

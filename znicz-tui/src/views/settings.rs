@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use crate::app::{App, LoginPanel, SpotifyConfirm, SpotifyPaste};
+use crate::app::{App, Focus, LoginPanel, SpotifyConfirm, SpotifyPaste};
 use crate::folder_complete;
 use crate::format;
 use crate::hit::ListHit;
@@ -18,9 +18,6 @@ use crate::settings::{self, Row, Values, hint_text, value_text};
 use crate::spotify_rows;
 use crate::theme;
 use crate::views::{self, MainTitle, window::visible_window};
-
-/// The strip's text while the tab bar has focus.
-const TAB_BAR_HELP: &str = "←/→ choose a section, ↓ or Enter go to its settings. Tab and 1–6 switch sections from anywhere.";
 
 /// Below this height the explanation takes one row instead of two.
 const TWO_LINE_STRIP_MIN_HEIGHT: u16 = 8;
@@ -79,8 +76,8 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
     }
     let app: &App = app;
 
-    // With the tab bar focused the rows show no cursor.
-    let rows_focused = !app.settings_on_tab_bar;
+    // With the sidebar focused the rows show no cursor.
+    let rows_focused = app.focus != Focus::Sidebar;
     let values = values(app);
     let width = usize::from(list_area.width);
     let lines: Vec<Line> = app.settings_rows[window.clone()]
@@ -206,12 +203,9 @@ fn login_panel_body(panel: &LoginPanel) -> Vec<Line<'static>> {
     lines
 }
 
-/// The dim strip text: the tab bar's help while the tab bar has focus, else the
-/// explanation of the row under the cursor (or why it cannot be changed yet).
+/// The dim strip text: the explanation of the row under the cursor (or why it
+/// cannot be changed yet).
 fn strip_explanation(app: &App, values: &Values) -> String {
-    if app.settings_on_tab_bar {
-        return TAB_BAR_HELP.into();
-    }
     match app.settings_rows.get(app.settings_cursor) {
         Some(row) if settings::dimmed(row, values) => spotify_rows::CLIENT_FIRST.into(),
         Some(row)

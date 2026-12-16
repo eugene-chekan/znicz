@@ -91,13 +91,13 @@ fn bracket_opens_the_queue_drawer_and_closes_it() {
 }
 
 #[test]
-fn tab_does_not_open_the_drawer() {
+fn tab_moves_focus_to_the_sidebar_and_never_opens_the_drawer() {
     let mut app = new_app();
     press(&mut app, KeyCode::Tab);
     assert!(!app.queue_open);
-    assert_eq!(app.focus, Focus::Library);
+    assert_eq!(app.focus, Focus::Sidebar);
 
-    press_char(&mut app, 'v'); // Stage
+    press_char(&mut app, 'v'); // Stage has no sidebar: focus comes back to the main area
     press(&mut app, KeyCode::Tab);
     assert!(!app.queue_open);
     assert_eq!(app.focus, Focus::Library);
@@ -108,8 +108,11 @@ fn tab_does_not_open_the_drawer_while_searching() {
     let mut app = new_app();
     press_char(&mut app, '/');
     press_typed(&mut app, "queen");
-    press(&mut app, KeyCode::Enter);
+    // While the search is typed, Tab is the prompt's key: focus does not move.
     press(&mut app, KeyCode::Tab);
+    assert!(!app.queue_open);
+    assert_eq!(app.focus, Focus::Library);
+    press(&mut app, KeyCode::Enter);
     assert!(!app.queue_open);
     assert_eq!(app.focus, Focus::Library);
 }
@@ -130,12 +133,12 @@ fn tab_swaps_focus_while_the_drawer_is_open() {
 }
 
 #[test]
-fn backtab_does_nothing_while_the_drawer_is_closed() {
+fn backtab_moves_focus_to_the_sidebar_from_the_main_area() {
     let mut app = new_app();
     assert_eq!(app.focus, Focus::Library);
 
     press(&mut app, KeyCode::BackTab);
-    assert_eq!(app.focus, Focus::Library);
+    assert_eq!(app.focus, Focus::Sidebar);
     assert!(!app.queue_open);
 }
 
@@ -1462,18 +1465,22 @@ fn another_modal_replacing_messages_ends_the_viewing() {
 }
 
 #[test]
-fn tab_and_bracket_do_nothing_behind_a_modal() {
+fn tab_moves_focus_behind_a_page_and_bracket_does_nothing() {
     for modal_key in ['M', ',', 'P', 'R'] {
         let mut app = new_app();
         press_char(&mut app, modal_key);
         let page = app.page;
         assert_ne!(page, Page::Library);
-        for key in [KeyCode::Tab, KeyCode::BackTab, KeyCode::Char(']')] {
-            press(&mut app, key);
-            assert!(!app.queue_open, "{key:?} behind {page:?}");
-            assert_eq!(app.focus, Focus::Library, "{key:?} behind {page:?}");
-            assert_eq!(app.page, page);
-        }
+        press(&mut app, KeyCode::Char(']'));
+        assert!(!app.queue_open, "] behind {page:?}");
+        assert_eq!(app.focus, Focus::Library, "] behind {page:?}");
+        assert_eq!(app.page, page);
+        press(&mut app, KeyCode::Tab);
+        assert!(!app.queue_open, "Tab behind {page:?}");
+        assert_eq!(app.focus, Focus::Sidebar, "Tab behind {page:?}");
+        assert_eq!(app.page, page);
+        press(&mut app, KeyCode::BackTab);
+        assert_eq!(app.focus, Focus::Library, "BackTab behind {page:?}");
     }
 }
 

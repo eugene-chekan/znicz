@@ -39,6 +39,21 @@ fn press_char(app: &mut App, c: char) {
     press(app, KeyCode::Char(c));
 }
 
+/// Show a Settings section the way a user does: Shift-Tab to the sidebar, `j`/`k`
+/// to the section, then Tab back to the rows.
+fn show_section(app: &mut App, tab: Tab) {
+    press(app, KeyCode::BackTab);
+    let position = |t: Tab| Tab::ALL.iter().position(|x| *x == t).unwrap();
+    let (from, to) = (position(app.settings_tab), position(tab));
+    for _ in from..to {
+        press_char(app, 'j');
+    }
+    for _ in to..from {
+        press_char(app, 'k');
+    }
+    press(app, KeyCode::Tab);
+}
+
 fn draw(app: &mut App, width: u16, height: u16) {
     let state = app.state();
     let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
@@ -610,7 +625,7 @@ fn stage_over_the_radio_page_leaves_its_keys_inert() {
 fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, 'S');
-    press_char(&mut app, '2');
+    show_section(&mut app, Tab::Audio);
     let buf = draw_buffer(&mut app, 120, 40);
     let top = row_text(&buf, 0);
     assert!(top.contains("Settings › Audio"), "{top:?}");
@@ -669,7 +684,7 @@ fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
 fn the_slider_prompt_is_a_popup_over_the_settings_page() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, 'S');
-    press_char(&mut app, '3');
+    show_section(&mut app, Tab::Playback);
     press(&mut app, KeyCode::Enter);
     let buf = draw_buffer(&mut app, 120, 40);
     let popup = app.hits.overlay.expect("the prompt records its box");
@@ -687,8 +702,8 @@ fn the_slider_prompt_is_a_popup_over_the_settings_page() {
 fn a_settings_page_with_all_six_sections_draws_at_every_size() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, 'S');
-    for key in ['1', '2', '3', '4', '5', '6'] {
-        press_char(&mut app, key);
+    for tab in Tab::ALL {
+        show_section(&mut app, tab);
         for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14), (80, 24)] {
             draw_buffer(&mut app, width, height);
             let frame = Rect::new(0, 0, width, height);
@@ -743,7 +758,7 @@ fn the_config_path_is_the_settings_pages_top_right_note() {
 fn the_explanation_takes_two_rows_on_a_tall_settings_page() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, 'S');
-    press_char(&mut app, '3');
+    show_section(&mut app, Tab::Playback);
     press_char(&mut app, 'G');
     draw_buffer(&mut app, 80, 24);
     let rows = app.hits.page_list.expect("the rows are drawn").inner;
@@ -840,7 +855,7 @@ fn library_fixture() -> (App, tempfile::TempDir) {
 }
 
 #[test]
-fn bracket_and_tab_do_nothing_on_a_page_wide_and_narrow() {
+fn bracket_does_nothing_on_a_page_and_tab_moves_focus_to_the_sidebar() {
     for (width, height) in [(120, 40), (80, 24)] {
         for (page_key, page) in [
             ('P', Page::Playlists),
@@ -848,19 +863,27 @@ fn bracket_and_tab_do_nothing_on_a_page_wide_and_narrow() {
             (',', Page::Devices),
             ('M', Page::Messages),
         ] {
-            for key in [KeyCode::Char(']'), KeyCode::Tab, KeyCode::BackTab] {
-                let (mut app, _dir) = fixture();
-                draw(&mut app, width, height);
-                press_char(&mut app, page_key);
-                draw(&mut app, width, height);
-                press(&mut app, key);
-                let at = format!("{key:?} on {page:?} at {width}x{height}");
-                assert!(!app.queue_open, "{at} opens no queue");
-                assert_eq!(app.focus, Focus::Library, "{at} keeps the focus");
-                assert_eq!(app.page, page, "{at} keeps the page");
-            }
+            let (mut app, _dir) = fixture();
+            draw(&mut app, width, height);
+            press_char(&mut app, page_key);
+            draw(&mut app, width, height);
+            let at = format!("on {page:?} at {width}x{height}");
+            press(&mut app, KeyCode::Char(']'));
+            assert!(!app.queue_open, "] {at} opens no queue");
+            assert_eq!(app.focus, Focus::Library, "] {at} keeps the focus");
+            assert_eq!(app.page, page, "] {at} keeps the page");
+            press(&mut app, KeyCode::Tab);
+            assert!(!app.queue_open, "Tab {at} opens no queue");
+            assert_eq!(app.focus, Focus::Sidebar, "Tab {at} moves to the sidebar");
+            assert_eq!(app.page, page, "Tab {at} keeps the page");
+            press(&mut app, KeyCode::BackTab);
+            assert_eq!(
+                app.focus,
+                Focus::Library,
+                "BackTab {at} returns to the page"
+            );
         }
-        // Settings keeps Tab and BackTab for its sections; only `]` is inert there.
+        // Settings has the same keys: Tab and BackTab move focus, and `]` is inert.
         let (mut app, _dir) = fixture();
         draw(&mut app, width, height);
         press_char(&mut app, 'S');
@@ -871,6 +894,9 @@ fn bracket_and_tab_do_nothing_on_a_page_wide_and_narrow() {
             "] opens no queue on Settings at {width}x{height}"
         );
         assert_eq!(app.focus, Focus::Library);
+        assert_eq!(app.page, Page::Settings);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.focus, Focus::Sidebar);
         assert_eq!(app.page, Page::Settings);
     }
 }

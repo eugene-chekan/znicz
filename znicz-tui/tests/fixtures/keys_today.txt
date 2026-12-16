@@ -42,6 +42,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -94,12 +96,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -176,6 +175,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -228,12 +229,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -310,6 +308,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -362,12 +362,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -429,6 +426,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -496,12 +495,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -573,6 +569,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -630,12 +628,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -701,6 +696,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -764,12 +761,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -804,19 +798,16 @@ filter "o": Devices, Playback, Navigation, Library, Queue, Playlists, Playlist v
 filter "": 13
 == Settings
 title: Settings
-hints: Enter change | Enter | KeyModifiers(0x0); h/l choose | Char('h') | KeyModifiers(0x0); Tab next tab | Tab | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+hints: Enter change | Enter | KeyModifiers(0x0); h/l choose | Char('h') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 help: Settings
   Enter / Space | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Playback
   Space | play / pause
@@ -843,6 +834,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -936,22 +929,10 @@ help: Spotify [dim]
   O | leave Spotify mode
 filter "o": Settings, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Stage, Messages, Help, Spotify
 filter "": 13
-== SettingsTabs
-title: Settings
-hints: ←/→ tab | Right | KeyModifiers(0x0); ↓ rows | Down | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+== Sidebar
+title: none
+hints: Enter open | Enter | KeyModifiers(0x0); j/k move | Char('j') | KeyModifiers(0x0); Esc back | Esc | KeyModifiers(0x0)
 more: ? more
-help: Settings
-  Enter / Space | change
-  Enter on a slider | type a value
-  h / l | choose
-  d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
-  Login: c | copy the login URL
-  Login: Enter | paste the redirect address
-  Login: Esc | cancel the login
-  ↑ on the first row | tab bar
-  Esc | close
 help: Playback
   Space | play / pause
   s | stop
@@ -977,6 +958,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1039,6 +1022,15 @@ help: Devices [dim]
   Enter | use this output device
   r | rescan devices
   Esc | close
+help: Settings [dim]
+  Enter / Space | change
+  Enter on a slider | type a value
+  h / l | choose
+  d | remove folder
+  Login: c | copy the login URL
+  Login: Enter | paste the redirect address
+  Login: Esc | cancel the login
+  Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
@@ -1068,7 +1060,7 @@ help: Spotify [dim]
   A / L / F / U / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
-filter "o": Settings, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Stage, Messages, Help, Spotify
+filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
 filter "": 13
 == SettingsPrompt
 title: Settings
@@ -1079,12 +1071,9 @@ help: Settings
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Playback
   Space | play / pause
@@ -1111,6 +1100,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1213,12 +1204,9 @@ help: Settings
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Playback
   Space | play / pause
@@ -1245,6 +1233,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1369,6 +1359,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1436,12 +1428,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Messages [dim]
   C | clear the history
@@ -1510,6 +1499,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1568,12 +1559,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -1645,6 +1633,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1702,12 +1692,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -1769,6 +1756,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1836,12 +1825,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -1912,6 +1898,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -1970,12 +1958,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2040,6 +2025,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -2107,12 +2094,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2171,6 +2155,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -2238,12 +2224,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2305,6 +2288,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -2372,12 +2357,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2439,6 +2421,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -2506,12 +2490,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2575,6 +2556,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -2642,12 +2625,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2707,6 +2687,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -2774,12 +2756,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2863,6 +2842,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -2930,12 +2911,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -2997,6 +2975,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -3064,12 +3044,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -3131,6 +3108,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -3198,12 +3177,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -3265,6 +3241,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -3332,12 +3310,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -3399,6 +3374,8 @@ help: Playback
   ? | this help
   q | quit TUI
 help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
   j / ↓ | down
   k / ↑ | up
   h / l | left / right: column, level, back / into
@@ -3466,12 +3443,9 @@ help: Settings [dim]
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Tab / Shift-Tab | next / previous tab
-  1–6 | go to a tab
   Login: c | copy the login URL
   Login: Enter | paste the redirect address
   Login: Esc | cancel the login
-  ↑ on the first row | tab bar
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse

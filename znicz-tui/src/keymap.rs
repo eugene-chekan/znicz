@@ -111,13 +111,11 @@ pub enum Action {
     SettingsPrevious,
     SettingsNext,
     SettingsRemoveFolder,
-    NextTab,
-    PreviousTab,
-    GoToTab(u8),
-    FocusRows,
     LoginCopy,
     LoginPaste,
     LoginCancel,
+    // Sidebar
+    SidebarOpen,
     // Spotify
     SpotifyActivate,
     SpotifyOpen,
@@ -214,7 +212,7 @@ pub const KEY_CONTEXTS: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -249,7 +247,7 @@ const CTRL_C_CONTEXTS: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::SettingsPrompt,
     Context::Stage,
@@ -298,7 +296,7 @@ const GLOBAL: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -348,7 +346,7 @@ const GLOBAL_NO_SPOTIFY_DEVICES: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -366,7 +364,7 @@ const NO_SPOTIFY: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -374,22 +372,24 @@ const NO_SPOTIFY: &[Context] = &[
     Context::Radio,
     Context::Messages,
 ];
-/// Global keys without the Settings contexts (Tab is the tab bar there). Devices
-/// is out too: its page takes no Tab focus moves, so Tab does nothing there.
-/// Spotify takes no Tab: its browser has one column, and its other contexts ignore it.
-const NO_SETTINGS: &[Context] = &[
+/// Where Tab and Shift-Tab move focus between the sidebar and the main area. Stage has
+/// no sidebar, and Spotify's stage, queue and device list take no Tab.
+const TAB_FOCUS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
-    Context::Stage,
+    Context::Devices,
+    Context::Settings,
+    Context::Sidebar,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
+    Context::SpotifyBrowse,
 ];
-/// Plain Left/Right seek here. Settings takes them for its rows, and its tab bar for tabs.
+/// Plain Left/Right seek here. Settings takes them for its rows.
 /// The Spotify device list takes neither.
-const NO_SETTINGS_TABS: &[Context] = &[
+const NO_SETTINGS_ROWS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
@@ -412,7 +412,7 @@ const NO_PLAYLISTS_RADIO: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Messages,
@@ -427,7 +427,7 @@ const NO_DEVICES_RADIO: &[Context] = &[
     Context::LibraryTree,
     Context::Queue,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -442,7 +442,7 @@ const NO_BROWSE_QUEUE: &[Context] = &[
     Context::LibraryTree,
     Context::Queue,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -453,6 +453,7 @@ const NO_BROWSE_QUEUE: &[Context] = &[
 /// Dispatch-only: `Space` plays or pauses where its hint is not shown. The login
 /// panel passes it on, so it reaches the playback keys.
 const SPACE_DISPATCH: &[Context] = &[
+    Context::Sidebar,
     Context::Queue,
     Context::Devices,
     Context::Playlists,
@@ -469,17 +470,18 @@ const NEXT_DISPATCH: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Messages,
 ];
-/// `j`, `k`, `g`, `G`, Up and Down: the list panes, help (which scrolls with them),
-/// Spotify's browser, and Settings, where Up on the first row is the tab bar's and is
-/// taken first. The Spotify device list has its own `j`, `k`, Up and Down entries.
+/// `j`, `k`, `g`, `G`, Up and Down: the list panes, the sidebar, help (which scrolls
+/// with them), Spotify's browser, and Settings. The Spotify device list has its own
+/// `j`, `k`, Up and Down entries.
 const NAV_HELP: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
+    Context::Sidebar,
     Context::Playlists,
     Context::PlaylistView,
     Context::PlaylistPicker,
@@ -520,7 +522,6 @@ const NAV_PAGE: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
     Context::SettingsLogin,
     Context::Playlists,
     Context::PlaylistView,
@@ -536,7 +537,7 @@ const TOGGLE_STAGE_DISPATCH: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Playlists,
     Context::PlaylistView,
@@ -551,7 +552,7 @@ const OPEN_DISPATCH: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -568,7 +569,7 @@ const MESSAGES_DISPATCH: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -599,7 +600,6 @@ const NAV_CTRL: &[Context] = &[
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
     Context::SettingsLogin,
     Context::SettingsPrompt,
     Context::Playlists,
@@ -633,7 +633,7 @@ pub const TABLE: &[Entry] = &[
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('='), Action::VolumeUp, None, None),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('-'), Action::VolumeDown, None, None),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('_'), Action::VolumeDown, None, None),
-    ent(NO_SETTINGS_TABS, key(KeyCode::Left), Action::SeekBackward5, None, None),
+    ent(NO_SETTINGS_ROWS, key(KeyCode::Left), Action::SeekBackward5, None, None),
     ent(GLOBAL_ARROWS, with(KeyCode::Left, KeyModifiers::SHIFT), Action::SeekBackward30, None, None),
     ent(PAN_ARROWS, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
     ent(NAV_HELP, ch('G'), Action::Last, None, None),
@@ -681,7 +681,7 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch('F'), Action::AddFolder, Some("F add folder"), row(LIBRARY_G, "F", "add a music folder")),
     ent(LIB, ch('U'), Action::RescanLibrary, None, row(LIBRARY_G, "U", "rescan music folders")),
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(LIBRARY_G, "Esc", "drop marks, or back one browse level")),
-    ent(NO_SETTINGS_TABS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
+    ent(NO_SETTINGS_ROWS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
     ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
@@ -689,10 +689,10 @@ pub const TABLE: &[Entry] = &[
     ent(NO_DEVICES_RADIO, ch('r'), Action::ReloadList, None, row(PLAYBACK_G, "r", "reload list")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
     ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
-    ent(NO_SETTINGS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next column, or library ↔ queue")),
-    ent(NO_SETTINGS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous column / queue focus")),
+    ent(TAB_FOCUS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next column, or library ↔ queue")),
+    ent(TAB_FOCUS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous column / queue focus")),
     // Some terminals send BackTab without the Shift flag.
-    ent(NO_SETTINGS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
+    ent(TAB_FOCUS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
     ent(PAN_ARROWS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
     ent(STAGE_BOTH, ch('v'), Action::ToggleStage, Some("v browse"), row(PLAYBACK_G, "v / i", "now playing (stage)")),
     // Same key and action as the Playback `]` row; split so this hint sits after `v`.
@@ -726,13 +726,22 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Devices], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(DEVICES_G, "Esc", "close")),
     ent(&[Context::SpotifyDevices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), None),
     ent(&[Context::SpotifyDevices], key(KeyCode::Esc), Action::Close, Some("Esc close"), None),
+    // The sidebar: Enter and `l` open the entry and focus the main area; `j`/`k` move the
+    // cursor and open each entry as it lands (Spotify's entry waits for Enter, `l` or `4`).
+    ent(&[Context::Sidebar], key(KeyCode::Enter), Action::SidebarOpen, Some("Enter open"), row(NAV_G, "Enter / l", "open the sidebar entry")),
+    ent(&[Context::Sidebar], ch('l'), Action::SidebarOpen, None, None),
+    ent(&[Context::Sidebar], ch('j'), Action::MoveDown, Some("j/k move"), None),
+    ent(&[Context::Sidebar], key(KeyCode::Down), Action::MoveDown, None, None),
+    ent(&[Context::Sidebar], ch('k'), Action::MoveUp, None, None),
+    ent(&[Context::Sidebar], key(KeyCode::Up), Action::MoveUp, None, None),
+    ent(&[Context::Sidebar], key(KeyCode::Esc), Action::Back, Some("Esc back"), row(NAV_G, "Esc", "back to the main area")),
     // Settings
     // Stands for `Enter / Space`; the table holds Enter only.
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, Some("Enter change"), row(SETTINGS_G, "Enter / Space", "change")),
     // Guarded: the slider's Enter, for the row that takes a typed value.
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, None, row(SETTINGS_G, "Enter on a slider", "type a value")),
-    // Dispatch-only: Space changes a row too; on the tab bar it does nothing.
-    ent(&[Context::Settings, Context::SettingsTabs], ch(' '), Action::SettingsChange, None, None),
+    // Dispatch-only: Space changes a row too.
+    ent(&[Context::Settings], ch(' '), Action::SettingsChange, None, None),
     ent(&[Context::Settings], ch('h'), Action::SettingsPrevious, Some("h/l choose"), row(SETTINGS_G, "h / l", "choose")),
     // Dispatch-only: the arrows choose too; the h / l help row covers them.
     ent(&[Context::Settings], key(KeyCode::Left), Action::SettingsPrevious, None, None),
@@ -744,42 +753,10 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Settings], with(KeyCode::Right, KeyModifiers::SHIFT), Action::SettingsNext, None, None),
     ent(&[Context::Settings], with(KeyCode::Right, KeyModifiers::ALT), Action::SettingsNext, None, None),
     ent(&[Context::Settings], ch('d'), Action::SettingsRemoveFolder, None, row(SETTINGS_G, "d", "remove folder")),
-    ent(&[Context::Settings], key(KeyCode::Tab), Action::NextTab, Some("Tab next tab"), row(SETTINGS_G, "Tab / Shift-Tab", "next / previous tab")),
-    // Dispatch-only: Shift-Tab, sent with or without the SHIFT flag.
-    ent(&[Context::Settings, Context::SettingsTabs], key(KeyCode::BackTab), Action::PreviousTab, None, None),
-    ent(&[Context::Settings, Context::SettingsTabs], with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::PreviousTab, None, None),
-    // Stands for `1–6`; key 1 carries the help row, and the other digits are dispatch-only.
-    ent(&[Context::Settings], ch('1'), Action::GoToTab(1), None, row(SETTINGS_G, "1–6", "go to a tab")),
-    ent(&[Context::Settings, Context::SettingsTabs], ch('2'), Action::GoToTab(2), None, None),
-    ent(&[Context::Settings, Context::SettingsTabs], ch('3'), Action::GoToTab(3), None, None),
-    ent(&[Context::Settings, Context::SettingsTabs], ch('4'), Action::GoToTab(4), None, None),
-    ent(&[Context::Settings, Context::SettingsTabs], ch('5'), Action::GoToTab(5), None, None),
-    ent(&[Context::Settings, Context::SettingsTabs], ch('6'), Action::GoToTab(6), None, None),
-    ent(&[Context::SettingsTabs], ch('1'), Action::GoToTab(1), None, None),
     ent(&[Context::SettingsLogin], ch('c'), Action::LoginCopy, Some("c copy URL"), row(SETTINGS_G, "Login: c", "copy the login URL")),
     ent(&[Context::SettingsLogin], key(KeyCode::Enter), Action::LoginPaste, Some("Enter paste"), row(SETTINGS_G, "Login: Enter", "paste the redirect address")),
     ent(&[Context::SettingsLogin], key(KeyCode::Esc), Action::LoginCancel, Some("Esc cancel"), row(SETTINGS_G, "Login: Esc", "cancel the login")),
-    // Stands for the first-row tab bar jump; the handler focuses the tab bar on the first row.
-    ent(&[Context::Settings], key(KeyCode::Up), Action::MoveUp, None, row(SETTINGS_G, "↑ on the first row", "tab bar")),
-    // Dispatch-only: Tab, and the tab bar's arrows and h / l, which step one tab and stop at the ends.
-    ent(&[Context::SettingsTabs], key(KeyCode::Tab), Action::NextTab, None, None),
-    ent(&[Context::SettingsTabs], key(KeyCode::Left), Action::PreviousTab, None, None),
-    ent(&[Context::SettingsTabs], ch('h'), Action::PreviousTab, None, None),
-    ent(&[Context::SettingsTabs], key(KeyCode::Right), Action::NextTab, Some("←/→ tab"), None),
-    // Dispatch-only: Shift and Alt arrows step the tab bar as the plain arrows do.
-    ent(&[Context::SettingsTabs], with(KeyCode::Left, KeyModifiers::SHIFT), Action::PreviousTab, None, None),
-    ent(&[Context::SettingsTabs], with(KeyCode::Left, KeyModifiers::ALT), Action::PreviousTab, None, None),
-    ent(&[Context::SettingsTabs], with(KeyCode::Right, KeyModifiers::SHIFT), Action::NextTab, None, None),
-    ent(&[Context::SettingsTabs], with(KeyCode::Right, KeyModifiers::ALT), Action::NextTab, None, None),
-    ent(&[Context::SettingsTabs], ch('l'), Action::NextTab, None, None),
-    ent(&[Context::SettingsTabs], key(KeyCode::Down), Action::FocusRows, Some("↓ rows"), None),
-    ent(&[Context::SettingsTabs], ch('j'), Action::FocusRows, None, None),
-    ent(&[Context::SettingsTabs], key(KeyCode::Enter), Action::FocusRows, None, None),
-    // Dispatch-only: Up, k, Space and d do nothing on the tab bar; the handler consumes them there.
-    ent(&[Context::SettingsTabs], key(KeyCode::Up), Action::MoveUp, None, None),
-    ent(&[Context::SettingsTabs], ch('k'), Action::MoveUp, None, None),
-    ent(&[Context::SettingsTabs], ch('d'), Action::SettingsRemoveFolder, None, None),
-    ent(&[Context::Settings, Context::SettingsTabs], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(SETTINGS_G, "Esc", "close")),
+    ent(&[Context::Settings], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(SETTINGS_G, "Esc", "close")),
     // Playlists
     ent(&[Context::Playlists], key(KeyCode::Enter), Action::PlaylistPlay, Some("Enter play"), row(PLAYLISTS_G, "Enter", "clear the queue and play")),
     ent(&[Context::Playlists], ch('o'), Action::PlaylistOpen, None, row(PLAYLISTS_G, "o", "open the playlist's rows")),
@@ -907,14 +884,10 @@ pub const TABLE: &[Entry] = &[
 /// Entries are keyed on `KeyCode` alone, so `(Settings, Left)` also covers
 /// Shift-← and Alt-← in that context.
 pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[
-    // Settings: Space and ←/→ change the value or switch the tab; playback is not bound here.
+    // Settings: Space and ←/→ change the value; playback is not bound here.
     (Context::Settings, KeyCode::Char(' ')),
     (Context::Settings, KeyCode::Left),
     (Context::Settings, KeyCode::Right),
-    // Settings tab bar: ←/→ switch tabs. Space is consumed and does nothing there (the bar has no value), so playback does not run either.
-    (Context::SettingsTabs, KeyCode::Char(' ')),
-    (Context::SettingsTabs, KeyCode::Left),
-    (Context::SettingsTabs, KeyCode::Right),
     // Playlists page: `n` is new and `e` is rename; Next and Repeat are not bound there.
     (Context::Playlists, KeyCode::Char('n')),
     (Context::Playlists, KeyCode::Char('e')),
@@ -1573,15 +1546,14 @@ mod tests {
 
     #[test]
     fn devices_has_no_entry_for_keys_that_do_nothing_there() {
-        // h, l, ] and Tab are consumed under the popup but change nothing there.
-        for code in [
-            KeyCode::Char('h'),
-            KeyCode::Char('l'),
-            KeyCode::Char(']'),
-            KeyCode::Tab,
-        ] {
+        // h, l and ] do nothing on the Devices page; Tab moves focus to the sidebar.
+        for code in [KeyCode::Char('h'), KeyCode::Char('l'), KeyCode::Char(']')] {
             assert_eq!(action_for(Context::Devices, press(code)), None, "{code:?}");
         }
+        assert_eq!(
+            action_for(Context::Devices, press(KeyCode::Tab)),
+            Some(Action::FocusNext)
+        );
         assert_eq!(
             action_for(Context::Devices, press(KeyCode::Char('j'))),
             Some(Action::MoveDown)
@@ -1589,14 +1561,15 @@ mod tests {
     }
 
     #[test]
-    fn settings_enter_changes_and_digits_go_to_a_tab() {
+    fn settings_enter_changes_the_row() {
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Enter)),
             Some(Action::SettingsChange)
         );
+        // Digits no longer switch sections; the sidebar moves to them.
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Char('3'))),
-            Some(Action::GoToTab(3))
+            None
         );
     }
 
@@ -1634,7 +1607,7 @@ mod tests {
 
     #[test]
     fn settings_arrows_with_shift_or_alt_act_as_the_plain_arrows() {
-        for context in [Context::Settings, Context::SettingsTabs] {
+        for context in [Context::Settings] {
             for (plain, shifted, alted) in [
                 (KeyCode::Right, shift(KeyCode::Right), alt(KeyCode::Right)),
                 (KeyCode::Left, shift(KeyCode::Left), alt(KeyCode::Left)),
@@ -1664,8 +1637,8 @@ mod tests {
     }
 
     #[test]
-    fn settings_rows_and_tab_bar_keys_come_from_the_table() {
-        // Rows: Space, the arrows and h/l change a value; Up and k reach the tab bar.
+    fn settings_rows_and_sidebar_keys_come_from_the_table() {
+        // Rows: Space, the arrows and h/l change a value; Up and k move between rows.
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Char(' '))),
             Some(Action::SettingsChange)
@@ -1690,71 +1663,60 @@ mod tests {
             action_for(Context::Settings, press(KeyCode::Char('d'))),
             Some(Action::SettingsRemoveFolder)
         );
-        // Tab and Shift-Tab switch tabs; some terminals send BackTab with SHIFT, some without.
+        // Tab and Shift-Tab move focus; some terminals send BackTab with SHIFT, some without.
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Tab)),
-            Some(Action::NextTab)
+            Some(Action::FocusNext)
         );
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::BackTab)),
-            Some(Action::PreviousTab)
+            Some(Action::FocusPrevious)
         );
         assert_eq!(
             action_for(Context::Settings, shift(KeyCode::BackTab)),
-            Some(Action::PreviousTab)
+            Some(Action::FocusPrevious)
+        );
+        // The sidebar: j and k move its cursor, Enter and l open the entry, Esc gives focus back.
+        assert_eq!(
+            action_for(Context::Sidebar, press(KeyCode::Char('j'))),
+            Some(Action::MoveDown)
         );
         assert_eq!(
-            action_for(Context::Settings, press(KeyCode::Char('6'))),
-            Some(Action::GoToTab(6))
-        );
-        // Tab bar: the arrows and h/l move one tab, j and Down go to the rows.
-        assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Left)),
-            Some(Action::PreviousTab)
+            action_for(Context::Sidebar, press(KeyCode::Down)),
+            Some(Action::MoveDown)
         );
         assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Char('h'))),
-            Some(Action::PreviousTab)
-        );
-        assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Right)),
-            Some(Action::NextTab)
-        );
-        assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Char('l'))),
-            Some(Action::NextTab)
-        );
-        assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Down)),
-            Some(Action::FocusRows)
-        );
-        assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Char('j'))),
-            Some(Action::FocusRows)
-        );
-        assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Enter)),
-            Some(Action::FocusRows)
-        );
-        assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Up)),
+            action_for(Context::Sidebar, press(KeyCode::Char('k'))),
             Some(Action::MoveUp)
         );
         assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Char('k'))),
+            action_for(Context::Sidebar, press(KeyCode::Up)),
             Some(Action::MoveUp)
         );
         assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Tab)),
-            Some(Action::NextTab)
+            action_for(Context::Sidebar, press(KeyCode::Enter)),
+            Some(Action::SidebarOpen)
         );
         assert_eq!(
-            action_for(Context::SettingsTabs, shift(KeyCode::BackTab)),
-            Some(Action::PreviousTab)
+            action_for(Context::Sidebar, press(KeyCode::Char('l'))),
+            Some(Action::SidebarOpen)
         );
         assert_eq!(
-            action_for(Context::SettingsTabs, press(KeyCode::Char('6'))),
-            Some(Action::GoToTab(6))
+            action_for(Context::Sidebar, press(KeyCode::Esc)),
+            Some(Action::Back)
+        );
+        assert_eq!(
+            action_for(Context::Sidebar, press(KeyCode::Tab)),
+            Some(Action::FocusNext)
+        );
+        assert_eq!(
+            action_for(Context::Sidebar, shift(KeyCode::BackTab)),
+            Some(Action::FocusPrevious)
+        );
+        // Digits are not section keys: the sidebar takes them, and they do nothing.
+        assert_eq!(
+            action_for(Context::Sidebar, press(KeyCode::Char('6'))),
+            None
         );
     }
 
@@ -1922,10 +1884,13 @@ mod tests {
         }
         assert_eq!(
             action_for(c, press(KeyCode::Tab)),
-            None,
-            "Tab has nowhere to go"
+            Some(Action::FocusNext),
+            "Tab moves focus to the sidebar"
         );
-        assert_eq!(action_for(c, press(KeyCode::BackTab)), None);
+        assert_eq!(
+            action_for(c, press(KeyCode::BackTab)),
+            Some(Action::FocusPrevious)
+        );
     }
 
     #[test]
@@ -2087,9 +2052,8 @@ mod tests {
     }
 
     #[test]
-    fn spotify_contexts_take_no_tab_keys() {
+    fn spotify_stage_queue_and_devices_take_no_tab_keys() {
         for c in [
-            Context::SpotifyBrowse,
             Context::SpotifyStage,
             Context::SpotifyQueue,
             Context::SpotifyDevices,

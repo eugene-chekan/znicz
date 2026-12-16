@@ -19,7 +19,7 @@ const ALL_CONTEXTS: [Context; 26] = [
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsPrompt,
     Context::SettingsLogin,
     Context::Stage,

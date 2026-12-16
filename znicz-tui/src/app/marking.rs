@@ -120,7 +120,7 @@ impl App {
         }
         let had_marks = match self.focus {
             Focus::Queue => !self.queue_marks.is_empty(),
-            Focus::Library => !self.library_marks.is_empty(),
+            Focus::Library | Focus::Sidebar => !self.library_marks.is_empty(),
         };
         self.clear_focused_marks_now();
         had_marks
@@ -174,7 +174,7 @@ impl App {
         }
         let count = match self.focus {
             Focus::Queue => self.queue_marks.len(),
-            Focus::Library => self.library_marks.len(),
+            Focus::Library | Focus::Sidebar => self.library_marks.len(),
         };
         (count > 0).then(|| FooterLabel {
             text: format!("{count} marked · X clear"),

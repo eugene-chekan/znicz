@@ -26,8 +26,8 @@ pub enum Context {
     Queue,
     Devices,
     Settings,
-    /// Settings with the tab bar focused.
-    SettingsTabs,
+    /// The sidebar has keyboard focus, on Browse with no popup: `j`/`k` move its cursor.
+    Sidebar,
     /// Settings with a slider's typed value open: keys type, Enter saves.
     SettingsPrompt,
     /// Settings with the Spotify login panel open: `c`, Enter and Esc are the panel's.
@@ -125,10 +125,8 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         Context::FolderPrompt => None,
         Context::Queue => Some("Queue"),
         Context::Devices => Some("Devices"),
-        Context::Settings
-        | Context::SettingsTabs
-        | Context::SettingsPrompt
-        | Context::SettingsLogin => Some("Settings"),
+        Context::Settings | Context::SettingsPrompt | Context::SettingsLogin => Some("Settings"),
+        Context::Sidebar => None,
         Context::Stage => Some("Stage"),
         Context::Playlists => Some("Playlists"),
         Context::PlaylistView => Some("Playlist view"),
@@ -264,7 +262,7 @@ mod tests {
         Context::Queue,
         Context::Devices,
         Context::Settings,
-        Context::SettingsTabs,
+        Context::Sidebar,
         Context::SettingsPrompt,
         Context::SettingsLogin,
         Context::Stage,
