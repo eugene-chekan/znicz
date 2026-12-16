@@ -18,11 +18,12 @@ pub enum Page {
 }
 
 impl App {
-    /// A page's key: close `page` if it is open with nothing over it, otherwise open it.
+    /// A page's key: close `page` if it is shown with nothing over it, otherwise open it.
+    /// A page hidden under Stage or Spotify mode is not shown, so its key shows it again.
     /// Over the page a popup such as the default-output chooser takes the key: `S`
     /// then goes back to Settings rather than closing it.
     pub(crate) fn toggle_page(&mut self, page: Page) {
-        if self.page == page && self.modal == Modal::None {
+        if self.shown_page() == page && self.modal == Modal::None {
             self.close_page();
         } else {
             self.open_page(page);
@@ -173,6 +174,43 @@ mod tests {
         assert!(!app.in_spotify_mode());
         assert_eq!(app.shown_page(), Page::Devices);
         assert_eq!(app.focus, Focus::Library);
+    }
+
+    #[test]
+    fn the_page_key_in_stage_over_its_page_shows_it_in_browse() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, View::Stage);
+        assert_eq!(app.shown_page(), Page::Library, "Stage covers the page");
+        press(&mut app, KeyCode::Char('P'));
+        assert_eq!(app.view, View::Browse);
+        assert_eq!(app.page, Page::Playlists);
+        assert_eq!(app.shown_page(), Page::Playlists);
+    }
+
+    #[test]
+    fn the_page_key_in_spotify_mode_over_its_page_leaves_the_mode_and_shows_it() {
+        use znicz_core::{SpotifyLogin, SpotifyState};
+        let mut app = app();
+        app.spotify_state = SpotifyState {
+            login: SpotifyLogin::LoggedIn,
+            ..SpotifyState::default()
+        };
+        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('i'));
+        press(&mut app, KeyCode::Char('O'));
+        press(&mut app, KeyCode::Char('i'));
+        assert!(app.in_spotify_mode());
+        assert_eq!(
+            app.page,
+            Page::Playlists,
+            "the page is hidden under the mode"
+        );
+        press(&mut app, KeyCode::Char('P'));
+        assert!(!app.in_spotify_mode());
+        assert_eq!(app.page, Page::Playlists);
+        assert_eq!(app.shown_page(), Page::Playlists);
     }
 
     #[test]
