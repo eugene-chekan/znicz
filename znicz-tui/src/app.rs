@@ -1162,10 +1162,15 @@ impl App {
 
     /// A page takes the main area again (Stage or Spotify mode has closed): it takes the
     /// focus, and the queue and the narrow drawer close, as `open_page` leaves them.
+    /// Settings' rows are rebuilt, since the library's folders may have changed while
+    /// the page was covered (the poll only refreshes them while the page is shown).
     pub(crate) fn page_shown_again(&mut self) {
         if self.page != Page::Library && self.shown_page() == self.page {
             self.close_queue();
             self.mirror_wide_focus();
+            if self.page == Page::Settings {
+                self.refresh_settings_rows();
+            }
         }
     }
 
@@ -1409,6 +1414,14 @@ impl App {
                 self.playlist_prompt = None;
                 self.radio_prompt = None;
             }
+            return;
+        }
+        // A Settings question is a popup over its page: a click in its box takes
+        // nothing, so the rows under it keep their cursor and the question stays. Its X
+        // cancels it (above).
+        if (self.settings_confirm.is_some() || self.spotify_confirm.is_some())
+            && self.hits.overlay.is_some_and(|r| point_in(r, column, row))
+        {
             return;
         }
         // The sidebar opens its entries even with a popup up, unless the popup covers

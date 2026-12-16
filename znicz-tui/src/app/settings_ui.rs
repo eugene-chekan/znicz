@@ -778,6 +778,7 @@ pub(crate) mod tests {
         });
     }
 
+    use crate::app::View;
     use crate::settings::{Row, SettingsValues, Tab};
     use crate::theme;
     use crate::tui_config::{CoverSize, LibraryLayout};
@@ -1381,6 +1382,61 @@ pub(crate) mod tests {
             [LibraryOp::RemoveFolder { path }] if path == Path::new("/music/a")
         ));
         assert_eq!(app.page, Page::Settings);
+    }
+
+    #[test]
+    fn a_click_inside_a_settings_confirmation_keeps_the_question() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = [
+            "/music/a", "/music/b", "/music/c", "/music/d", "/music/e", "/music/f",
+        ];
+        let (mut app, host) = host_app(&dir, &folders);
+        press(&mut app, KeyCode::Char('S'));
+        select(&mut app, Row::Folder(PathBuf::from("/music/a")));
+        press(&mut app, KeyCode::Char('d'));
+        screen_rows(&mut app);
+        let popup = app.hits.overlay.expect("the question is a popup");
+        // A point in the popup that is also a row of the page under it, past the cursor's.
+        let rows = app.hits.page_list.expect("the page has rows").inner;
+        let on_row = popup.intersection(rows);
+        assert!(
+            on_row.width > 0 && on_row.height > 0,
+            "the popup covers a row"
+        );
+        let index = app.hits.page_list.expect("rows").offset + usize::from(on_row.y - rows.y);
+        assert!(index < app.settings_rows.len(), "the click lands on a row");
+
+        click(&mut app, on_row.x, on_row.y);
+
+        assert!(
+            app.settings_confirm.is_some(),
+            "a click inside the question keeps it"
+        );
+        assert!(sent(&host).is_empty());
+
+        let close = app.hits.close.expect("the popup has its X");
+        click(&mut app, close.x, close.y);
+        assert!(app.settings_confirm.is_none(), "the X cancels the question");
+        assert!(sent(&host).is_empty());
+    }
+
+    #[test]
+    fn the_settings_rows_catch_up_when_stage_shows_the_page_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _host) = host_app(&dir, &["/music/a"]);
+        press(&mut app, KeyCode::Char('S'));
+        select(&mut app, Row::Folder(PathBuf::from("/music/a")));
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, View::Stage);
+        app.library_status.folders.push(PathBuf::from("/music/b"));
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, View::Browse);
+        assert_eq!(app.shown_page(), Page::Settings);
+        assert!(
+            app.settings_rows
+                .contains(&Row::Folder(PathBuf::from("/music/b"))),
+            "the folder added under Stage is listed when Settings shows again"
+        );
     }
 
     #[test]
