@@ -17,7 +17,7 @@ use crate::footer_hits::FooterLabel;
 use crate::keymap::{self, Action};
 use crate::marks::Marks;
 
-/// The playlist the Playlists overlay is showing the rows of.
+/// The playlist the Playlists page is showing the rows of.
 pub(crate) struct PlaylistView {
     /// The name as the list shows it: the title of the view.
     pub(crate) name: String,
@@ -74,10 +74,10 @@ impl App {
     }
 
     /// Keys while the view is open. Returns whether `key` was one of them;
-    /// movement keys fall through to the overlay's usual cursor.
+    /// movement keys fall through to the page's usual cursor.
     pub(super) fn on_playlist_view_key(&mut self, key: KeyEvent) -> bool {
         let Some(action) = keymap::action_for(self.context(), key) else {
-            // Overlay prompts (new, edit, copy) and open are not for the view's rows,
+            // Page prompts (new, edit, copy) and open are not for the view's rows,
             // so the view takes them without acting. No table entry says so.
             return key.modifiers.is_empty()
                 && matches!(key.code, KeyCode::Char('n' | 'e' | 'c' | 'o'));
@@ -99,7 +99,7 @@ impl App {
     }
 
     /// Esc while the view is open: drops its marks, else closes the view.
-    /// Always handles Esc, so the overlay itself is not closed by it.
+    /// Always handles Esc, so the page itself is not closed by it.
     pub(super) fn on_playlist_view_esc(&mut self) -> bool {
         let Some(view) = self.playlist_view.as_mut() else {
             return false;

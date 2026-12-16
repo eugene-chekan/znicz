@@ -478,8 +478,8 @@ pub struct Values<'a> {
     pub bit_perfect_changed: bool,
     /// The configured protocol is one the terminal did not report.
     pub protocol_unsupported: bool,
-    /// The cover settings the Stage behind the modal still shows; a cover row
-    /// whose value differs applies when the modal closes.
+    /// The cover settings the Stage behind the Settings page still shows; a cover row
+    /// whose value differs applies when the page closes.
     pub stage_shows: Option<&'a TuiConfig>,
     /// `[audio.fade]` as the player has it.
     pub fades: FadeTimes,
@@ -638,7 +638,7 @@ pub(crate) fn step<T: Clone + PartialEq>(all: &[T], current: &T, forward: bool, 
     all[j].clone()
 }
 
-/// A cover row whose value the Stage behind the modal does not show yet.
+/// A cover row whose value the Stage behind the Settings page does not show yet.
 fn applies_on_close(row: &Row, v: &Values) -> bool {
     let Some(shown) = v.stage_shows else {
         return false;

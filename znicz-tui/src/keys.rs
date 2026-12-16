@@ -34,7 +34,7 @@ pub enum Context {
     SettingsLogin,
     Stage,
     Playlists,
-    /// The rows of one saved playlist, open in the Playlists overlay (`o`).
+    /// The rows of one saved playlist, open on the Playlists page (`o`).
     PlaylistView,
     /// The `L` picker of saved playlists.
     PlaylistPicker,

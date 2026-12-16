@@ -1,4 +1,4 @@
-//! The Spotify rows of the Settings modal: the `[spotify]` section as the file
+//! The Spotify rows of the Settings page: the `[spotify]` section as the file
 //! holds it, the client ID, port and playback device rows, and what each one
 //! sends to the player. A child of `settings_ui`, which keeps the save path.
 

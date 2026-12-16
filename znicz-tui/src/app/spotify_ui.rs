@@ -1,4 +1,4 @@
-//! The Spotify rows of the Settings modal: the status poll, the worker's
+//! The Spotify rows of the Settings page: the status poll, the worker's
 //! replies, the account and device actions, and the login panel. A second
 //! `impl App` beside `settings_ui.rs`.
 
@@ -549,7 +549,7 @@ pub(crate) mod tests {
     }
 
     fn open_spotify_tab(app: &mut App) {
-        app.toggle_settings_modal();
+        app.toggle_page(crate::app::Page::Settings);
         app.set_settings_tab(crate::settings::Tab::Spotify);
     }
 

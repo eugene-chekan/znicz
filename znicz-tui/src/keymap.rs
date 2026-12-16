@@ -375,7 +375,7 @@ const NO_SPOTIFY: &[Context] = &[
     Context::Messages,
 ];
 /// Global keys without the Settings contexts (Tab is the tab bar there). Devices
-/// is out too: its popup blocks Tab's focus moves, so Tab does nothing there.
+/// is out too: its page takes no Tab focus moves, so Tab does nothing there.
 /// Spotify takes no Tab: its browser has one column, and its other contexts ignore it.
 const NO_SETTINGS: &[Context] = &[
     Context::Library,
@@ -915,10 +915,10 @@ pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[
     (Context::SettingsTabs, KeyCode::Char(' ')),
     (Context::SettingsTabs, KeyCode::Left),
     (Context::SettingsTabs, KeyCode::Right),
-    // Playlists overlay: `n` is new and `e` is rename; Next and Repeat are not bound there.
+    // Playlists page: `n` is new and `e` is rename; Next and Repeat are not bound there.
     (Context::Playlists, KeyCode::Char('n')),
     (Context::Playlists, KeyCode::Char('e')),
-    // Radio overlay: `n` is new and `e` is edit; Next and Repeat are not bound there.
+    // Radio page: `n` is new and `e` is edit; Next and Repeat are not bound there.
     (Context::Radio, KeyCode::Char('n')),
     (Context::Radio, KeyCode::Char('e')),
     // Spotify browser, stage and queue: `s` is refused with a toast (Space pauses); Stop is not bound in Spotify.
@@ -1862,7 +1862,7 @@ mod tests {
         assert_eq!(
             action_for(Context::SpotifyBrowse, press(KeyCode::Char('P'))),
             Some(Action::OpenPlaylists),
-            "P stays the playlists modal"
+            "P stays the playlists page key"
         );
     }
 

@@ -176,6 +176,36 @@ mod tests {
     }
 
     #[test]
+    fn closing_the_spotify_device_list_keeps_the_page_under_spotify_mode() {
+        use znicz_core::{SpotifyLogin, SpotifyState};
+        let mut app = app();
+        app.spotify_state = SpotifyState {
+            login: SpotifyLogin::LoggedIn,
+            ..SpotifyState::default()
+        };
+        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('i'));
+        press(&mut app, KeyCode::Char('O'));
+        press(&mut app, KeyCode::Char('i'));
+        assert!(app.in_spotify_mode());
+        press(&mut app, KeyCode::Char(','));
+        assert_eq!(app.modal, Modal::SpotifyDevices);
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.modal, Modal::None);
+        assert_eq!(
+            app.page,
+            Page::Devices,
+            "Esc on the device list keeps the page"
+        );
+        press(&mut app, KeyCode::Char('O'));
+        assert_eq!(
+            app.shown_page(),
+            Page::Devices,
+            "leaving Spotify mode shows the page"
+        );
+    }
+
+    #[test]
     fn close_all_modals_ends_on_the_library_page() {
         let mut app = app();
         press(&mut app, KeyCode::Char('P'));

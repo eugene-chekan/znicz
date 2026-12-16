@@ -407,7 +407,7 @@ pub struct App {
     pub config_problem: Option<ConfigProblem>,
     /// The notice that a broken config file now parses was shown this run.
     pub(crate) config_fixed_told: bool,
-    /// The Settings tab shown. Its rows are rebuilt when the modal opens (folders come from the library status).
+    /// The Settings tab shown. Its rows are rebuilt when the page opens (folders come from the library status).
     pub(crate) settings_tab: Tab,
     pub(crate) settings_rows: Vec<Row>,
     /// Index into `settings_rows`.
@@ -1651,7 +1651,7 @@ impl App {
             return;
         }
 
-        // Named-list overlays steal a/n/e/c/d (and Enter) from the global map
+        // The named-list pages steal a/n/e/c/d (and Enter) from the global map
         // so new/edit are not next/repeat while P or R is open.
         if self.modal == Modal::None
             && self.shown_page() == Page::Playlists
@@ -1961,7 +1961,7 @@ impl App {
             Action::ToggleStage => self.toggle_stage(),
             Action::OpenPlaylists => self.toggle_page(Page::Playlists),
             Action::OpenRadio => self.toggle_page(Page::Radio),
-            Action::OpenSettings => self.toggle_settings_modal(),
+            Action::OpenSettings => self.toggle_page(Page::Settings),
             Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
                 self.toggle_spotify_mode();
             }
@@ -2203,7 +2203,7 @@ impl App {
         }
     }
 
-    /// Close whatever modal is open, tidying what it leaves behind.
+    /// Close the popup that is open. The page under it stays open.
     fn close_modal(&mut self) {
         self.settings_confirm = None;
         self.spotify_confirm = None;
@@ -2220,12 +2220,7 @@ impl App {
             self.modal = Modal::None;
             return;
         }
-        self.leave_messages();
         self.modal = Modal::None;
-        self.playlist_prompt = None;
-        self.playlist_view = None;
-        self.radio_prompt = None;
-        self.page = Page::Library;
     }
 
     /// Closes every popup in the stack, Help and the pickers included, and ends at no popup

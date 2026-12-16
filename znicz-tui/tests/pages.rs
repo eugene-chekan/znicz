@@ -5,7 +5,9 @@ use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
-use znicz_core::{AudioConfig, PlayerHandle, Station, save_stations, spawn_player};
+use znicz_core::{
+    AudioConfig, Command, PlayerHandle, QueueItem, Station, save_stations, spawn_player,
+};
 use znicz_tui::app::{Page, View};
 use znicz_tui::settings::{self, Row, Tab};
 use znicz_tui::views::sidebar::SidebarEntry;
@@ -762,4 +764,175 @@ fn a_click_on_a_row_selects_it_and_never_plays() {
     assert_eq!(app.station_cursor.selected(3), Some(2));
     assert_eq!(app.state().status, status);
     assert!(app.state().current_track.is_none());
+}
+
+/// Queues three files without playing them.
+fn queue_three(app: &mut App) {
+    let items: Vec<QueueItem> = (0..3)
+        .map(|i| QueueItem::file(format!("/music/q{i}.flac")))
+        .collect();
+    app.player
+        .send_blocking(Command::QueueAdd(items))
+        .expect("queue add");
+}
+
+/// An app whose library holds three tracks, in a fresh temporary folder.
+fn library_fixture() -> (App, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut library = znicz_library::Library::open_in_memory().expect("open library");
+    for (path, title) in [
+        ("/music/a1.flac", "So What"),
+        ("/music/a2.flac", "Freddie Freeloader"),
+        ("/music/a3.flac", "Blue in Green"),
+    ] {
+        library
+            .upsert_track_for_test(
+                std::path::Path::new(path),
+                title,
+                Some("Miles".into()),
+                Some("Kind of Blue".into()),
+                None,
+            )
+            .expect("insert track");
+    }
+    let mut app = App::with_library(player(), Some(library));
+    app.stations_path = dir.path().join("stations.toml");
+    app.playlists_dir = dir.path().join("playlists");
+    (app, dir)
+}
+
+#[test]
+fn bracket_and_tab_do_nothing_on_a_page_wide_and_narrow() {
+    for (width, height) in [(120, 40), (80, 24)] {
+        for (page_key, page) in [
+            ('P', Page::Playlists),
+            ('R', Page::Radio),
+            (',', Page::Devices),
+            ('M', Page::Messages),
+        ] {
+            for key in [KeyCode::Char(']'), KeyCode::Tab, KeyCode::BackTab] {
+                let (mut app, _dir) = fixture();
+                draw(&mut app, width, height);
+                press_char(&mut app, page_key);
+                draw(&mut app, width, height);
+                press(&mut app, key);
+                let at = format!("{key:?} on {page:?} at {width}x{height}");
+                assert!(!app.queue_open, "{at} opens no queue");
+                assert_eq!(app.focus, Focus::Library, "{at} keeps the focus");
+                assert_eq!(app.page, page, "{at} keeps the page");
+            }
+        }
+        // Settings keeps Tab and BackTab for its sections; only `]` is inert there.
+        let (mut app, _dir) = fixture();
+        draw(&mut app, width, height);
+        press_char(&mut app, 'S');
+        draw(&mut app, width, height);
+        press(&mut app, KeyCode::Char(']'));
+        assert!(
+            !app.queue_open,
+            "] opens no queue on Settings at {width}x{height}"
+        );
+        assert_eq!(app.focus, Focus::Library);
+        assert_eq!(app.page, Page::Settings);
+    }
+}
+
+#[test]
+fn queue_keys_do_nothing_on_a_page() {
+    for page_key in ['P', 'R', ',', 'M'] {
+        let (mut app, _dir) = fixture();
+        queue_three(&mut app);
+        press_char(&mut app, page_key);
+        let page = app.page;
+        let cursor = app.queue_cursor.selected(3);
+        for key in [KeyCode::Char('C'), KeyCode::Char('j'), KeyCode::Delete] {
+            press(&mut app, key);
+        }
+        let at = format!("{page:?}");
+        assert_eq!(app.state().queue.len(), 3, "{at}: the queue keeps its rows");
+        assert_eq!(
+            app.queue_cursor.selected(3),
+            cursor,
+            "{at}: the queue cursor stays"
+        );
+        assert_eq!(app.page, page, "{at}: the page stays");
+    }
+}
+
+#[test]
+fn a_click_on_a_queue_row_does_nothing_on_a_page() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    queue_three(&mut app);
+    press_char(&mut app, 'R');
+    draw(&mut app, 120, 40);
+    let queue = app.hits.queue.expect("the panel shows the queue");
+    let station_before = app.station_cursor.selected(3);
+    let cursor_before = app.queue_cursor.selected(3);
+    app.on_mouse(click(queue.inner.x + 1, queue.inner.y + 1));
+    assert_eq!(app.queue_cursor.selected(3), cursor_before);
+    assert_eq!(app.focus, Focus::Library);
+    assert_eq!(app.station_cursor.selected(3), station_before);
+}
+
+#[test]
+fn playback_keys_work_over_every_page() {
+    // Space reaches playback on Playlists, Radio, Devices and Messages. An empty queue
+    // makes playback say so, which shows the key got through without an audio device.
+    // Settings binds Space to its own rows, so it is not checked here.
+    for page_key in ['P', 'R', ',', 'M'] {
+        let (mut app, _dir) = fixture();
+        press_char(&mut app, page_key);
+        let page = app.page;
+        press_char(&mut app, ' ');
+        let text = app
+            .toasts
+            .current()
+            .map(|t| t.text.clone())
+            .unwrap_or_default();
+        assert!(
+            text.contains("queue is empty"),
+            "Space reaches playback on {page:?}: {text:?}"
+        );
+        assert_eq!(app.page, page, "the page stays open");
+    }
+    // `n` skips a track on Devices, Messages and Settings. On Playlists and Radio it is
+    // the new-row key, as the keymap has it.
+    for page_key in [',', 'M', 'S'] {
+        let (mut app, _dir) = fixture();
+        queue_three(&mut app);
+        press_char(&mut app, page_key);
+        let page = app.page;
+        press_char(&mut app, 'n');
+        assert_eq!(app.state().queue_position, 1, "n skips a track on {page:?}");
+        assert_eq!(app.page, page, "the page stays open");
+    }
+}
+
+#[test]
+fn library_keys_do_nothing_on_a_page() {
+    for page_key in ['R', ',', 'M', 'S'] {
+        let (mut app, _dir) = library_fixture();
+        press_char(&mut app, page_key);
+        let page = app.page;
+        press_char(&mut app, '/');
+        assert!(!app.library.is_typing(), "/ opens no search on {page:?}");
+        press_char(&mut app, 'A');
+        assert!(app.state().queue.is_empty(), "A queues nothing on {page:?}");
+        press_char(&mut app, 'F');
+        assert!(
+            app.folder_prompt.is_none(),
+            "F opens no folder prompt on {page:?}"
+        );
+        press_char(&mut app, 'U');
+        assert!(
+            app.toasts.current().is_none(),
+            "U starts no rescan on {page:?}"
+        );
+        assert_eq!(app.page, page);
+    }
 }

@@ -792,3 +792,40 @@ fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
     assert_eq!((close.x, close.y), (popup.right() - 2, popup.y));
     assert_eq!(buf[(close.x, close.y)].symbol(), "X");
 }
+
+#[test]
+fn a_page_never_freezes_the_panel_cover() {
+    let mut app = library_app();
+    app.tui.show_cover = true;
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let rows = panel_cover_rows_at_120x40();
+    let painted_cover = |buf: &Buffer| {
+        (1..1 + rows)
+            .flat_map(|y| (81..119).map(move |x| (x, y)))
+            .filter(|&(x, y)| painted(buf, x, y))
+            .count()
+    };
+    let full = (rows as usize) * 36;
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(
+        painted_cover(&buf),
+        full,
+        "the cover is drawn before a page"
+    );
+    press(&mut app, crossterm::event::KeyCode::Char('R'));
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(app.page, znicz_tui::app::Page::Radio);
+    assert_eq!(
+        painted_cover(&buf),
+        full,
+        "a page open over the wide panel leaves the whole cover drawn"
+    );
+    press(&mut app, crossterm::event::KeyCode::Esc);
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(app.page, znicz_tui::app::Page::Library);
+    assert_eq!(
+        painted_cover(&buf),
+        full,
+        "closing the page repaints the cover"
+    );
+}

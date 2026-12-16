@@ -1,4 +1,4 @@
-//! The Settings modal: its keys, applying and saving each row, and the default
+//! The Settings page: its keys, applying and saving each row, and the default
 //! output device and folder actions it starts. Lives beside `app.rs` as a second
 //! `impl App`.
 
@@ -77,11 +77,6 @@ fn picker_protocol(wanted: CoverProtocol, queried: ProtocolType) -> ProtocolType
 }
 
 impl App {
-    /// `S`: open Settings with the cursor on the first row, or close it.
-    pub(super) fn toggle_settings_modal(&mut self) {
-        self.toggle_page(Page::Settings);
-    }
-
     /// The Settings page is on screen with no popup over it: its keys, clicks and rows are live.
     pub(crate) fn settings_page_open(&self) -> bool {
         self.modal == Modal::None && self.shown_page() == Page::Settings
@@ -135,8 +130,8 @@ impl App {
         self.settings_cursor = index;
     }
 
-    /// Keys for the Settings modal. Returns false for the rest, which move the
-    /// cursor, close the modal, or are ignored.
+    /// Keys for the Settings page. Returns false for the rest, which move the
+    /// cursor, close the page, or are ignored.
     pub(super) fn on_settings_key(&mut self, key: KeyEvent) -> bool {
         // An open slider prompt takes every key: tabs and rows stay put.
         if self.settings_prompt.is_some() {
@@ -216,7 +211,7 @@ impl App {
     }
 
     /// Keys while the tab bar has focus. Returns false for the keys that belong
-    /// to the rest of the modal or the app (Esc, `?`, global keys).
+    /// to the rest of the page or the app (Esc, `?`, global keys).
     fn on_tab_bar_key(&mut self, action: Option<Action>) -> bool {
         match action {
             Some(Action::PreviousTab) if self.settings_tab != Tab::Display => {
@@ -708,8 +703,8 @@ impl App {
     }
 
     /// A removal question, a slider prompt and a Spotify question belong to the
-    /// Settings modal: once that modal is no longer on screen (closed, or
-    /// replaced by another modal), they go. The login panel goes too, and a
+    /// Settings page: once the page is no longer open (closed, or covered by a
+    /// popup), they go. The login panel goes too, and a
     /// login it was showing is cancelled in the player.
     pub(super) fn drop_removal_outside_settings(&mut self) {
         if !self.settings_page_open() {
