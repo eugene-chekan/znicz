@@ -37,6 +37,8 @@ pub struct HitMap {
     pub spotify_rows: Option<ListHit>,
     /// Each Settings tab label on the tab bar, and the tab it switches to.
     pub settings_tabs: Vec<(Rect, crate::settings::Tab)>,
+    /// Each sidebar row, and the entry a click on it opens.
+    pub sidebar: Vec<(Rect, crate::views::sidebar::SidebarEntry)>,
     pub queue_toggle: Option<Rect>,
     pub library_pane: Option<Rect>,
     pub search_prompt: Option<Rect>,

@@ -1,0 +1,181 @@
+//! The sidebar launcher: the left column lists the sources and other entries with
+//! their counts, and a click opens one. It never takes keyboard focus.
+
+use ratatui::Frame;
+use ratatui::layout::Rect;
+use ratatui::style::Style;
+use znicz_core::SpotifyLogin;
+
+use crate::app::App;
+use crate::theme;
+use crate::views::chrome;
+
+/// One row the sidebar can open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SidebarEntry {
+    Library,
+    Spotify,
+    Playlists,
+    Radio,
+    Devices,
+    Messages,
+    Settings,
+}
+
+/// The entries in display order, each with its label and its count when one is known.
+/// The divider row between Spotify and Devices is not an entry.
+pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)> {
+    let tracks: u32 = app.library.artists().iter().map(|a| a.track_count).sum();
+    let alerts = app
+        .toasts
+        .unread_alerts()
+        .map(|(count, _)| count.to_string());
+    vec![
+        (
+            SidebarEntry::Library,
+            "Library".into(),
+            Some(tracks.to_string()),
+        ),
+        (
+            SidebarEntry::Playlists,
+            "Playlists".into(),
+            Some(app.playlists.len().to_string()),
+        ),
+        (
+            SidebarEntry::Radio,
+            "Radio".into(),
+            Some(app.stations.len().to_string()),
+        ),
+        (SidebarEntry::Spotify, "Spotify".into(), None),
+        (SidebarEntry::Devices, "Devices".into(), None),
+        (SidebarEntry::Messages, "Messages".into(), alerts),
+        (SidebarEntry::Settings, "Settings".into(), None),
+    ]
+}
+
+/// The entry that shows as the current place: Spotify in Spotify mode, Library otherwise.
+pub(crate) fn current_entry(app: &App) -> SidebarEntry {
+    if app.in_spotify_mode() {
+        SidebarEntry::Spotify
+    } else {
+        SidebarEntry::Library
+    }
+}
+
+/// Spotify without a login has nothing to play, so its row is dim.
+pub(crate) fn spotify_logged_in(app: &App) -> bool {
+    app.spotify_state.login == SpotifyLogin::LoggedIn
+}
+
+/// Draws the entries into `area`, one row each, with a blank row above Library and a
+/// divider above Devices. Each drawn row is recorded in `app.hits.sidebar`.
+pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
+    let current = current_entry(app);
+    let logged_in = spotify_logged_in(app);
+    let mut y = area.y.saturating_add(1);
+    for (entry, label, count) in sidebar_entries(app) {
+        if entry == SidebarEntry::Devices {
+            if y >= area.bottom() {
+                return;
+            }
+            let divider = Rect {
+                x: area.x,
+                y,
+                width: area.width,
+                height: 1,
+            };
+            let line = chrome::Chrome::STYLE1
+                .set
+                .horizontal
+                .repeat(usize::from(divider.width));
+            frame
+                .buffer_mut()
+                .set_string(divider.x, divider.y, line, theme::border_active());
+            y += 1;
+        }
+        if y >= area.bottom() {
+            return;
+        }
+        let row = Rect {
+            x: area.x,
+            y,
+            width: area.width,
+            height: 1,
+        };
+        let selected = entry == current;
+        let dim = entry == SidebarEntry::Spotify && !logged_in;
+        let style = if selected {
+            chrome::selection_style(false)
+        } else if dim {
+            theme::dim()
+        } else {
+            Style::default()
+        };
+        let buf = frame.buffer_mut();
+        buf.set_style(row, style);
+        buf.set_string(row.x, row.y, &label, style);
+        if let Some(count) = count {
+            let width = count.chars().count() as u16;
+            if width < row.width {
+                let count_style = if selected { style } else { theme::dim() };
+                buf.set_string(row.right() - width, row.y, count, count_style);
+            }
+        }
+        app.hits.sidebar.push((row, entry));
+        y += 1;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::Tab;
+    use crate::{App, Modal};
+    use znicz_core::{AudioConfig, spawn_player};
+
+    fn app() -> App {
+        let (player, _thread) = spawn_player(AudioConfig::default());
+        App::with_library(player, None)
+    }
+
+    fn logged_in(app: &mut App) {
+        app.spotify_state.login = SpotifyLogin::LoggedIn;
+    }
+
+    #[test]
+    fn the_current_entry_is_library_unless_spotify_mode_is_on() {
+        let mut app = app();
+        assert_eq!(current_entry(&app), SidebarEntry::Library);
+        logged_in(&mut app);
+        app.toggle_spotify_mode();
+        assert_eq!(current_entry(&app), SidebarEntry::Spotify);
+    }
+
+    #[test]
+    fn a_spotify_click_with_a_login_toggles_the_mode() {
+        let mut app = app();
+        logged_in(&mut app);
+        app.open_sidebar_entry(SidebarEntry::Spotify);
+        assert!(app.in_spotify_mode());
+        app.open_sidebar_entry(SidebarEntry::Spotify);
+        assert!(!app.in_spotify_mode());
+    }
+
+    #[test]
+    fn a_spotify_click_without_a_login_opens_settings_on_the_spotify_tab() {
+        let mut app = app();
+        app.open_sidebar_entry(SidebarEntry::Spotify);
+        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.settings_tab, Tab::Spotify);
+        assert!(!app.in_spotify_mode());
+    }
+
+    #[test]
+    fn a_library_click_leaves_spotify_mode() {
+        let mut app = app();
+        logged_in(&mut app);
+        app.open_sidebar_entry(SidebarEntry::Spotify);
+        app.open_sidebar_entry(SidebarEntry::Library);
+        assert!(!app.in_spotify_mode());
+    }
+}

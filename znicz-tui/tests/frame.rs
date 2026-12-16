@@ -7,7 +7,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use znicz_core::{AudioConfig, PlayerHandle, spawn_player};
 use znicz_tui::app::View;
-use znicz_tui::{App, views};
+use znicz_tui::{App, Focus, views};
 
 fn player() -> PlayerHandle {
     let (player, _thread) = spawn_player(AudioConfig::default());
@@ -167,4 +167,23 @@ fn a_drawn_bottom_edge_hint_is_clickable_at_48x14() {
             "{hit:?} inside {text_area:?}"
         );
     }
+}
+
+#[test]
+fn the_top_edge_line_has_the_frame_style_over_the_sidebar_and_the_main_area() {
+    let mut app = App::with_library(player(), None);
+    // Focus elsewhere, so the main title is the unfocused one.
+    app.focus = Focus::Queue;
+    let buf = draw(&mut app, 80, 24);
+    // Over the sidebar column (after its title) and over the main area's title row.
+    let sidebar = buf[(9, 0)].clone();
+    let main = buf[(70, 0)].clone();
+    assert_eq!(sidebar.symbol(), "─");
+    assert_eq!(main.symbol(), "─");
+    assert_eq!(sidebar.fg, main.fg);
+    assert_eq!(
+        sidebar.fg,
+        buf[(0, 23)].fg,
+        "the frame's own edges share the style"
+    );
 }

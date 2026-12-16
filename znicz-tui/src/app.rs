@@ -36,6 +36,7 @@ use crate::meta::{Entry, MetaCache};
 use crate::settings::{Row, SettingsValues, Tab};
 use crate::toast::Toasts;
 use crate::tui_config::{CoverProtocol, TuiConfig};
+use crate::views::sidebar::SidebarEntry;
 
 mod marking;
 mod playlist_picker;
@@ -1356,6 +1357,23 @@ impl App {
             }
             return;
         }
+        // The sidebar opens its entries even with a popup up, unless the popup covers
+        // the click. An install cannot be left half-way.
+        let installing = self.modal == Modal::Update && self.update_step == UpdateStep::Installing;
+        let over_popup = self.modal != Modal::None
+            && self.hits.overlay.is_some_and(|r| point_in(r, column, row));
+        if !installing
+            && !over_popup
+            && let Some(entry) = self
+                .hits
+                .sidebar
+                .iter()
+                .find(|(rect, _)| point_in(*rect, column, row))
+                .map(|(_, entry)| *entry)
+        {
+            self.open_sidebar_entry(entry);
+            return;
+        }
         if self.modal != Modal::None {
             self.on_overlay_click(column, row);
             return;
@@ -1393,6 +1411,47 @@ impl App {
         }
 
         self.library_click_at(column, row);
+    }
+
+    /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
+    pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
+        match entry {
+            SidebarEntry::Library => {
+                self.close_modal();
+                if self.in_spotify_mode() {
+                    self.leave_spotify_mode();
+                }
+            }
+            SidebarEntry::Spotify => {
+                self.close_modal();
+                if views::sidebar::spotify_logged_in(self) {
+                    self.toggle_spotify_mode();
+                } else {
+                    self.settings_tab = Tab::Spotify;
+                    self.toggle_settings_modal();
+                }
+            }
+            SidebarEntry::Playlists => {
+                self.close_modal();
+                self.toggle_playlists_modal();
+            }
+            SidebarEntry::Radio => {
+                self.close_modal();
+                self.toggle_radio_modal();
+            }
+            SidebarEntry::Devices => {
+                self.close_modal();
+                self.toggle_devices_modal();
+            }
+            SidebarEntry::Messages => {
+                self.close_modal();
+                self.toggle_messages_modal();
+            }
+            SidebarEntry::Settings => {
+                self.close_modal();
+                self.toggle_settings_modal();
+            }
+        }
     }
 
     fn library_click_at(&mut self, column: u16, row: u16) -> bool {

@@ -11,6 +11,7 @@ mod playlists;
 pub(crate) mod queue;
 mod radio;
 mod settings;
+pub mod sidebar;
 mod spotify;
 
 pub mod stage;
@@ -105,7 +106,13 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             width: sidebar.width.saturating_sub(1),
             height: 1,
         };
-        chrome::divider_title(frame.buffer_mut(), row, "znicz", false);
+        chrome::edge_divider_title(frame.buffer_mut(), row, "znicz", false);
+        // The column minus its divider; the divider is drawn with the other dividers.
+        let inner = Rect {
+            width: sidebar.width.saturating_sub(1),
+            ..sidebar
+        };
+        sidebar::render(frame, inner, app);
     }
 
     let main_title = if stage {
@@ -217,7 +224,7 @@ fn draw_main_title(buf: &mut Buffer, top: Rect, main: Rect, title: &MainTitle) {
         width: main.width,
         height: 1,
     };
-    chrome::pane(buf, row, &title.text, title.focused, title.right.as_deref());
+    chrome::edge_pane(buf, row, &title.text, title.focused, title.right.as_deref());
 }
 
 /// The inner dividers: the sidebar's and the panel's vertical lines, and the bar's

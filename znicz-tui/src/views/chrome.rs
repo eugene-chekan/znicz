@@ -109,17 +109,29 @@ pub fn draw_frame(buf: &mut Buffer, area: Rect, chrome: &Chrome) {
     }
 }
 
-/// Writes `─ title ─` into the first line of `row`, keeping `reserved` cells free on the right.
-/// The title sits between one leading `─` and a space each side; the rest of the row is `─`.
-fn divider_title_within(buf: &mut Buffer, row: Rect, title: &str, focused: bool, reserved: usize) {
-    if row.width == 0 {
-        return;
-    }
-    let line_style = if focused {
+/// The line style of a pane header: the accent when its list has focus, grey otherwise.
+fn pane_line(focused: bool) -> Style {
+    if focused {
         theme::border_active()
     } else {
         theme::border_idle()
-    };
+    }
+}
+
+/// Writes `─ title ─` into the first line of `row`, keeping `reserved` cells free on the right.
+/// The title sits between one leading `─` and a space each side; the rest of the row is `─`.
+/// The line is drawn in `line_style`; the title is the title style when `focused`, dim otherwise.
+fn divider_title_within(
+    buf: &mut Buffer,
+    row: Rect,
+    title: &str,
+    focused: bool,
+    reserved: usize,
+    line_style: Style,
+) {
+    if row.width == 0 {
+        return;
+    }
     let title_style = if focused {
         theme::title()
     } else {
@@ -139,11 +151,33 @@ fn divider_title_within(buf: &mut Buffer, row: Rect, title: &str, focused: bool,
 
 /// Writes `─ title ─` into `row`, using the title style when focused.
 pub fn divider_title(buf: &mut Buffer, row: Rect, title: &str, focused: bool) {
-    divider_title_within(buf, row, title, focused, 0);
+    divider_title_within(buf, row, title, focused, 0, pane_line(focused));
+}
+
+/// The frame's own top-edge title: its line is the frame's style whatever the focus,
+/// and only the title changes with focus.
+pub fn edge_divider_title(buf: &mut Buffer, row: Rect, title: &str, focused: bool) {
+    divider_title_within(buf, row, title, focused, 0, theme::border_active());
 }
 
 /// Draws a pane header on the first row of `area` and returns the body below it.
 pub fn pane(buf: &mut Buffer, area: Rect, title: &str, focused: bool, right: Option<&str>) -> Rect {
+    pane_with_line(buf, area, title, focused, right, pane_line(focused))
+}
+
+/// A pane header on the frame's top edge: the frame's line style whatever the focus.
+pub fn edge_pane(buf: &mut Buffer, area: Rect, title: &str, focused: bool, right: Option<&str>) {
+    pane_with_line(buf, area, title, focused, right, theme::border_active());
+}
+
+fn pane_with_line(
+    buf: &mut Buffer,
+    area: Rect,
+    title: &str,
+    focused: bool,
+    right: Option<&str>,
+    line_style: Style,
+) -> Rect {
     let body = Rect {
         x: area.x,
         y: area.y.saturating_add(1),
@@ -159,7 +193,7 @@ pub fn pane(buf: &mut Buffer, area: Rect, title: &str, focused: bool, right: Opt
     let reserved = right_text.as_ref().map_or(0, |text| text.chars().count());
 
     let row = Rect { height: 1, ..area };
-    divider_title_within(buf, row, title, focused, reserved);
+    divider_title_within(buf, row, title, focused, reserved, line_style);
     if let Some(text) = right_text {
         let x = area.right() - 1 - reserved as u16;
         buf.set_string(x, area.y, text, theme::dim());
