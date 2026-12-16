@@ -704,7 +704,6 @@ fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
         (Modal::Help, "Keys"),
         (Modal::DefaultDevice, "Default output"),
         (Modal::Update, "Update"),
-        (Modal::Settings, "Settings"),
         (Modal::SpotifyDevices, "Spotify Connect"),
     ];
     for (modal, title) in modals {
@@ -792,24 +791,4 @@ fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
     let close = app.hits.close.expect("a close hit");
     assert_eq!((close.x, close.y), (popup.right() - 2, popup.y));
     assert_eq!(buf[(close.x, close.y)].symbol(), "X");
-}
-
-#[test]
-fn the_settings_tab_bar_draws_every_tab_and_its_hits_match_at_80x24() {
-    let mut app = library_app();
-    app.modal = Modal::Settings;
-    let buf = draw(&mut app, 80, 24);
-    let popup = app.hits.overlay.expect("the settings box");
-    let bar = popup.y + 1;
-    let row = popup_row(&buf, popup, bar);
-    assert_eq!(app.hits.settings_tabs.len(), 6, "one hit per tab");
-    for (rect, tab) in app.hits.settings_tabs.clone() {
-        assert!(popup.contains(ratatui::layout::Position::new(rect.x, rect.y)));
-        assert!(rect.right() < popup.right(), "{tab:?} inside the box");
-        let drawn: String = (rect.x..rect.right())
-            .map(|x| buf[(x, rect.y)].symbol().to_string())
-            .collect();
-        assert_eq!(drawn, tab.label(), "{tab:?} is drawn where its hit is");
-        assert!(row.contains(tab.label()), "{tab:?} is in the bar: {row:?}");
-    }
 }

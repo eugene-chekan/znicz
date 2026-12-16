@@ -230,11 +230,10 @@ mod tests {
 
     use super::*;
     use crate::app::settings_ui::tests::{
-        click, press, saved, screen_buffer, screen_rows, select, settings_app, toast_texts,
-        type_text,
+        press, saved, screen_buffer, screen_rows, select, settings_app, toast_texts, type_text,
     };
     use crate::app::spotify_ui::tests::{settle, wait_for_op};
-    use crate::app::{App, Modal, SettingsValues};
+    use crate::app::{App, Page, SettingsValues};
     use crate::config_file::ConfigProblem;
     use crate::spotify_worker::SpotifyWorker;
 
@@ -1125,10 +1124,7 @@ mod tests {
         press(&mut app, KeyCode::Esc);
         assert!(app.spotify_confirm.is_none());
         assert_eq!(app.spotify.client_id, ID);
-        assert!(
-            app.modal == Modal::Settings,
-            "Esc only cancels the question"
-        );
+        assert!(app.page == Page::Settings, "Esc only cancels the question");
     }
 
     #[test]
@@ -1373,7 +1369,7 @@ mod tests {
     }
 
     #[test]
-    fn a_login_panel_takes_the_list_clicks_but_the_tab_bar_stays_clickable() {
+    fn a_login_panel_takes_the_row_clicks() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
@@ -1386,17 +1382,14 @@ mod tests {
         });
         let _ = screen_rows(&mut app);
         assert!(
-            app.hits.overlay_list.is_none(),
+            app.hits.page_list.is_none(),
             "the rows under the panel are not clickable"
         );
-        let (rect, _) = app
-            .hits
-            .settings_tabs
-            .iter()
-            .copied()
-            .find(|(_, tab)| *tab == Tab::Audio)
-            .expect("Audio has a label");
-        click(&mut app, rect.x, rect.y);
-        assert_eq!(app.settings_tab, Tab::Audio);
+        press(&mut app, KeyCode::Char('2'));
+        assert_eq!(
+            app.settings_tab,
+            Tab::Spotify,
+            "the panel's keys leave the tab alone"
+        );
     }
 }

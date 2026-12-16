@@ -158,9 +158,10 @@ fn the_sidebar_is_not_drawn_below_70_columns() {
 #[test]
 fn a_sidebar_click_outside_an_open_popup_opens_its_entry() {
     let mut app = new_app();
-    app.modal = Modal::Settings;
+    app.page = Page::Settings;
+    app.modal = Modal::Help;
     draw(&mut app, 80, 24);
-    let overlay = app.hits.overlay.expect("settings popup is drawn");
+    let overlay = app.hits.overlay.expect("the help popup is drawn");
     let (rect, _) = app
         .hits
         .sidebar
@@ -178,15 +179,16 @@ fn a_sidebar_click_outside_an_open_popup_opens_its_entry() {
         .find(|(r, _)| *r == rect)
         .copied()
         .expect("the row is still drawn");
-    assert_ne!(app.modal, Modal::Settings, "the click opened {entry:?}");
+    assert_eq!(app.modal, Modal::None, "the click opened {entry:?}");
 }
 
 #[test]
 fn a_popup_at_80x24_stays_in_the_main_area_clear_of_the_sidebar() {
     let mut app = new_app();
-    app.modal = Modal::Settings;
+    app.page = Page::Settings;
+    app.modal = Modal::Help;
     draw(&mut app, 80, 24);
-    let overlay = app.hits.overlay.expect("settings popup is drawn");
+    let overlay = app.hits.overlay.expect("the help popup is drawn");
     // The popup takes the main area; the sidebar rows keep their columns.
     for (rect, entry) in app.hits.sidebar.clone() {
         assert!(

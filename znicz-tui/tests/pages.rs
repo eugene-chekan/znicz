@@ -7,6 +7,8 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use znicz_core::{AudioConfig, PlayerHandle, Station, save_stations, spawn_player};
 use znicz_tui::app::{Page, View};
+use znicz_tui::settings::{self, Row, Tab};
+use znicz_tui::views::sidebar::SidebarEntry;
 use znicz_tui::{App, Focus, Modal, RadioPrompt, views};
 
 fn player() -> PlayerHandle {
@@ -560,6 +562,124 @@ fn stage_over_the_radio_page_leaves_its_keys_inert() {
     let buf = draw_buffer(&mut app, 120, 40);
     assert!(
         column_of(&row_text(&buf, 0), "Radio").is_some(),
+        "the page is drawn again"
+    );
+}
+
+#[test]
+fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    press_char(&mut app, '2');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let top = row_text(&buf, 0);
+    assert!(top.contains("Settings › Audio"), "{top:?}");
+    assert!(app.hits.overlay.is_none(), "a page draws no popup box");
+}
+
+#[test]
+fn the_explanation_strip_is_the_last_row_of_the_settings_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let explanation = settings::rows(Tab::Display, &[])[0].explanation();
+    let head: String = explanation.chars().take(20).collect();
+    assert!(
+        row_text(&buf, 38).contains(&head),
+        "row 38 holds the explanation {head:?}: {:?}",
+        row_text(&buf, 38)
+    );
+}
+
+#[test]
+fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    let buf = draw_buffer(&mut app, 80, 24);
+    let settings_row = app
+        .hits
+        .sidebar
+        .iter()
+        .find(|(_, entry)| *entry == SidebarEntry::Settings)
+        .map(|(rect, _)| *rect)
+        .expect("Settings is listed");
+    let sections: Vec<(Rect, Tab)> = app
+        .hits
+        .sidebar
+        .iter()
+        .filter_map(|(rect, entry)| match entry {
+            SidebarEntry::Section(tab) => Some((*rect, *tab)),
+            _ => None,
+        })
+        .collect();
+    let tabs: Vec<Tab> = sections.iter().map(|(_, tab)| *tab).collect();
+    assert_eq!(tabs, Tab::ALL.to_vec(), "the six sections, in order");
+    for (rect, tab) in &sections {
+        assert!(rect.y > settings_row.y, "{tab:?} lies below Settings");
+        let label = tab.label();
+        let text: String = (rect.x + 3..rect.x + 3 + label.len() as u16)
+            .map(|x| buf[(x, rect.y)].symbol().to_string())
+            .collect();
+        assert_eq!(text, label, "{tab:?} is drawn at x + 3, unnumbered");
+    }
+}
+
+#[test]
+fn the_slider_prompt_is_a_popup_over_the_settings_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    press_char(&mut app, '3');
+    press(&mut app, KeyCode::Enter);
+    let buf = draw_buffer(&mut app, 120, 40);
+    let popup = app.hits.overlay.expect("the prompt records its box");
+    let label = Row::FadePlay.label();
+    assert!(
+        row_text(&buf, popup.y).contains(&label),
+        "the popup's top edge says {label}: {:?}",
+        row_text(&buf, popup.y)
+    );
+    assert_eq!(app.page, Page::Settings);
+    assert_eq!(app.modal, Modal::None);
+}
+
+#[test]
+fn a_settings_page_with_all_six_sections_draws_at_every_size() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    for key in ['1', '2', '3', '4', '5', '6'] {
+        press_char(&mut app, key);
+        for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14), (80, 24)] {
+            draw_buffer(&mut app, width, height);
+            let frame = Rect::new(0, 0, width, height);
+            if let Some(rows) = app.hits.page_list {
+                assert!(
+                    rows.inner.right() <= frame.width && rows.inner.bottom() <= frame.height,
+                    "the rows {:?} lie outside {width}x{height}",
+                    rows.inner
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn stage_over_the_settings_page_leaves_its_keys_inert() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    let before = app.tui.show_cover;
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(
+        app.tui.show_cover, before,
+        "Space does nothing on the hidden page"
+    );
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Settings);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        column_of(&row_text(&buf, 0), "Settings").is_some(),
         "the page is drawn again"
     );
 }

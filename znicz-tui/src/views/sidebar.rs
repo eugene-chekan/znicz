@@ -6,7 +6,8 @@ use ratatui::layout::Rect;
 use ratatui::style::Style;
 use znicz_core::SpotifyLogin;
 
-use crate::app::App;
+use crate::app::{App, Page};
+use crate::settings::Tab;
 use crate::theme;
 use crate::views::chrome;
 
@@ -20,6 +21,8 @@ pub enum SidebarEntry {
     Devices,
     Messages,
     Settings,
+    /// One of the Settings sections, listed under Settings while the page is open.
+    Section(Tab),
 }
 
 /// The entries in display order, each with its label and its count when one is known.
@@ -30,7 +33,7 @@ pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)>
         .toasts
         .unread_alerts()
         .map(|(count, _)| count.to_string());
-    vec![
+    let mut entries = vec![
         (
             SidebarEntry::Library,
             "Library".into(),
@@ -50,7 +53,15 @@ pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)>
         (SidebarEntry::Devices, "Devices".into(), None),
         (SidebarEntry::Messages, "Messages".into(), alerts),
         (SidebarEntry::Settings, "Settings".into(), None),
-    ]
+    ];
+    if app.shown_page() == Page::Settings {
+        entries.extend(
+            Tab::ALL
+                .into_iter()
+                .map(|tab| (SidebarEntry::Section(tab), tab.label().into(), None)),
+        );
+    }
+    entries
 }
 
 /// The entry that shows as the current place: Spotify in Spotify mode, Library otherwise.
@@ -111,10 +122,16 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
         } else {
             Style::default()
         };
+        // A section is indented two columns more than the entries above it.
+        let indent = if matches!(entry, SidebarEntry::Section(_)) {
+            2
+        } else {
+            0
+        };
         let buf = frame.buffer_mut();
         buf.set_style(row, style);
         // One blank column after the frame's border, and one before the divider.
-        buf.set_string(row.x + 1, row.y, &label, style);
+        buf.set_string(row.x + 1 + indent, row.y, &label, style);
         if let Some(count) = count {
             let width = count.chars().count() as u16;
             if width + 2 <= row.width {
@@ -130,7 +147,6 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::settings::Tab;
     use crate::{App, Modal};
     use znicz_core::{AudioConfig, spawn_player};
 
@@ -180,6 +196,33 @@ mod tests {
     }
 
     #[test]
+    fn the_six_sections_are_listed_under_settings_while_settings_is_the_page() {
+        let mut app = app();
+        assert_eq!(sidebar_entries(&app).len(), 7);
+        app.page = crate::app::Page::Settings;
+        let sections: Vec<SidebarEntry> = sidebar_entries(&app)
+            .into_iter()
+            .map(|(entry, _, _)| entry)
+            .skip(7)
+            .collect();
+        let expected: Vec<SidebarEntry> = Tab::ALL.into_iter().map(SidebarEntry::Section).collect();
+        assert_eq!(sections, expected);
+    }
+
+    #[test]
+    fn the_sections_are_not_listed_while_spotify_mode_is_on() {
+        let mut app = app();
+        logged_in(&mut app);
+        app.toggle_spotify_mode();
+        app.page = crate::app::Page::Settings;
+        assert!(app.in_spotify_mode());
+        let listed = sidebar_entries(&app)
+            .iter()
+            .any(|(entry, _, _)| matches!(entry, SidebarEntry::Section(_)));
+        assert!(!listed);
+    }
+
+    #[test]
     fn a_spotify_click_with_a_login_toggles_the_mode() {
         let mut app = app();
         logged_in(&mut app);
@@ -193,7 +236,7 @@ mod tests {
     fn a_spotify_click_without_a_login_opens_settings_on_the_spotify_tab() {
         let mut app = app();
         app.open_sidebar_entry(SidebarEntry::Spotify);
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, crate::app::Page::Settings);
         assert_eq!(app.settings_tab, Tab::Spotify);
         assert!(!app.in_spotify_mode());
     }
@@ -207,10 +250,10 @@ mod tests {
         assert!(!app.in_spotify_mode());
     }
 
-    /// A Help popup opened from Settings: the stack is Settings, then Help.
+    /// Help opened from the Settings page: the stack is the page, then Help.
     fn help_over_settings(app: &mut App) {
-        app.modal = Modal::Settings;
-        app.help.return_to = Modal::Settings;
+        app.page = crate::app::Page::Settings;
+        app.help.return_to = Modal::None;
         app.modal = Modal::Help;
     }
 
@@ -220,6 +263,7 @@ mod tests {
         help_over_settings(&mut app);
         app.open_sidebar_entry(SidebarEntry::Library);
         assert_eq!(app.modal, Modal::None);
+        assert_eq!(app.page, crate::app::Page::Library);
     }
 
     #[test]
@@ -227,7 +271,8 @@ mod tests {
         let mut app = app();
         help_over_settings(&mut app);
         app.open_sidebar_entry(SidebarEntry::Settings);
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.modal, Modal::None);
+        assert_eq!(app.page, crate::app::Page::Settings);
     }
 
     /// The default-output picker opened from Settings: it returns to Settings when closed.
@@ -241,7 +286,8 @@ mod tests {
         let mut app = app();
         default_devices_over_settings(&mut app);
         app.open_sidebar_entry(SidebarEntry::Settings);
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.modal, Modal::None);
+        assert_eq!(app.page, crate::app::Page::Settings);
     }
 
     #[test]

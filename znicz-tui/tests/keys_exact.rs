@@ -123,7 +123,7 @@ fn shift_right_in_settings_changes_the_value_like_right() {
     // switches it on and Left off; Shift-Right must do what Right does.
     let mut app = new_app();
     press_char(&mut app, 'S');
-    assert_eq!(app.modal, Modal::Settings);
+    assert_eq!(app.page, Page::Settings);
     assert!(app.tui.show_cover, "show cover starts on");
 
     press(&mut app, KeyCode::Left);
@@ -134,7 +134,7 @@ fn shift_right_in_settings_changes_the_value_like_right() {
         app.tui.show_cover,
         "Shift-Right switches it on, as Right does"
     );
-    assert_eq!(app.modal, Modal::Settings, "Settings stays open");
+    assert_eq!(app.page, Page::Settings, "Settings stays open");
 }
 
 /// A library with one music folder, scanned, and a Settings modal on its
@@ -177,7 +177,7 @@ fn settings_with_a_folder() -> (App, Arc<LibraryService>, PathBuf, tempfile::Tem
 #[test]
 fn alt_enter_still_confirms_a_folder_removal() {
     let (mut app, service, _music, _dir) = settings_with_a_folder();
-    assert_eq!(app.modal, Modal::Settings);
+    assert_eq!(app.page, Page::Settings);
 
     press_alt(&mut app, KeyCode::Enter);
 

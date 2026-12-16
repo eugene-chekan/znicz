@@ -17,24 +17,12 @@ pub enum Page {
     Settings,
 }
 
-/// The legacy `Modal` a page opens with while the old popups still draw. Playlists,
-/// Radio, Messages and Devices have none; Settings keeps its until its task removes it.
-fn bridged_modal(page: Page) -> Modal {
-    match page {
-        Page::Library | Page::Playlists | Page::Radio | Page::Devices | Page::Messages => {
-            Modal::None
-        }
-        Page::Settings => Modal::Settings,
-    }
-}
-
 impl App {
     /// A page's key: close `page` if it is open with nothing over it, otherwise open it.
     /// Over the page a popup such as the default-output chooser takes the key: `S`
     /// then goes back to Settings rather than closing it.
     pub(crate) fn toggle_page(&mut self, page: Page) {
-        let uncovered = self.modal == bridged_modal(page) || self.modal == Modal::None;
-        if self.page == page && uncovered {
+        if self.page == page && self.modal == Modal::None {
             self.close_page();
         } else {
             self.open_page(page);
@@ -78,11 +66,11 @@ impl App {
                 }
             }
         }
-        self.modal = bridged_modal(page);
     }
 
     /// The page's own rows took a click: Playlists moves its cursor to the row, Radio moves
-    /// its station cursor, Messages moves its message cursor, Devices moves its device cursor.
+    /// its station cursor, Messages moves its message cursor, Devices moves its device cursor,
+    /// and Settings moves its row cursor (a row past the end is not a row).
     pub(crate) fn on_page_row_click(&mut self, index: usize) {
         match self.page {
             Page::Playlists => {
@@ -98,7 +86,13 @@ impl App {
                 let len = self.device_rows();
                 self.device_cursor.set(index, len);
             }
-            Page::Library | Page::Settings => {}
+            Page::Settings => {
+                if index < self.settings_rows.len() {
+                    self.settings_on_tab_bar = false;
+                    self.set_settings_cursor(index);
+                }
+            }
+            Page::Library => {}
         }
     }
 
@@ -128,11 +122,6 @@ mod tests {
 
     fn press(app: &mut App, code: KeyCode) {
         app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
-    }
-
-    #[test]
-    fn bridged_modal_is_none_for_the_library() {
-        assert_eq!(bridged_modal(Page::Library), Modal::None);
     }
 
     #[test]
@@ -181,7 +170,7 @@ mod tests {
     }
 
     #[test]
-    fn help_over_a_bridged_page_ignores_p_and_esc_returns_to_the_page() {
+    fn help_over_a_page_ignores_p_and_esc_returns_to_the_page() {
         let mut app = app();
         press(&mut app, KeyCode::Char('S'));
         press(&mut app, KeyCode::Char('?'));
@@ -190,9 +179,9 @@ mod tests {
         press(&mut app, KeyCode::Char('P'));
         assert_eq!(app.modal, Modal::Help);
         assert_eq!(app.page, Page::Settings);
-        // Help returns to the bridged Settings popup, which is still the page's modal.
+        // Help closes back to the page, with no popup over it.
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.modal, Modal::None);
         assert_eq!(app.page, Page::Settings);
     }
 
@@ -206,7 +195,7 @@ mod tests {
         assert_eq!(app.page, Page::Settings);
         press(&mut app, KeyCode::Char('S'));
         assert_eq!(app.page, Page::Settings);
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.modal, Modal::None);
     }
 
     #[test]

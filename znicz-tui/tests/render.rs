@@ -241,7 +241,7 @@ fn every_view_draws_at_every_size() {
 }
 
 #[test]
-fn the_settings_modal_draws_at_every_size() {
+fn the_settings_page_draws_at_every_size() {
     let mut app = App::with_library(player(), None);
     app.library_status.folders = vec![PathBuf::from("/music/a")];
     app.on_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::NONE));
@@ -254,7 +254,7 @@ fn the_settings_modal_draws_at_every_size() {
     }
 
     let screen = draw(&mut app, 100, 30);
-    assert!(screen.contains(" Settings "), "{screen}");
+    assert!(screen.contains("Settings › Display"), "{screen}");
     assert!(screen.contains("Icons"), "{screen}");
     assert!(screen.contains("Symbols used for icons"), "{screen}");
 
@@ -819,7 +819,7 @@ fn below_list(screen: &str, list_height: u16) -> Vec<String> {
 
 #[test]
 fn no_modal_covers_the_transport_or_footer() {
-    let modals = [Modal::Help, Modal::DefaultDevice, Modal::Settings];
+    let modals = [Modal::Help, Modal::DefaultDevice];
     for &(width, height) in &[(80u16, 24u16), (120, 40), (60, 18), (40, 12)] {
         let mut app = App::with_library(player(), None);
         let plain = draw(&mut app, width, height);
