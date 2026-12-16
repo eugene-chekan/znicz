@@ -92,6 +92,9 @@ fn keys_match_the_snapshot_taken_before_the_key_table() {
         std::fs::write(FIXTURE, dump()).expect("write fixture");
         return;
     }
-    let expected = std::fs::read_to_string(FIXTURE).expect("fixture missing");
+    // A Windows checkout may turn the fixture's line endings into CRLF.
+    let expected = std::fs::read_to_string(FIXTURE)
+        .expect("fixture missing")
+        .replace("\r\n", "\n");
     assert_eq!(dump(), expected);
 }
