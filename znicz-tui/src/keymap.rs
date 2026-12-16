@@ -735,6 +735,11 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Sidebar], ch('k'), Action::MoveUp, None, None),
     ent(&[Context::Sidebar], key(KeyCode::Up), Action::MoveUp, None, None),
     ent(&[Context::Sidebar], key(KeyCode::Esc), Action::Back, Some("Esc back"), row(NAV_G, "Esc", "back to the main area")),
+    // g, Home, G and End take the sidebar's ends; they must not reach the main area's cursor.
+    ent(&[Context::Sidebar], ch('g'), Action::First, None, None),
+    ent(&[Context::Sidebar], key(KeyCode::Home), Action::First, None, None),
+    ent(&[Context::Sidebar], ch('G'), Action::Last, None, None),
+    ent(&[Context::Sidebar], key(KeyCode::End), Action::Last, None, None),
     // Settings
     // Stands for `Enter / Space`; the table holds Enter only.
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, Some("Enter change"), row(SETTINGS_G, "Enter / Space", "change")),

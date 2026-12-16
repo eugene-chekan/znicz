@@ -26,6 +26,8 @@ impl App {
         match keymap::action_for(Context::Sidebar, key) {
             Some(Action::MoveDown) => self.sidebar_step(1),
             Some(Action::MoveUp) => self.sidebar_step(-1),
+            Some(Action::First) => self.sidebar_end(false),
+            Some(Action::Last) => self.sidebar_end(true),
             Some(Action::SidebarOpen) => {
                 self.open_sidebar_entry(self.sidebar_cursor);
                 self.focus = Focus::Library;
@@ -41,13 +43,41 @@ impl App {
     /// `l` or `4` enter the mode.
     fn sidebar_step(&mut self, delta: isize) {
         let entries = sidebar::sidebar_entries(self);
-        let index = entries
-            .iter()
-            .position(|(entry, _, _)| *entry == self.sidebar_cursor)
-            .unwrap_or(0);
+        let index = self.sidebar_index(&entries);
         let target = index
             .saturating_add_signed(delta)
             .min(entries.len().saturating_sub(1));
+        self.sidebar_land(&entries, index, target);
+    }
+
+    /// Move the sidebar cursor to the first entry, or to the last when `last` is set,
+    /// with the same landing rule as `j` and `k`.
+    fn sidebar_end(&mut self, last: bool) {
+        let entries = sidebar::sidebar_entries(self);
+        let index = self.sidebar_index(&entries);
+        let target = if last {
+            entries.len().saturating_sub(1)
+        } else {
+            0
+        };
+        self.sidebar_land(&entries, index, target);
+    }
+
+    /// Where the sidebar cursor is in `entries`; the first entry when it is not listed.
+    fn sidebar_index(&self, entries: &[(SidebarEntry, String, Option<String>)]) -> usize {
+        entries
+            .iter()
+            .position(|(entry, _, _)| *entry == self.sidebar_cursor)
+            .unwrap_or(0)
+    }
+
+    /// Put the cursor on `entries[target]` and open it, unless it is Spotify, which only rests.
+    fn sidebar_land(
+        &mut self,
+        entries: &[(SidebarEntry, String, Option<String>)],
+        index: usize,
+        target: usize,
+    ) {
         if target != index {
             let entry = entries[target].0;
             self.sidebar_cursor = entry;

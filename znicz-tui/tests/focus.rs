@@ -111,3 +111,47 @@ fn spotify_is_not_entered_by_the_cursor_only() {
     assert_eq!(app.page, Page::Radio, "landing on Spotify opens nothing");
     assert_eq!(app.focus, Focus::Sidebar);
 }
+
+#[test]
+fn g_and_capital_g_move_the_sidebar_cursor_to_the_ends() {
+    let mut app = new_app();
+    press(&mut app, KeyCode::BackTab);
+    // G lands on the last entry, Settings, which opens its page as `j` would.
+    press_char(&mut app, 'G');
+    assert_eq!(app.page, Page::Settings);
+    assert_eq!(
+        app.focus,
+        Focus::Sidebar,
+        "the cursor keeps the sidebar focused"
+    );
+    // g lands back on the first entry, Library.
+    press_char(&mut app, 'g');
+    assert_eq!(app.page, Page::Library);
+    assert_eq!(app.focus, Focus::Sidebar);
+}
+
+#[test]
+fn page_keys_on_the_sidebar_leave_the_settings_cursor_alone() {
+    let mut app = new_app();
+    press_char(&mut app, 'S');
+    press(&mut app, KeyCode::Down);
+    press(&mut app, KeyCode::Down);
+    assert_eq!(app.settings_cursor, 2);
+    press(&mut app, KeyCode::BackTab);
+    press(&mut app, KeyCode::PageDown);
+    press(&mut app, KeyCode::PageUp);
+    press_ctrl(&mut app, 'd');
+    press_ctrl(&mut app, 'u');
+    assert_eq!(
+        app.settings_cursor, 2,
+        "no main-area cursor moves while the sidebar has focus"
+    );
+    assert_eq!(app.settings_tab, Tab::Display);
+    assert_eq!(app.focus, Focus::Sidebar);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.settings_cursor, 2);
+}
+
+fn press_ctrl(app: &mut App, c: char) {
+    app.on_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+}

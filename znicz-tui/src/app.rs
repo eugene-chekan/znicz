@@ -415,7 +415,7 @@ pub struct App {
     pub settings_tab: Tab,
     pub(crate) settings_rows: Vec<Row>,
     /// Index into `settings_rows`.
-    pub(crate) settings_cursor: usize,
+    pub settings_cursor: usize,
     /// The sidebar entry the keyboard cursor is on while the sidebar has focus.
     pub(crate) sidebar_cursor: SidebarEntry,
     /// First row on screen in the Settings list, kept between frames.
