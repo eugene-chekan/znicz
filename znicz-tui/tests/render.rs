@@ -103,7 +103,10 @@ fn browse_has_no_cover_even_when_show_cover_is_on() {
     let mut app = App::with_library(player(), None);
     app.tui.show_cover = true;
     draw(&mut app, 80, 24);
-    assert_eq!(app.list_height, 20, "24 - 3 transport - 1 footer");
+    assert_eq!(
+        app.list_height, 19,
+        "24 - top edge - bar divider - 2 transport - bottom edge"
+    );
 }
 
 #[test]
@@ -150,7 +153,7 @@ fn show_cover_false_uses_three_text_rows() {
     app.tui.show_cover = false;
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Nothing playing"), "{screen}");
-    assert_eq!(app.list_height, 20);
+    assert_eq!(app.list_height, 19);
 }
 
 #[test]
@@ -158,7 +161,10 @@ fn a_short_window_keeps_the_list_instead_of_the_cover() {
     let mut app = App::with_library(player(), None);
     app.tui.show_cover = true;
     draw(&mut app, 48, 14);
-    assert_eq!(app.list_height, 11, "14 rows - 2 transport - 1 footer");
+    assert_eq!(
+        app.list_height, 10,
+        "14 rows - top edge - bar divider - 1 transport - bottom edge"
+    );
 }
 
 #[test]
@@ -690,8 +696,10 @@ fn a_very_long_title_is_cut_rather_than_wrapped() {
     }
 }
 
+/// The hints in the bottom edge, without the frame's corners and dashes.
 fn footer(screen: &str) -> &str {
-    screen.lines().last().expect("a footer row")
+    let row = screen.lines().last().expect("a footer row");
+    row.trim_start_matches("╰─").trim_end_matches("─╯")
 }
 
 #[test]
@@ -787,11 +795,12 @@ fn no_modal_covers_the_transport_or_footer() {
     for &(width, height) in &[(80u16, 24u16), (120, 40), (60, 18), (40, 12)] {
         let mut app = App::with_library(player(), None);
         let plain = draw(&mut app, width, height);
-        let expected = below_list(&plain, app.list_height);
+        // Below the list and its bar divider: the transport and the bottom edge.
+        let expected = below_list(&plain, app.list_height + 1);
         for modal in modals {
             app.modal = modal;
             let screen = draw(&mut app, width, height);
-            let rows = below_list(&screen, app.list_height);
+            let rows = below_list(&screen, app.list_height + 1);
             // The footer row legitimately changes hints per modal; compare the
             // transport rows only.
             let transport = rows.len() - 1;
@@ -894,14 +903,14 @@ fn the_focused_selection_is_accent_and_others_stay_grey() {
     use ratatui::style::Color;
 
     let mut app = library_app();
-    // First artist row: inside the Artists column border, row 1.
+    // First artist row: inside the Artists column, under its header row (row 1).
     let artists = buffer(&mut app, 120, 30);
-    assert_eq!(artists[(2, 1)].bg, Color::Cyan, "focused column");
+    assert_eq!(artists[(22, 2)].bg, Color::Cyan, "focused column");
 
     app.on_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
     let albums = buffer(&mut app, 120, 30);
     assert_eq!(
-        albums[(2, 1)].bg,
+        albums[(22, 2)].bg,
         Color::DarkGray,
         "artist stays visible, grey"
     );
@@ -915,7 +924,7 @@ fn the_library_behind_help_keeps_a_grey_selection() {
     app.modal = Modal::Help;
     // Help is at most 64 wide and centred, so column 2 of the first row is clear of it.
     let screen = buffer(&mut app, 140, 30);
-    assert_eq!(screen[(2, 1)].bg, Color::DarkGray, "behind a modal: grey");
+    assert_eq!(screen[(22, 2)].bg, Color::DarkGray, "behind a modal: grey");
 }
 
 #[test]
@@ -953,12 +962,13 @@ fn paging_titles_show_the_path() {
 #[test]
 fn the_library_marks_the_playing_track_album_and_artist() {
     let mut app = library_app();
-    let screen = draw_with(&mut app, &playing_state(), 140, 30);
+    // Wide enough for the artist's name, its mark and its track count in one row.
+    let screen = draw_with(&mut app, &playing_state(), 200, 30);
     assert!(screen.contains("Portishead ♪"), "{screen}");
     // Select Portishead so its albums and tracks show.
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     app.on_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
-    let screen = draw_with(&mut app, &playing_state(), 140, 30);
+    let screen = draw_with(&mut app, &playing_state(), 200, 30);
     assert!(screen.contains("Dummy ♪"), "{screen}");
     // Under Portishead the track drops the repeated artist; the marker stays on its row.
     assert!(

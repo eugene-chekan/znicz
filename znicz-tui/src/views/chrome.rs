@@ -1,9 +1,6 @@
 //! The frame's box drawing: the only place that knows the border characters,
 //! the junctions, divider titles, pane headers, popup boxes and selection styles.
 
-// Used from Task 3 of the frame plan; remove once wired.
-#![allow(dead_code)]
-
 use ratatui::Frame;
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;

@@ -197,7 +197,8 @@ fn the_prompt_sits_on_top_when_the_library_has_music() {
     s.app
         .on_key(KeyEvent::new(KeyCode::Char('F'), KeyModifiers::NONE));
     let screen = draw(&mut s.app);
-    let row = screen.lines().next().unwrap_or_default();
+    // Row 0 is the top edge; the main area's first row holds the prompt.
+    let row = screen.lines().nth(1).unwrap_or_default();
     assert!(
         row.contains("folder: "),
         "prompt on the pane's first row:\n{screen}"

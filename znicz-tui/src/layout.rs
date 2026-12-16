@@ -374,11 +374,10 @@ pub fn strip_width(list: Rect, open: bool) -> u16 {
     }
 }
 
+/// Characters across the library strip. The main area is borderless, so the
+/// strip is the visible width; an overlay's own left divider is the separator.
 pub fn strip_inner(list: Rect, open: bool) -> usize {
-    match drawer(list, open) {
-        Drawer::Overlay(_) => strip_width(list, true).saturating_sub(1) as usize,
-        _ => list.width.saturating_sub(2) as usize,
-    }
+    strip_width(list, open) as usize
 }
 
 pub fn is_sheet(list_width: u16, open: bool) -> bool {
@@ -478,10 +477,12 @@ mod tests {
     #[test]
     fn strip_inner_counts_characters_inside_the_visible_library() {
         let wide = list(100);
-        // overlay: visible 59, minus left border → 58
-        assert_eq!(strip_inner(wide, true), 58);
-        // closed: inner_width = 80 - 2 for a 80-wide pane; here 100 - 2
-        assert_eq!(strip_inner(wide, false), 98);
+        // overlay: the visible strip left of the drawer, 100 - 41
+        assert_eq!(strip_inner(wide, true), 59);
+        // closed: the whole borderless main area
+        assert_eq!(strip_inner(wide, false), 100);
+        // sheet: the drawer covers all of it
+        assert_eq!(strip_inner(list(81), true), 81);
     }
 
     #[test]

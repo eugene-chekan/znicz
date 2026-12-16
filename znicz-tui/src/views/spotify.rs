@@ -14,8 +14,8 @@ use crate::format;
 use crate::hit::ListHit;
 use crate::spotify_browse::{Row, TOP};
 use crate::theme;
-use crate::views;
 use crate::views::window::visible_window;
+use crate::views::{self, MainTitle};
 
 const LOADING: &str = "Loading…";
 const NOTHING_HERE: &str = "Nothing here";
@@ -24,13 +24,12 @@ const NO_DEVICES: &str = "No Spotify devices: open Spotify on a device";
 
 /// The browser in the list region: one column, drawn from the browser's levels.
 /// Its bottom rows are the notice, the loading line and the search prompt.
-pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) {
+/// Draws the browser in `area` (the main area, borderless) and returns the title for the top edge.
+pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle {
     let title = format::truncate(&browser_title(app), views::title_width(area));
     let crumbs = app.spotify_browser.crumbs().join(" › ");
     let right = (!crumbs.is_empty()).then(|| format::truncate(&crumbs, views::title_width(area)));
-    let block = views::pane_block(&title, true, right);
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = area;
 
     let at_top = app.spotify_browser.depth() == 1;
     let level = app.spotify_browser.level();
@@ -70,7 +69,11 @@ pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) {
         app.spotify_row_offset = 0;
         let text = if pending { LOADING } else { NOTHING_HERE };
         frame.render_widget(Paragraph::new(views::placeholder(text)), rows_area);
-        return;
+        return MainTitle {
+            text: title,
+            right,
+            focused: true,
+        };
     }
 
     let width = rows_area.width as usize;
@@ -106,6 +109,11 @@ pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) {
         offset: window.start,
         len,
     });
+    MainTitle {
+        text: title,
+        right,
+        focused: true,
+    }
 }
 
 /// `Spotify · <user> · <device>`; the device is `Nothing playing` when none is.

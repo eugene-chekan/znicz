@@ -7,7 +7,7 @@ use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, List, ListItem, ListState, Paragraph};
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 use znicz_library::{AlbumSummary, ArtistSummary, SearchHit, Track};
 
 use crate::app::{App, Focus};
@@ -17,10 +17,11 @@ use crate::library_pane::{ColumnFocus, EffectiveLayout, LibraryPane, Mode, RowCo
 use crate::marks::Marks;
 use crate::playing::PlayingRef;
 use crate::theme;
-use crate::views;
 use crate::views::window::visible_window;
+use crate::views::{self, MainTitle};
 
-pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
+/// Draws the library in `area` (the main area, borderless) and returns the title for the top edge.
+pub fn render(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle {
     app.hits.library = None;
     app.hits.library_artists = None;
     app.hits.library_albums = None;
@@ -58,10 +59,10 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
 
     match app.library.mode() {
         Mode::Search(_) | Mode::AllTracks => {
-            render_single_list(frame, list_area, app, strip, focused);
+            render_single_list(frame, list_area, app, strip, focused)
         }
         Mode::Browse if app.library.artists().is_empty() => {
-            render_empty(frame, list_area, "Library", focused, app);
+            render_empty(frame, list_area, "Library", focused, app)
         }
         Mode::Browse => match app.library.effective_layout(strip) {
             EffectiveLayout::Columns => render_columns(frame, list_area, app, focused),
@@ -71,14 +72,16 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     }
 }
 
-fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) {
+/// Three columns, each with its own header row; the top edge says `Library`.
+fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) -> MainTitle {
     let playing = app.playing.clone();
     let parts = Layout::default()
         .direction(Direction::Horizontal)
         .constraints([
             Constraint::Percentage(28),
-            Constraint::Percentage(32),
-            Constraint::Percentage(40),
+            Constraint::Percentage(30),
+            // The last column takes what the percentages leave over.
+            Constraint::Fill(1),
         ])
         .split(area);
 
@@ -96,7 +99,7 @@ fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) {
     let tracks_title = column_title("Tracks", album.as_deref(), views::title_width(parts[2]));
 
     let artists = app.library.artists();
-    let strip = parts[0].width.saturating_sub(2) as usize;
+    let strip = parts[0].width as usize;
     let hit = render_column_list(
         frame,
         parts[0],
@@ -111,7 +114,7 @@ fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) {
 
     let albums = app.library.albums();
     let context = app.library.album_context();
-    let strip = parts[1].width.saturating_sub(2) as usize;
+    let strip = parts[1].width as usize;
     let hit = render_column_list(
         frame,
         parts[1],
@@ -128,7 +131,7 @@ fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) {
     let marks = &app.library_marks;
     // Computed once: the numbering reads the whole track list.
     let context = app.library.track_context();
-    let strip = parts[2].width.saturating_sub(2) as usize;
+    let strip = parts[2].width as usize;
     let hit = render_column_list(
         frame,
         parts[2],
@@ -140,6 +143,11 @@ fn render_columns(frame: &mut Frame, area: Rect, app: &mut App, focused: bool) {
         |i| track_row(&tracks[i], context, strip, 0, playing.as_ref(), marks),
     );
     app.hits.library_tracks = Some(hit);
+    MainTitle {
+        text: "Library".into(),
+        right: None,
+        focused,
+    }
 }
 
 /// `Albums · Miles`: a column title naming its parent selection.
@@ -158,19 +166,15 @@ fn column_title(name: &str, parent: Option<&str>, width: usize) -> String {
 fn draw_list(
     frame: &mut Frame,
     area: Rect,
-    block: Block<'static>,
     focused: bool,
     count: usize,
     selected: Option<usize>,
     state: &mut ListState,
     row: impl Fn(usize) -> ListItem<'static>,
 ) -> ListHit {
-    let inner = block.inner(area);
-    let window = visible_window(count, selected, state.offset(), inner.height as usize);
+    let window = visible_window(count, selected, state.offset(), area.height as usize);
     let items: Vec<ListItem> = window.clone().map(row).collect();
-    let list = List::new(items)
-        .block(block)
-        .highlight_style(views::highlight(focused));
+    let list = List::new(items).highlight_style(views::highlight(focused));
     // The visible rows are the list's first rows, so the selection is relative to the window.
     let mut list_state = ListState::default();
     list_state.select(
@@ -184,7 +188,7 @@ fn draw_list(
     state.select(selected);
     *state.offset_mut() = window.start;
     ListHit {
-        inner,
+        inner: area,
         offset: window.start,
         len: count,
     }
@@ -207,11 +211,13 @@ fn render_column_list(
         ColumnFocus::Albums => format!("{count} albums"),
         ColumnFocus::Tracks => format!("{count} tracks"),
     };
-    let block = views::pane_block(title, focused, Some(summary));
+    // The count yields to the title: it shows only when the title keeps its room.
+    let fits = usize::from(area.width) >= title.chars().count() + summary.chars().count() + 4;
+    let right = fits.then_some(summary.as_str());
+    let body = views::chrome::pane(frame.buffer_mut(), area, title, focused, right);
     draw_list(
         frame,
-        area,
-        block,
+        body,
         focused,
         count,
         selected,
@@ -220,7 +226,13 @@ fn render_column_list(
     )
 }
 
-fn render_tree(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, focused: bool) {
+fn render_tree(
+    frame: &mut Frame,
+    area: Rect,
+    app: &mut App,
+    strip: usize,
+    focused: bool,
+) -> MainTitle {
     let playing = app.playing.clone();
     let rows = app.library.tree_rows();
     let count = rows.len();
@@ -235,13 +247,11 @@ fn render_tree(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, focus
         .collect();
     let title = views::breadcrumb(&parts, views::title_width(area));
     let summary = format!("{count} rows");
-    let block = views::pane_block(&title, focused, Some(summary));
     let library = &app.library;
     let marks = &app.library_marks;
     let hit = draw_list(
         frame,
         area,
-        block,
         focused,
         count,
         selected,
@@ -259,6 +269,11 @@ fn render_tree(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, focus
         },
     );
     app.hits.library = Some(hit);
+    MainTitle {
+        text: title,
+        right: Some(summary),
+        focused,
+    }
 }
 
 fn tree_row(
@@ -347,7 +362,13 @@ fn tree_crumbs(rows: &[TreeRow], selected: Option<usize>) -> Vec<String> {
     }
 }
 
-fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, focused: bool) {
+fn render_paging(
+    frame: &mut Frame,
+    area: Rect,
+    app: &mut App,
+    strip: usize,
+    focused: bool,
+) -> MainTitle {
     let playing = app.playing.clone();
     let artist = app
         .library
@@ -369,8 +390,7 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
     let title = views::breadcrumb(&parts, views::title_width(area));
 
     if app.library.is_empty(strip) {
-        render_empty(frame, area, &title, focused, app);
-        return;
+        return render_empty(frame, area, &title, focused, app);
     }
 
     let count = app.library.len(strip);
@@ -379,7 +399,6 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
         ColumnFocus::Albums => format!("{count} albums"),
         ColumnFocus::Tracks => format!("{count} tracks"),
     };
-    let block = views::pane_block(&title, focused, Some(summary));
     let selected = app.library.selected_index(strip);
     let library = &app.library;
     let marks = &app.library_marks;
@@ -389,7 +408,6 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
             draw_list(
                 frame,
                 area,
-                block,
                 focused,
                 count,
                 selected,
@@ -410,7 +428,6 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
             draw_list(
                 frame,
                 area,
-                block,
                 focused,
                 count,
                 selected,
@@ -432,7 +449,6 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
             draw_list(
                 frame,
                 area,
-                block,
                 focused,
                 count,
                 selected,
@@ -451,9 +467,20 @@ fn render_paging(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, foc
         }
     };
     app.hits.library = Some(hit);
+    MainTitle {
+        text: title,
+        right: Some(summary),
+        focused,
+    }
 }
 
-fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize, focused: bool) {
+fn render_single_list(
+    frame: &mut Frame,
+    area: Rect,
+    app: &mut App,
+    strip: usize,
+    focused: bool,
+) -> MainTitle {
     let playing = app.playing.clone();
     let search;
     let parts: Vec<&str> = match app.library.mode() {
@@ -467,8 +494,7 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
     let title = views::breadcrumb(&parts, views::title_width(area));
 
     if app.library.is_empty(strip) {
-        render_empty(frame, area, &title, focused, app);
-        return;
+        return render_empty(frame, area, &title, focused, app);
     }
 
     let count = app.library.len(strip);
@@ -476,7 +502,6 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
         Mode::Search(_) => search_summary(app.library.search_hits()),
         _ => format!("{count} tracks"),
     };
-    let block = views::pane_block(&title, focused, Some(summary));
     let selected = app.library.selected_index(strip);
     let library = &app.library;
     let marks = &app.library_marks;
@@ -486,7 +511,6 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
             draw_list(
                 frame,
                 area,
-                block,
                 focused,
                 count,
                 selected,
@@ -507,7 +531,6 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
             draw_list(
                 frame,
                 area,
-                block,
                 focused,
                 count,
                 selected,
@@ -526,14 +549,23 @@ fn render_single_list(frame: &mut Frame, area: Rect, app: &mut App, strip: usize
         }
     };
     app.hits.library = Some(hit);
+    MainTitle {
+        text: title,
+        right: Some(summary),
+        focused,
+    }
 }
 
-fn render_empty(frame: &mut Frame, area: Rect, title: &str, focused: bool, app: &App) {
-    let block = views::pane_block(title, focused, None);
+fn render_empty(frame: &mut Frame, area: Rect, title: &str, focused: bool, app: &App) -> MainTitle {
     frame.render_widget(
-        Paragraph::new(empty_body(app, views::inner_width(area))).block(block),
+        Paragraph::new(empty_body(app, usize::from(area.width))),
         area,
     );
+    MainTitle {
+        text: title.to_string(),
+        right: None,
+        focused,
+    }
 }
 
 fn empty_body(app: &App, width: usize) -> Vec<Line<'static>> {

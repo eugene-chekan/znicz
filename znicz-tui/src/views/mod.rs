@@ -19,7 +19,8 @@ mod update;
 pub mod window;
 
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
@@ -28,9 +29,18 @@ use znicz_core::PlayerState;
 use crate::app::{App, Modal};
 use crate::format;
 use crate::hit::HitMap;
+use crate::layout::FrameInput;
 use crate::line_edit::LineEdit;
 use crate::theme;
 use crate::toast::Level;
+use chrome::{Chrome, junction_glyph};
+
+/// What a main-area view puts in the top edge: its title, a note on the right, and focus.
+pub(crate) struct MainTitle {
+    pub text: String,
+    pub right: Option<String>,
+    pub focused: bool,
+}
 
 pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     app.hits = HitMap::default();
@@ -38,22 +48,26 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     app.sync_queue_marks(state.queue.revision());
     app.poll_library();
     let area = frame.area();
-    let transport = crate::layout::transport_height(area.height);
+    let stage = app.view == crate::app::View::Stage;
+    let layout = crate::layout::frame_layout(
+        area,
+        FrameInput {
+            stage,
+            queue_open: app.queue_open,
+            cover_rows: 0,
+        },
+    );
     let compact = area.height < crate::layout::COMPACT_HEIGHT;
 
-    let chunks = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints([
-            Constraint::Min(3),
-            Constraint::Length(transport),
-            Constraint::Length(1),
-        ])
-        .split(area);
-
-    let list = chunks[0];
+    // The list region: the main area in Browse, the Stage area in Stage.
+    let list = if stage {
+        layout.stage.unwrap_or_default()
+    } else {
+        layout.main
+    };
     app.list_width = list.width;
     app.list_height = list.height;
-    if app.view == crate::app::View::Browse {
+    if !stage {
         app.hits.queue_toggle = list.width.checked_sub(1).map(|w| Rect {
             x: list.x + w,
             y: list.y,
@@ -68,28 +82,38 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             height: list.height,
         });
     }
-    // Stage covers the list and the transport minus its message row; the
-    // queue drawer must cover the same area.
-    let stage_area = Rect {
-        height: list.height + chunks[1].height.saturating_sub(1),
-        ..list
+
+    // Modals cover the frame's interior above the bar (or the Stage message row), full width.
+    let interior_bottom = layout
+        .bar_divider
+        .map(|bar| bar.y)
+        .or(layout.message_row.map(|row| row.y))
+        .unwrap_or(area.bottom().saturating_sub(1));
+    let modal_region = Rect {
+        x: area.x.saturating_add(1),
+        y: area.y.saturating_add(1),
+        width: area.width.saturating_sub(2),
+        height: interior_bottom.saturating_sub(area.y.saturating_add(1)),
     };
-    let drawer_area = if app.view == crate::app::View::Stage {
-        stage_area
-    } else {
-        list
-    };
-    if app.view == crate::app::View::Stage {
-        let transport = chunks[1];
-        let message_row = Rect {
-            y: transport.y + transport.height.saturating_sub(1),
-            height: transport.height.min(1),
-            ..transport
+
+    chrome::draw_frame(frame.buffer_mut(), area, &Chrome::STYLE1);
+    draw_dividers(frame.buffer_mut(), area, &layout);
+    if let Some(sidebar) = layout.sidebar {
+        let row = Rect {
+            x: sidebar.x,
+            y: area.y,
+            width: sidebar.width.saturating_sub(1),
+            height: 1,
         };
+        chrome::divider_title(frame.buffer_mut(), row, "znicz", false);
+    }
+
+    let main_title = if stage {
+        // Stage keeps the cover it showed before a queue or a modal covered it.
         let covered = app.modal != Modal::None
-            || match crate::layout::drawer(drawer_area, app.queue_open) {
+            || match crate::layout::drawer(list, app.queue_open) {
                 crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect) => {
-                    stage::stage_layout_for(stage_area, app, app.shown_tui())
+                    stage::stage_layout_for(list, app, app.shown_tui())
                         .cover
                         .is_some_and(|cover| cover.intersects(rect))
                 }
@@ -101,17 +125,20 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             (false, _) => None,
         };
         let model = stage::model_for(app, state);
-        stage::render(frame, stage_area, app, &model);
-        let scanning = app.library_status.scanning.clone();
-        frame.render_widget(
-            Paragraph::new(now_playing::message_line(
-                &app.toasts,
-                scanning.as_ref(),
-                now_playing::spotify_message(app).as_deref(),
-                usize::from(message_row.width),
-            )),
-            message_row,
-        );
+        stage::render(frame, list, app, &model);
+        if let Some(message_row) = layout.message_row {
+            let scanning = app.library_status.scanning.clone();
+            frame.render_widget(
+                Paragraph::new(now_playing::message_line(
+                    &app.toasts,
+                    scanning.as_ref(),
+                    now_playing::spotify_message(app).as_deref(),
+                    usize::from(message_row.width),
+                )),
+                message_row,
+            );
+        }
+        None
     } else {
         app.stage_frozen = None;
         app.title_slot = library::title_slot(
@@ -124,24 +151,30 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             app.playing.as_ref(),
         );
 
-        if app.in_spotify_mode() {
-            spotify::render_browser(frame, list, app);
+        let title = if app.in_spotify_mode() {
+            spotify::render_browser(frame, list, app)
         } else {
-            library::render(frame, list, app);
-        }
-        let transport = if app.in_spotify_mode() {
-            crate::stage_model::TransportModel::from_spotify(
-                &app.spotify_state,
-                crate::spotify_mode::now_unix_ms(),
-                app.spotify_mute_restore.is_some(),
-            )
-        } else {
-            crate::stage_model::TransportModel::from_player(state)
+            library::render(frame, list, app)
         };
-        now_playing::render_transport(frame, chunks[1], app, &transport, !compact);
+        if let Some(bar) = layout.bar {
+            let transport = if app.in_spotify_mode() {
+                crate::stage_model::TransportModel::from_spotify(
+                    &app.spotify_state,
+                    crate::spotify_mode::now_unix_ms(),
+                    app.spotify_mute_restore.is_some(),
+                )
+            } else {
+                crate::stage_model::TransportModel::from_player(state)
+            };
+            now_playing::render_transport(frame, bar, app, &transport, !compact);
+        }
+        Some(title)
+    };
+    if let Some(title) = main_title {
+        draw_main_title(frame.buffer_mut(), layout.top_edge, list, &title);
     }
 
-    match crate::layout::drawer(drawer_area, app.queue_open) {
+    match crate::layout::drawer(list, app.queue_open) {
         crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect) => {
             frame.render_widget(Clear, rect);
             if app.in_spotify_mode() {
@@ -157,19 +190,76 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         crate::layout::Drawer::Closed => {}
     }
 
-    status::render_footer(frame, chunks[2], app);
+    status::render_footer(frame, chrome::edge_text_area(layout.bottom_edge), app);
 
     match app.modal {
-        Modal::Help => help::render(frame, list, app),
-        Modal::Devices => devices::render_modal(frame, list, app, state),
-        Modal::Playlists => playlists::render_modal(frame, list, app),
-        Modal::PlaylistPicker => playlist_picker::render_modal(frame, list, app),
-        Modal::Radio => radio::render_modal(frame, list, app),
-        Modal::Messages => messages::render_modal(frame, list, app),
-        Modal::Update => update::render_modal(frame, list, app),
-        Modal::Settings => settings::render(frame, list, app),
-        Modal::SpotifyDevices => spotify::render_devices(frame, list, app),
+        Modal::Help => help::render(frame, modal_region, app),
+        Modal::Devices => devices::render_modal(frame, modal_region, app, state),
+        Modal::Playlists => playlists::render_modal(frame, modal_region, app),
+        Modal::PlaylistPicker => playlist_picker::render_modal(frame, modal_region, app),
+        Modal::Radio => radio::render_modal(frame, modal_region, app),
+        Modal::Messages => messages::render_modal(frame, modal_region, app),
+        Modal::Update => update::render_modal(frame, modal_region, app),
+        Modal::Settings => settings::render(frame, modal_region, app),
+        Modal::SpotifyDevices => spotify::render_devices(frame, modal_region, app),
         Modal::None => {}
+    }
+}
+
+/// The main area's title in the top edge, over the main area's columns.
+fn draw_main_title(buf: &mut Buffer, top: Rect, main: Rect, title: &MainTitle) {
+    if top.height == 0 || main.width == 0 {
+        return;
+    }
+    let row = Rect {
+        x: main.x,
+        y: top.y,
+        width: main.width,
+        height: 1,
+    };
+    chrome::pane(buf, row, &title.text, title.focused, title.right.as_deref());
+}
+
+/// The inner dividers: the sidebar's and the panel's vertical lines, and the bar's
+/// horizontal line. Each joins the edges and lines it meets.
+fn draw_dividers(buf: &mut Buffer, area: Rect, layout: &crate::layout::FrameLayout) {
+    let chrome = Chrome::STYLE1;
+    let style = theme::border_active();
+    let set = &chrome.set;
+    if let Some(bar) = layout.bar_divider {
+        buf.set_string(
+            bar.x,
+            bar.y,
+            set.horizontal.repeat(usize::from(bar.width)),
+            style,
+        );
+        let left = junction_glyph(&chrome, true, true, false, true);
+        let right = junction_glyph(&chrome, true, true, true, false);
+        buf.set_string(area.x, bar.y, left, style);
+        buf.set_string(area.right().saturating_sub(1), bar.y, right, style);
+    }
+    let columns = [
+        layout
+            .sidebar
+            .map(|s| s.right().saturating_sub(1))
+            .zip(layout.sidebar),
+        layout.panel.map(|p| p.x).zip(layout.panel),
+    ];
+    for (x, rows) in columns.into_iter().flatten() {
+        for y in rows.y..rows.bottom() {
+            buf.set_string(x, y, set.vertical, style);
+        }
+        // Joins the top edge above, and the line below when the column ends on one.
+        if rows.y == layout.top_edge.bottom() {
+            let glyph = junction_glyph(&chrome, false, true, true, true);
+            buf.set_string(x, layout.top_edge.y, glyph, style);
+        }
+        let closed_below = rows.bottom() == layout.bottom_edge.y
+            || layout.bar_divider.is_some_and(|bar| bar.y == rows.bottom());
+        if closed_below {
+            let glyph = junction_glyph(&chrome, true, false, true, true);
+            buf.set_string(x, rows.bottom(), glyph, style);
+        }
     }
 }
 
