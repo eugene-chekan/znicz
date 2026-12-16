@@ -488,6 +488,56 @@ fn the_sidebar_leaves_a_blank_cell_after_the_border_and_before_the_divider() {
     assert_eq!(buf[(19, row)].symbol(), "│", "{:?}", row_text(&buf, row));
 }
 
+/// The panel's signal row: the row under the now-playing text that shows the file's format.
+fn panel_signal_row(buf: &Buffer) -> String {
+    (0..buf.area.height)
+        .find(|&y| column_of(buf, y, "FLAC").is_some_and(|x| x >= 81))
+        .map(|y| {
+            (81..119)
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect()
+        })
+        .expect("the panel's signal row shows the format")
+}
+
+/// `state` with an open output at 96 kHz, bit perfect or resampled.
+fn with_output(state: &mut znicz_core::PlayerState, bit_perfect: bool) {
+    state.output = Some(znicz_core::OutputInfo {
+        sample_rate: 96_000,
+        channels: 2,
+        sample_format: "S24".into(),
+        bit_perfect,
+    });
+}
+
+#[test]
+fn the_wide_panel_signal_row_keeps_the_bit_perfect_badge() {
+    let mut app = library_app();
+    let mut state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    state.current_track.as_mut().unwrap().sample_rate = 96_000;
+    with_output(&mut state, true);
+    let buf = draw_state(&mut app, &state, 120, 40);
+    let row = panel_signal_row(&buf);
+    assert!(
+        row.contains("bit perfect"),
+        "the badge is in the panel: {row:?}"
+    );
+}
+
+#[test]
+fn the_wide_panel_signal_row_keeps_the_resampled_badge() {
+    let mut app = library_app();
+    let mut state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    state.current_track.as_mut().unwrap().sample_rate = 96_000;
+    with_output(&mut state, false);
+    let buf = draw_state(&mut app, &state, 120, 40);
+    let row = panel_signal_row(&buf);
+    assert!(
+        row.contains("resampled"),
+        "the badge is in the panel: {row:?}"
+    );
+}
+
 /// The wide panel's cover rows: the cover is square at the panel's inner width, 10x20 cells.
 fn panel_cover_rows_at_120x40() -> u16 {
     znicz_tui::layout::panel_cover_rows(38, 38, 10, 20)

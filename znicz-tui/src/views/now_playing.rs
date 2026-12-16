@@ -477,7 +477,7 @@ pub(crate) fn render_now_playing_block(
         subtitle,
         Line::from(seek),
         Line::from(tail),
-        signal_line(model, width),
+        panel_signal_line(model, width),
     ];
     for (i, line) in lines.into_iter().take(usize::from(area.height)).enumerate() {
         let row = Rect {
@@ -580,6 +580,28 @@ fn signal_line(model: &TransportModel, width: usize) -> Line<'static> {
     }
 
     Line::from(spans)
+}
+
+/// The panel's signal row: the path badge is always kept, two cells after the signal,
+/// which is cut to the room left (`FLAC 96 kHz 24-bit 28…  ● bit perfect`). Without a
+/// badge it is the bar's signal line.
+fn panel_signal_line(model: &TransportModel, width: usize) -> Line<'static> {
+    let (Some((source, device)), Some((badge, tone))) =
+        (model.signal.as_ref(), model.path_badge.as_ref())
+    else {
+        return signal_line(model, width);
+    };
+    let text = if device.is_empty() {
+        source.clone()
+    } else {
+        format!("{source} → {device}")
+    };
+    let room = width.saturating_sub(badge.chars().count() + 2);
+    Line::from(vec![
+        Span::styled(format::truncate(&text, room), theme::text()),
+        Span::raw("  "),
+        Span::styled(badge.clone(), tone_style(*tone)),
+    ])
 }
 
 fn status_style(status: PlaybackStatus) -> ratatui::style::Style {
