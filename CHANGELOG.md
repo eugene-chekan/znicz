@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.24.0 - 2026-12-16
+
+- Playlists, the open playlist, Radio, Devices, Messages and Settings open in
+  the main area as pages, not popups. The breadcrumb names the place
+  (`Playlists › evening`, `Settings › Audio`), and Devices names the open stream.
+- Settings' six sections are listed under Settings in the sidebar, and a click
+  on one shows it. The tab bar is gone. `1`–`6` and `Tab` still switch sections.
+- The sidebar highlights the page you are on. In Spotify mode it highlights
+  Spotify, and leaving the mode returns the highlight.
+- Prompts, confirmations, Help, the playlist picker, Update, Spotify's device
+  list and the default output chooser are still popups. The station form and
+  the playlist name prompt are drawn over their page.
+- `Esc` on a page returns to the Library, after first closing a prompt. Opening
+  a page moves focus to the main area.
+- On a page the queue is left as it was behind the popups: `]`, Tab and BackTab
+  do nothing there, and opening a page closes the narrow queue drawer, which does
+  not come back on Esc. The queue is reached from the Library for now. Keys
+  otherwise unchanged.
+- Opening a page from Stage shows the page in Browse, and so does its own key
+  (`P`, `R`, `M` or `S`) while Stage covers it. Pressing `P`, `R`, `M` or `S` in
+  Spotify mode leaves Spotify mode and shows the page.
+- A page open under Stage or Spotify mode stays open but hidden: its keys and
+  clicks do nothing, and it comes back when Stage closes or Spotify mode is left.
+- A sidebar click on Spotify keeps the open page, and leaving the mode returns to
+  it. Any other sidebar entry leaves Spotify mode. Clicking the open page keeps
+  it open.
+- Settings shows the config file's path at the right of its title, its
+  explanation strip is two rows when the window is tall enough, and the Spotify
+  login's paste prompt keeps the popup's bottom row.
+- The default output chooser (Settings › Audio) is a popup over Settings, and
+  returns to it.
+- Opening Settings from Stage shows it in Browse, so changing cover settings no
+  longer previews live on Stage. The Stage cover takes them when you go back.
+
 ## 0.23.0 - 2026-12-16
 
 - New frame. The screen has a sidebar on the left, from 70 columns wide, that

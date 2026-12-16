@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use znicz_core::PlaybackStatus;
 use znicz_core::{AudioConfig, Command, PlayerHandle, QueueItem, RepeatMode, spawn_player};
+use znicz_tui::app::Page;
 use znicz_tui::keys::Context;
 use znicz_tui::library_pane::ColumnFocus;
 use znicz_tui::{App, Focus, Modal, PlaylistPrompt, RadioPrompt, StationField, View};
@@ -158,7 +159,7 @@ fn comma_toggles_the_devices_modal() {
     assert_eq!(app.modal, Modal::None);
 
     press_char(&mut app, ',');
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
@@ -210,7 +211,7 @@ fn esc_closes_search_then_devices_then_the_drawer() {
 
     // Devices modal: , then Esc
     press_char(&mut app, ',');
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
 
@@ -534,7 +535,7 @@ fn capital_p_toggles_the_playlists_modal() {
     assert_eq!(app.modal, Modal::None);
 
     press_char(&mut app, 'P');
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
@@ -546,7 +547,7 @@ fn s_still_stops_while_playlists_are_open() {
     queue(&mut app, 1);
     press_char(&mut app, 'P');
     press_char(&mut app, 's');
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
     assert!(!app.should_quit);
 }
 
@@ -643,7 +644,7 @@ fn save_prompt_treats_s_as_a_letter() {
         app.playlist_prompt.as_ref().map(PlaylistPrompt::as_str),
         Some("songs")
     );
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
@@ -718,7 +719,7 @@ fn station_fixture() -> (App, tempfile::TempDir, PathBuf) {
 fn capital_r_toggles_the_radio_modal() {
     let mut app = new_app();
     press_char(&mut app, 'R');
-    assert_eq!(app.modal, Modal::Radio);
+    assert_eq!(app.page, Page::Radio);
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
 }
@@ -1310,7 +1311,7 @@ fn space_pauses_instead_of_expanding_the_hidden_tree_under_a_modal() {
     press_char(&mut app, 'k');
     assert_eq!(app.library.tree_rows().len(), 2, "two artists, collapsed");
     press_char(&mut app, ',');
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
     press_char(&mut app, ' ');
     assert_eq!(
         app.library.tree_rows().len(),
@@ -1333,7 +1334,7 @@ fn ctrl_c_quits_while_typing_a_help_filter() {
 fn capital_m_opens_and_closes_messages() {
     let mut app = new_app();
     press_char(&mut app, 'M');
-    assert_eq!(app.modal, Modal::Messages);
+    assert_eq!(app.page, Page::Messages);
     press_char(&mut app, 'M');
     assert_eq!(app.modal, Modal::None);
     press_char(&mut app, 'M');
@@ -1358,7 +1359,7 @@ fn capital_c_clears_the_message_history() {
     press_char(&mut app, 'M');
     press_char(&mut app, 'C');
     assert_eq!(app.toasts.history_len(), 0);
-    assert_eq!(app.modal, Modal::Messages);
+    assert_eq!(app.page, Page::Messages);
 }
 
 #[test]
@@ -1383,7 +1384,7 @@ fn library_and_queue_keys_stay_out_of_the_messages_list() {
     press(&mut app, KeyCode::Enter);
     assert!(app.player.state().queue.is_empty());
     assert!(!app.library.is_typing());
-    assert_eq!(app.modal, Modal::Messages);
+    assert_eq!(app.page, Page::Messages);
 }
 
 #[test]
@@ -1404,11 +1405,11 @@ fn closing_help_returns_to_the_modal_it_replaced() {
     press_char(&mut app, '?');
     assert_eq!(app.modal, Modal::Help);
     press(&mut app, KeyCode::Esc);
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
 
     press_char(&mut app, '?');
     press_char(&mut app, 'q');
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
     assert!(!app.should_quit);
 }
 
@@ -1452,9 +1453,9 @@ fn jumping_to_a_file_outside_the_library_says_so() {
 fn another_modal_replacing_messages_ends_the_viewing() {
     let mut app = new_app();
     press_char(&mut app, 'M');
-    assert_eq!(app.modal, Modal::Messages);
+    assert_eq!(app.page, Page::Messages);
     press_char(&mut app, ',');
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
 
     app.toasts.error("x");
     assert!(app.toasts.unread_alerts().is_some());
@@ -1465,13 +1466,13 @@ fn tab_and_bracket_do_nothing_behind_a_modal() {
     for modal_key in ['M', ',', 'P', 'R'] {
         let mut app = new_app();
         press_char(&mut app, modal_key);
-        let modal = app.modal;
-        assert_ne!(modal, Modal::None);
+        let page = app.page;
+        assert_ne!(page, Page::Library);
         for key in [KeyCode::Tab, KeyCode::BackTab, KeyCode::Char(']')] {
             press(&mut app, key);
-            assert!(!app.queue_open, "{key:?} behind {modal:?}");
-            assert_eq!(app.focus, Focus::Library, "{key:?} behind {modal:?}");
-            assert_eq!(app.modal, modal);
+            assert!(!app.queue_open, "{key:?} behind {page:?}");
+            assert_eq!(app.focus, Focus::Library, "{key:?} behind {page:?}");
+            assert_eq!(app.page, page);
         }
     }
 }
@@ -1579,7 +1580,7 @@ fn alt_arrows_move_a_list_overlay_cursor_like_plain_arrows() {
     let mut app = new_app();
     queue(&mut app, 3);
     open_queue(&mut app);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlists = vec!["a".into(), "b".into(), "c".into()];
     press_alt(&mut app, KeyCode::Down);
     assert_eq!(app.playlist_cursor.selected(3), Some(1));

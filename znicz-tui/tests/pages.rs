@@ -1,0 +1,976 @@
+//! The pages in the main area: how each one opens, closes and keeps its place.
+
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
+use ratatui::layout::Rect;
+use znicz_core::{
+    AudioConfig, Command, PlayerHandle, QueueItem, Station, save_stations, spawn_player,
+};
+use znicz_tui::app::{Page, View};
+use znicz_tui::settings::{self, Row, Tab};
+use znicz_tui::views::sidebar::SidebarEntry;
+use znicz_tui::{App, ConfigFile, Focus, Modal, RadioPrompt, views};
+
+fn player() -> PlayerHandle {
+    let (player, _thread) = spawn_player(AudioConfig::default());
+    player
+}
+
+fn new_app() -> App {
+    App::with_library(player(), None)
+}
+
+/// An app whose station and playlist files live in a fresh temporary folder.
+fn fixture() -> (App, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = new_app();
+    app.stations_path = dir.path().join("stations.toml");
+    app.playlists_dir = dir.path().join("playlists");
+    (app, dir)
+}
+
+fn press(app: &mut App, code: KeyCode) {
+    app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
+}
+
+fn press_char(app: &mut App, c: char) {
+    press(app, KeyCode::Char(c));
+}
+
+fn draw(app: &mut App, width: u16, height: u16) {
+    let state = app.state();
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+    terminal
+        .draw(|frame| views::render(frame, app, &state))
+        .expect("draw");
+}
+
+fn station(name: &str) -> Station {
+    Station {
+        name: name.into(),
+        url: format!("https://example.com/{name}"),
+        art: None,
+        cover_search: true,
+    }
+}
+
+#[test]
+fn pressing_p_opens_the_playlists_page_and_pressing_it_again_returns_to_the_library() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'P');
+    assert_eq!(app.page, Page::Playlists);
+    press_char(&mut app, 'P');
+    assert_eq!(app.page, Page::Library);
+    assert_eq!(app.modal, Modal::None);
+}
+
+#[test]
+fn pressing_r_on_the_playlists_page_switches_to_radio() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'R');
+    assert_eq!(app.page, Page::Radio);
+}
+
+#[test]
+fn esc_returns_to_the_library_from_each_page() {
+    for (key, page) in [
+        ('P', Page::Playlists),
+        ('R', Page::Radio),
+        (',', Page::Devices),
+        ('M', Page::Messages),
+        ('S', Page::Settings),
+    ] {
+        let (mut app, _dir) = fixture();
+        press_char(&mut app, key);
+        assert_eq!(app.page, page, "{key} opens {page:?}");
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.page, Page::Library, "Esc leaves {page:?}");
+        assert_eq!(app.modal, Modal::None, "Esc leaves {page:?}");
+    }
+}
+
+#[test]
+fn esc_closes_a_radio_station_prompt_first_and_keeps_the_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'R');
+    press_char(&mut app, 'n');
+    assert!(matches!(app.radio_prompt, Some(RadioPrompt::Form { .. })));
+    press(&mut app, KeyCode::Esc);
+    assert!(app.radio_prompt.is_none());
+    assert_eq!(app.page, Page::Radio);
+}
+
+#[test]
+fn opening_a_page_moves_focus_to_the_main_area() {
+    let (mut app, _dir) = fixture();
+    draw(&mut app, 80, 24);
+    press_char(&mut app, ']');
+    assert!(app.queue_open);
+    assert_eq!(app.focus, Focus::Queue);
+    press_char(&mut app, 'R');
+    assert_eq!(app.focus, Focus::Library);
+    assert!(!app.queue_open);
+    assert_eq!(app.page, Page::Radio);
+}
+
+#[test]
+fn opening_a_page_from_stage_shows_it_in_browse() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    press_char(&mut app, 'P');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Playlists);
+}
+
+#[test]
+fn a_page_keeps_its_cursor_across_visits() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    press_char(&mut app, 'R');
+    app.station_cursor.set(2, 3);
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'P');
+    assert_eq!(app.page, Page::Library);
+    press_char(&mut app, 'R');
+    assert_eq!(app.station_cursor.selected(3), Some(2));
+}
+
+#[test]
+fn opening_messages_puts_the_cursor_on_the_newest_row_as_today() {
+    let mut app = new_app();
+    for i in 0..3 {
+        app.toasts.info(format!("m{i}"));
+    }
+    press_char(&mut app, 'M');
+    press_char(&mut app, 'j');
+    press_char(&mut app, 'j');
+    assert_eq!(app.message_cursor.selected(3), Some(2));
+    press(&mut app, KeyCode::Esc);
+    press_char(&mut app, 'M');
+    assert_eq!(app.message_cursor.selected(3), Some(0));
+}
+
+/// Draws one frame and returns its buffer.
+fn draw_buffer(app: &mut App, width: u16, height: u16) -> Buffer {
+    let state = app.state();
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+    terminal
+        .draw(|frame| views::render(frame, app, &state))
+        .expect("draw");
+    terminal.backend().buffer().clone()
+}
+
+fn row_text(buf: &Buffer, y: u16) -> String {
+    (0..buf.area.width)
+        .map(|x| buf[(x, y)].symbol().to_string())
+        .collect()
+}
+
+/// The column (in characters) where `text` starts in `row`.
+fn column_of(row: &str, text: &str) -> Option<usize> {
+    row.find(text).map(|byte| row[..byte].chars().count())
+}
+
+#[test]
+fn the_messages_page_has_no_popup_box_and_its_title_in_the_top_edge() {
+    let mut app = new_app();
+    press_char(&mut app, 'M');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let column = column_of(&row_text(&buf, 0), "Messages").expect("the top edge names the page");
+    assert!(
+        column >= 20,
+        "the title sits over the main area, at {column}"
+    );
+    assert!(app.hits.overlay.is_none(), "a page draws no popup box");
+    assert!(app.hits.close.is_none(), "a page has no close X");
+}
+
+#[test]
+fn the_messages_page_hints_stay_in_the_bottom_edge() {
+    let mut app = new_app();
+    press_char(&mut app, 'M');
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        row_text(&buf, 39).contains("Esc close"),
+        "{:?}",
+        row_text(&buf, 39)
+    );
+}
+
+#[test]
+fn opening_messages_marks_them_read_and_the_sidebar_count_clears() {
+    let mut app = new_app();
+    app.toasts.warn("stream dropped");
+    assert!(app.toasts.unread_alerts().is_some());
+    let messages_count = |app: &App| {
+        views::sidebar::sidebar_entries(app)
+            .into_iter()
+            .find(|(_, label, _)| label == "Messages")
+            .and_then(|(_, _, count)| count)
+    };
+    assert_eq!(messages_count(&app).as_deref(), Some("1"));
+    press_char(&mut app, 'M');
+    assert!(app.toasts.unread_alerts().is_none());
+    assert_eq!(messages_count(&app), None);
+}
+
+#[test]
+fn the_devices_page_is_a_page_not_a_popup() {
+    let mut app = new_app();
+    draw_buffer(&mut app, 120, 40);
+    press_char(&mut app, ',');
+    draw_buffer(&mut app, 120, 40);
+    assert_eq!(app.page, Page::Devices);
+    assert_eq!(app.modal, Modal::None);
+    assert!(app.hits.overlay.is_none());
+}
+
+/// A playlist file in the fixture's folder, so the Playlists page has a row to open.
+fn write_playlist(app: &App, name: &str) {
+    std::fs::create_dir_all(&app.playlists_dir).unwrap();
+    std::fs::write(
+        app.playlists_dir.join(format!("{name}.m3u")),
+        "#EXTM3U\n/music/alpha.flac\n",
+    )
+    .unwrap();
+}
+
+#[test]
+fn every_page_draws_at_tiny_sizes() {
+    type Open = fn(&mut App);
+    let scenarios: [(&str, Open); 9] = [
+        ("messages", |app| press_char(app, 'M')),
+        ("devices", |app| press_char(app, ',')),
+        ("playlists", |app| press_char(app, 'P')),
+        ("playlist view", |app| {
+            press_char(app, 'P');
+            press_char(app, 'o');
+        }),
+        ("save prompt", |app| {
+            press_char(app, 'P');
+            press_char(app, 'n');
+        }),
+        ("rename prompt", |app| {
+            press_char(app, 'P');
+            press_char(app, 'e');
+        }),
+        ("radio", |app| press_char(app, 'R')),
+        ("station form", |app| {
+            press_char(app, 'R');
+            press_char(app, 'n');
+        }),
+        ("copy prompt", |app| {
+            press_char(app, 'R');
+            press_char(app, 'c');
+        }),
+    ];
+    for (name, open) in scenarios {
+        for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14)] {
+            let (mut app, dir) = fixture();
+            write_playlist(&app, "evening");
+            save_stations(&dir.path().join("stations.toml"), &[station("one")]).unwrap();
+            app.player
+                .send_blocking(znicz_core::Command::QueueAdd(vec![
+                    znicz_core::QueueItem::file("/music/alpha.flac"),
+                ]))
+                .expect("queue add");
+            app.toasts.info("a message");
+            open(&mut app);
+            draw_buffer(&mut app, width, height);
+            let frame = Rect::new(0, 0, width, height);
+            if let Some(rows) = app.hits.page_list {
+                assert!(
+                    rows.inner.x + rows.inner.width <= frame.width
+                        && rows.inner.y + rows.inner.height <= frame.height,
+                    "{name}: the rows {:?} lie outside {width}x{height}",
+                    rows.inner
+                );
+            }
+            if let Some(popup) = app.hits.overlay {
+                assert!(
+                    popup.right() <= frame.width && popup.bottom() <= frame.height,
+                    "{name}: the popup {popup:?} lies outside {width}x{height}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_playlists_page_title_is_the_breadcrumb() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "evening");
+    press_char(&mut app, 'P');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let top = row_text(&buf, 0);
+    let column = column_of(&top, "Playlists").expect("the top edge names the page");
+    assert!(
+        column >= 20,
+        "the title sits over the main area, at {column}"
+    );
+    assert!(
+        app.hits.overlay.is_none(),
+        "a page draws no popup box: {top}"
+    );
+}
+
+#[test]
+fn an_open_playlist_breadcrumb_reads_playlists_then_the_name() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "evening");
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        row_text(&buf, 0).contains("Playlists › evening"),
+        "{:?}",
+        row_text(&buf, 0)
+    );
+}
+
+#[test]
+fn a_long_breadcrumb_is_cut_before_the_top_right_corner() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, &"x".repeat(60));
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    let buf = draw_buffer(&mut app, 80, 24);
+    let top = row_text(&buf, 0);
+    assert_eq!(buf[(79, 0)].symbol(), "╮", "the corner stays: {top:?}");
+    assert_ne!(
+        buf[(78, 0)].symbol(),
+        "x",
+        "the breadcrumb stops short of the corner: {top:?}"
+    );
+    assert!(top.contains("Playlists › xxx"), "{top:?}");
+}
+
+/// A playlist of `rows` tracks, `t0` to `t{rows-1}`, with no library behind it.
+fn write_long_playlist(app: &App, name: &str, rows: usize) {
+    std::fs::create_dir_all(&app.playlists_dir).unwrap();
+    let body: String = (0..rows).map(|i| format!("/music/t{i}.flac\n")).collect();
+    std::fs::write(
+        app.playlists_dir.join(format!("{name}.m3u")),
+        format!("#EXTM3U\n{body}"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_long_playlist_scrolls_with_its_cursor_and_clicks_land_on_the_rows_drawn() {
+    let (mut app, _dir) = fixture();
+    write_long_playlist(&app, "long", 200);
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    for _ in 0..150 {
+        press(&mut app, KeyCode::Down);
+    }
+    let buf = draw_buffer(&mut app, 120, 20);
+    let rows: Vec<String> = (0..buf.area.height).map(|y| row_text(&buf, y)).collect();
+    assert!(
+        rows.iter().any(|row| row.contains("t150")),
+        "the cursor's row is drawn: {rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|row| row.contains("t0.")),
+        "the top of the playlist scrolled away"
+    );
+    let hit = app.hits.page_list.expect("the playlist records its rows");
+    assert_eq!(hit.len, 200);
+    assert!(hit.offset > 0, "the window moved down with the cursor");
+    // A click on the first drawn row takes that row, which is the window's first.
+    app.on_mouse(click(hit.inner.x + 1, hit.inner.y));
+    assert_eq!(app.page, Page::Playlists);
+}
+
+#[test]
+fn esc_on_an_open_playlist_returns_to_the_list_then_to_the_library() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "evening");
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    press(&mut app, KeyCode::Esc);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        !row_text(&buf, 0).contains("›"),
+        "back to the list: {:?}",
+        row_text(&buf, 0)
+    );
+    assert_eq!(app.page, Page::Playlists);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.page, Page::Library);
+}
+
+#[test]
+fn the_save_prompt_is_a_popup_over_the_playlists_page() {
+    let (mut app, _dir) = fixture();
+    app.player
+        .send_blocking(znicz_core::Command::QueueAdd(vec![
+            znicz_core::QueueItem::file("/music/alpha.flac"),
+        ]))
+        .expect("queue add");
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'n');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let popup = app.hits.overlay.expect("the prompt records its box");
+    assert_eq!(app.page, Page::Playlists);
+    assert_eq!(app.modal, Modal::None);
+    assert!(
+        row_text(&buf, popup.y).contains("save"),
+        "the popup's top edge says save: {:?}",
+        row_text(&buf, popup.y)
+    );
+}
+
+#[test]
+fn stage_over_the_messages_page_leaves_its_keys_inert() {
+    let mut app = new_app();
+    app.toasts.info("kept");
+    press_char(&mut app, 'M');
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    press_char(&mut app, 'C');
+    assert_eq!(
+        app.toasts.history_len(),
+        1,
+        "C does nothing on the hidden page"
+    );
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Messages);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        column_of(&row_text(&buf, 0), "Messages").is_some(),
+        "the page is drawn again"
+    );
+}
+
+#[test]
+fn stage_over_the_devices_page_does_not_switch_output() {
+    let mut app = new_app();
+    app.devices = vec![znicz_core::AudioDeviceInfo {
+        id: "b".into(),
+        name: "B".into(),
+        is_default: false,
+    }];
+    press_char(&mut app, ',');
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    let before = app.player.state().device_id.clone();
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.player.state().device_id,
+        before,
+        "Enter does not switch output"
+    );
+    assert!(
+        app.toasts
+            .current()
+            .is_none_or(|t| !t.text.contains("output")),
+        "no output toast from the hidden page"
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Devices);
+}
+
+#[test]
+fn the_queue_opened_in_stage_closes_when_the_page_is_shown_again() {
+    let mut app = new_app();
+    draw_buffer(&mut app, 80, 24);
+    press_char(&mut app, 'M');
+    press_char(&mut app, 'i');
+    press_char(&mut app, ']');
+    assert!(app.queue_open);
+    assert_eq!(app.focus, Focus::Queue);
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Messages);
+    draw_buffer(&mut app, 80, 24);
+    assert_eq!(app.focus, Focus::Library);
+    assert!(!app.queue_open);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.page, Page::Library);
+}
+
+fn click(column: u16, row: u16) -> MouseEvent {
+    MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    }
+}
+
+#[test]
+fn the_radio_page_title_is_radio_with_the_station_count() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    press_char(&mut app, 'R');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let top = row_text(&buf, 0);
+    let column = column_of(&top, "Radio").expect("the top edge names the page");
+    assert!(
+        column >= 20,
+        "the title sits over the main area, at {column}"
+    );
+    assert!(top.contains("3 stations"), "{top:?}");
+    assert!(app.hits.overlay.is_none(), "a page draws no popup box");
+}
+
+#[test]
+fn the_station_form_is_a_popup_over_the_radio_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'R');
+    press_char(&mut app, 'n');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let popup = app.hits.overlay.expect("the form records its box");
+    assert_eq!(app.page, Page::Radio);
+    assert_eq!(app.modal, Modal::None);
+    assert!(
+        row_text(&buf, popup.y).contains("New station"),
+        "the popup's top edge says New station: {:?}",
+        row_text(&buf, popup.y)
+    );
+}
+
+#[test]
+fn a_click_outside_the_station_form_cancels_it_and_keeps_the_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'R');
+    press_char(&mut app, 'n');
+    draw_buffer(&mut app, 120, 40);
+    app.on_mouse(click(0, 0));
+    assert!(app.radio_prompt.is_none());
+    assert_eq!(app.page, Page::Radio);
+}
+
+#[test]
+fn stage_over_the_playlists_page_leaves_its_keys_inert() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "evening");
+    press_char(&mut app, 'P');
+    assert_eq!(app.playlists, vec!["evening".to_string()]);
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    press_char(&mut app, 'd');
+    assert_eq!(
+        app.playlists,
+        vec!["evening".to_string()],
+        "d does nothing on the hidden page"
+    );
+    assert!(app.playlists_dir.join("evening.m3u").exists());
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Playlists);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        column_of(&row_text(&buf, 0), "Playlists").is_some(),
+        "the page is drawn again"
+    );
+}
+
+#[test]
+fn stage_over_the_radio_page_leaves_its_keys_inert() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two")],
+    )
+    .unwrap();
+    press_char(&mut app, 'R');
+    assert_eq!(app.stations.len(), 2);
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    press_char(&mut app, 'd');
+    assert_eq!(app.stations.len(), 2, "d does nothing on the hidden page");
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Radio);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        column_of(&row_text(&buf, 0), "Radio").is_some(),
+        "the page is drawn again"
+    );
+}
+
+#[test]
+fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    press_char(&mut app, '2');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let top = row_text(&buf, 0);
+    assert!(top.contains("Settings › Audio"), "{top:?}");
+    assert!(app.hits.overlay.is_none(), "a page draws no popup box");
+}
+
+#[test]
+fn the_explanation_strip_is_the_bottom_of_the_settings_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let explanation = settings::rows(Tab::Display, &[])[0].explanation();
+    let head: String = explanation.chars().take(20).collect();
+    // The strip is the page's last one or two rows above the bottom edge (y = 39).
+    let strip: Vec<String> = [37, 38].iter().map(|&y| row_text(&buf, y)).collect();
+    assert!(
+        strip.iter().any(|row| row.contains(&head)),
+        "the strip holds the explanation {head:?}: {strip:?}"
+    );
+}
+
+#[test]
+fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    let buf = draw_buffer(&mut app, 80, 24);
+    let settings_row = app
+        .hits
+        .sidebar
+        .iter()
+        .find(|(_, entry)| *entry == SidebarEntry::Settings)
+        .map(|(rect, _)| *rect)
+        .expect("Settings is listed");
+    let sections: Vec<(Rect, Tab)> = app
+        .hits
+        .sidebar
+        .iter()
+        .filter_map(|(rect, entry)| match entry {
+            SidebarEntry::Section(tab) => Some((*rect, *tab)),
+            _ => None,
+        })
+        .collect();
+    let tabs: Vec<Tab> = sections.iter().map(|(_, tab)| *tab).collect();
+    assert_eq!(tabs, Tab::ALL.to_vec(), "the six sections, in order");
+    for (rect, tab) in &sections {
+        assert!(rect.y > settings_row.y, "{tab:?} lies below Settings");
+        let label = tab.label();
+        let text: String = (rect.x + 3..rect.x + 3 + label.len() as u16)
+            .map(|x| buf[(x, rect.y)].symbol().to_string())
+            .collect();
+        assert_eq!(text, label, "{tab:?} is drawn at x + 3, unnumbered");
+    }
+}
+
+#[test]
+fn the_slider_prompt_is_a_popup_over_the_settings_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    press_char(&mut app, '3');
+    press(&mut app, KeyCode::Enter);
+    let buf = draw_buffer(&mut app, 120, 40);
+    let popup = app.hits.overlay.expect("the prompt records its box");
+    let label = Row::FadePlay.label();
+    assert!(
+        row_text(&buf, popup.y).contains(&label),
+        "the popup's top edge says {label}: {:?}",
+        row_text(&buf, popup.y)
+    );
+    assert_eq!(app.page, Page::Settings);
+    assert_eq!(app.modal, Modal::None);
+}
+
+#[test]
+fn a_settings_page_with_all_six_sections_draws_at_every_size() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    for key in ['1', '2', '3', '4', '5', '6'] {
+        press_char(&mut app, key);
+        for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14), (80, 24)] {
+            draw_buffer(&mut app, width, height);
+            let frame = Rect::new(0, 0, width, height);
+            if let Some(rows) = app.hits.page_list {
+                assert!(
+                    rows.inner.right() <= frame.width && rows.inner.bottom() <= frame.height,
+                    "the rows {:?} lie outside {width}x{height}",
+                    rows.inner
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn stage_over_the_settings_page_leaves_its_keys_inert() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    let before = app.tui.show_cover;
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    press(&mut app, KeyCode::Char(' '));
+    assert_eq!(
+        app.tui.show_cover, before,
+        "Space does nothing on the hidden page"
+    );
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Settings);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        column_of(&row_text(&buf, 0), "Settings").is_some(),
+        "the page is drawn again"
+    );
+}
+
+#[test]
+fn the_config_path_is_the_settings_pages_top_right_note() {
+    let (app, dir) = fixture();
+    let mut app = app.with_config_file(ConfigFile::new(dir.path().join("config.toml")));
+    press_char(&mut app, 'S');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let top = row_text(&buf, 0);
+    assert!(top.contains("Settings › Display"), "{top:?}");
+    assert!(
+        top.contains("config.toml"),
+        "the path's tail is in the top edge: {top:?}"
+    );
+}
+
+#[test]
+fn the_explanation_takes_two_rows_on_a_tall_settings_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    press_char(&mut app, '3');
+    press_char(&mut app, 'G');
+    draw_buffer(&mut app, 80, 24);
+    let rows = app.hits.page_list.expect("the rows are drawn").inner;
+    let words: Vec<String> = (rows.bottom()..rows.bottom() + 2)
+        .flat_map(|y| {
+            let buf = draw_buffer(&mut app, 80, 24);
+            (rows.x..rows.right())
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+                .split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    // Two rows, each a full line of the explanation: the second is not blank, and the words
+    // the two rows hold are the explanation's own, in order, until the last one is cut.
+    let explanation = znicz_tui::settings::Row::Crossfade.explanation();
+    let expected: Vec<&str> = explanation.split_whitespace().collect();
+    let got: Vec<&str> = words.iter().map(String::as_str).collect();
+    assert!(got.len() > expected.len() / 2, "{got:?}");
+    let shared = got.len().min(expected.len()) - 1;
+    assert_eq!(
+        got[..shared],
+        expected[..shared],
+        "the rows hold the explanation's start"
+    );
+    let second = (rows.bottom() + 1..=rows.bottom() + 1)
+        .map(|y| {
+            let buf = draw_buffer(&mut app, 80, 24);
+            (rows.x..rows.right())
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+        })
+        .next()
+        .unwrap_or_default();
+    assert!(!second.trim().is_empty(), "the second row is drawn");
+}
+
+#[test]
+fn a_click_on_a_row_selects_it_and_never_plays() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    press_char(&mut app, 'R');
+    draw(&mut app, 120, 40);
+    let rows = app
+        .hits
+        .page_list
+        .expect("the station rows are drawn")
+        .inner;
+    let status = app.state().status;
+    app.on_mouse(click(rows.x + 1, rows.y + 2));
+    assert_eq!(app.station_cursor.selected(3), Some(2));
+    assert_eq!(app.state().status, status);
+    assert!(app.state().current_track.is_none());
+}
+
+/// Queues three files without playing them.
+fn queue_three(app: &mut App) {
+    let items: Vec<QueueItem> = (0..3)
+        .map(|i| QueueItem::file(format!("/music/q{i}.flac")))
+        .collect();
+    app.player
+        .send_blocking(Command::QueueAdd(items))
+        .expect("queue add");
+}
+
+/// An app whose library holds three tracks, in a fresh temporary folder.
+fn library_fixture() -> (App, tempfile::TempDir) {
+    let dir = tempfile::tempdir().unwrap();
+    let mut library = znicz_library::Library::open_in_memory().expect("open library");
+    for (path, title) in [
+        ("/music/a1.flac", "So What"),
+        ("/music/a2.flac", "Freddie Freeloader"),
+        ("/music/a3.flac", "Blue in Green"),
+    ] {
+        library
+            .upsert_track_for_test(
+                std::path::Path::new(path),
+                title,
+                Some("Miles".into()),
+                Some("Kind of Blue".into()),
+                None,
+            )
+            .expect("insert track");
+    }
+    let mut app = App::with_library(player(), Some(library));
+    app.stations_path = dir.path().join("stations.toml");
+    app.playlists_dir = dir.path().join("playlists");
+    (app, dir)
+}
+
+#[test]
+fn bracket_and_tab_do_nothing_on_a_page_wide_and_narrow() {
+    for (width, height) in [(120, 40), (80, 24)] {
+        for (page_key, page) in [
+            ('P', Page::Playlists),
+            ('R', Page::Radio),
+            (',', Page::Devices),
+            ('M', Page::Messages),
+        ] {
+            for key in [KeyCode::Char(']'), KeyCode::Tab, KeyCode::BackTab] {
+                let (mut app, _dir) = fixture();
+                draw(&mut app, width, height);
+                press_char(&mut app, page_key);
+                draw(&mut app, width, height);
+                press(&mut app, key);
+                let at = format!("{key:?} on {page:?} at {width}x{height}");
+                assert!(!app.queue_open, "{at} opens no queue");
+                assert_eq!(app.focus, Focus::Library, "{at} keeps the focus");
+                assert_eq!(app.page, page, "{at} keeps the page");
+            }
+        }
+        // Settings keeps Tab and BackTab for its sections; only `]` is inert there.
+        let (mut app, _dir) = fixture();
+        draw(&mut app, width, height);
+        press_char(&mut app, 'S');
+        draw(&mut app, width, height);
+        press(&mut app, KeyCode::Char(']'));
+        assert!(
+            !app.queue_open,
+            "] opens no queue on Settings at {width}x{height}"
+        );
+        assert_eq!(app.focus, Focus::Library);
+        assert_eq!(app.page, Page::Settings);
+    }
+}
+
+#[test]
+fn queue_keys_do_nothing_on_a_page() {
+    for page_key in ['P', 'R', ',', 'M'] {
+        let (mut app, _dir) = fixture();
+        queue_three(&mut app);
+        press_char(&mut app, page_key);
+        let page = app.page;
+        let cursor = app.queue_cursor.selected(3);
+        for key in [KeyCode::Char('C'), KeyCode::Char('j'), KeyCode::Delete] {
+            press(&mut app, key);
+        }
+        let at = format!("{page:?}");
+        assert_eq!(app.state().queue.len(), 3, "{at}: the queue keeps its rows");
+        assert_eq!(
+            app.queue_cursor.selected(3),
+            cursor,
+            "{at}: the queue cursor stays"
+        );
+        assert_eq!(app.page, page, "{at}: the page stays");
+    }
+}
+
+#[test]
+fn a_click_on_a_queue_row_does_nothing_on_a_page() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    queue_three(&mut app);
+    press_char(&mut app, 'R');
+    draw(&mut app, 120, 40);
+    let queue = app.hits.queue.expect("the panel shows the queue");
+    let station_before = app.station_cursor.selected(3);
+    let cursor_before = app.queue_cursor.selected(3);
+    app.on_mouse(click(queue.inner.x + 1, queue.inner.y + 1));
+    assert_eq!(app.queue_cursor.selected(3), cursor_before);
+    assert_eq!(app.focus, Focus::Library);
+    assert_eq!(app.station_cursor.selected(3), station_before);
+}
+
+#[test]
+fn playback_keys_work_over_every_page() {
+    // Space reaches playback on Playlists, Radio, Devices and Messages. An empty queue
+    // makes playback say so, which shows the key got through without an audio device.
+    // Settings binds Space to its own rows, so it is not checked here.
+    for page_key in ['P', 'R', ',', 'M'] {
+        let (mut app, _dir) = fixture();
+        press_char(&mut app, page_key);
+        let page = app.page;
+        press_char(&mut app, ' ');
+        let text = app
+            .toasts
+            .current()
+            .map(|t| t.text.clone())
+            .unwrap_or_default();
+        assert!(
+            text.contains("queue is empty"),
+            "Space reaches playback on {page:?}: {text:?}"
+        );
+        assert_eq!(app.page, page, "the page stays open");
+    }
+    // `n` skips a track on Devices, Messages and Settings. On Playlists and Radio it is
+    // the new-row key, as the keymap has it.
+    for page_key in [',', 'M', 'S'] {
+        let (mut app, _dir) = fixture();
+        queue_three(&mut app);
+        press_char(&mut app, page_key);
+        let page = app.page;
+        press_char(&mut app, 'n');
+        assert_eq!(app.state().queue_position, 1, "n skips a track on {page:?}");
+        assert_eq!(app.page, page, "the page stays open");
+    }
+}
+
+#[test]
+fn library_keys_do_nothing_on_a_page() {
+    for page_key in ['R', ',', 'M', 'S'] {
+        let (mut app, _dir) = library_fixture();
+        press_char(&mut app, page_key);
+        let page = app.page;
+        press_char(&mut app, '/');
+        assert!(!app.library.is_typing(), "/ opens no search on {page:?}");
+        press_char(&mut app, 'A');
+        assert!(app.state().queue.is_empty(), "A queues nothing on {page:?}");
+        press_char(&mut app, 'F');
+        assert!(
+            app.folder_prompt.is_none(),
+            "F opens no folder prompt on {page:?}"
+        );
+        press_char(&mut app, 'U');
+        assert!(
+            app.toasts.current().is_none(),
+            "U starts no rescan on {page:?}"
+        );
+        assert_eq!(app.page, page);
+    }
+}

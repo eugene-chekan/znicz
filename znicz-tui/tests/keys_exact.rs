@@ -13,6 +13,7 @@ use znicz_core::{
     AudioConfig, Command, LibraryHost, LibraryOp, QueueItem, spawn_player, wait_for_library,
 };
 use znicz_library::{Library, LibraryService};
+use znicz_tui::app::Page;
 use znicz_tui::{App, Focus, Modal};
 
 fn new_app() -> App {
@@ -58,7 +59,7 @@ fn c_and_del_leave_the_queue_alone_behind_radio() {
     queue(&mut app, 3);
     open_queue(&mut app);
     press_char(&mut app, 'R');
-    assert_eq!(app.modal, Modal::Radio);
+    assert_eq!(app.page, Page::Radio);
 
     press_char(&mut app, 'C');
     assert_eq!(
@@ -80,12 +81,12 @@ fn slash_a_f_and_u_do_nothing_behind_playlists() {
     // Library focus with the Playlists popup open: the library behind it is hidden.
     let mut app = new_app();
     press_char(&mut app, 'P');
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
     assert!(app.toasts.is_empty(), "opening Playlists should not toast");
 
     press_char(&mut app, '/');
     assert!(!app.library.is_typing(), "/ must not open a search prompt");
-    assert_eq!(app.modal, Modal::Playlists, "the popup stays open");
+    assert_eq!(app.page, Page::Playlists, "the popup stays open");
 
     press_char(&mut app, 'A');
     assert!(
@@ -104,7 +105,7 @@ fn slash_a_f_and_u_do_nothing_behind_playlists() {
         app.toasts.is_empty(),
         "U must not start a rescan (it toasts when it reaches the library)"
     );
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
@@ -122,7 +123,7 @@ fn shift_right_in_settings_changes_the_value_like_right() {
     // switches it on and Left off; Shift-Right must do what Right does.
     let mut app = new_app();
     press_char(&mut app, 'S');
-    assert_eq!(app.modal, Modal::Settings);
+    assert_eq!(app.page, Page::Settings);
     assert!(app.tui.show_cover, "show cover starts on");
 
     press(&mut app, KeyCode::Left);
@@ -133,7 +134,7 @@ fn shift_right_in_settings_changes_the_value_like_right() {
         app.tui.show_cover,
         "Shift-Right switches it on, as Right does"
     );
-    assert_eq!(app.modal, Modal::Settings, "Settings stays open");
+    assert_eq!(app.page, Page::Settings, "Settings stays open");
 }
 
 /// A library with one music folder, scanned, and a Settings modal on its
@@ -176,7 +177,7 @@ fn settings_with_a_folder() -> (App, Arc<LibraryService>, PathBuf, tempfile::Tem
 #[test]
 fn alt_enter_still_confirms_a_folder_removal() {
     let (mut app, service, _music, _dir) = settings_with_a_folder();
-    assert_eq!(app.modal, Modal::Settings);
+    assert_eq!(app.page, Page::Settings);
 
     press_alt(&mut app, KeyCode::Enter);
 

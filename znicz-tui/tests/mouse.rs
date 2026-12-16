@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use znicz_core::Command;
 use znicz_core::{AudioConfig, PlaybackStatus, PlayerHandle, spawn_player};
 use znicz_library::{AlbumSummary, Track};
+use znicz_tui::app::Page;
 use znicz_tui::hit::{FooterHit, HitMap, ListHit};
 use znicz_tui::views;
 use znicz_tui::{App, Focus, Modal, PlaylistPrompt};
@@ -307,10 +308,9 @@ fn a_click_inside_help_does_not_close_it() {
 #[test]
 fn a_click_outside_the_devices_overlay_does_not_close_it() {
     let mut app = new_app();
-    app.modal = Modal::Devices;
-    app.hits.overlay = Some(Rect::new(20, 4, 40, 12));
+    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
     app.on_mouse(left_click(0, 0));
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
 }
 
 #[test]
@@ -395,7 +395,7 @@ fn a_click_on_close_closes_the_queue_drawer() {
 #[test]
 fn a_devices_row_click_moves_the_cursor_without_applying() {
     let mut app = new_app();
-    app.modal = Modal::Devices;
+    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
     app.devices = vec![
         znicz_core::AudioDeviceInfo {
             id: "a".into(),
@@ -408,8 +408,7 @@ fn a_devices_row_click_moves_the_cursor_without_applying() {
             is_default: false,
         },
     ];
-    app.hits.overlay = Some(Rect::new(10, 4, 40, 12));
-    app.hits.overlay_list = Some(ListHit {
+    app.hits.page_list = Some(ListHit {
         inner: Rect::new(11, 5, 38, 10),
         offset: 0,
         len: 2,
@@ -417,17 +416,17 @@ fn a_devices_row_click_moves_the_cursor_without_applying() {
     let before = app.player.state().device_id.clone();
     app.on_mouse(left_click(12, 6));
     assert_eq!(app.device_cursor.selected(2), Some(1));
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
+    assert_eq!(app.modal, Modal::None);
     assert_eq!(app.player.state().device_id, before);
 }
 
 #[test]
 fn a_click_outside_devices_does_not_close_the_overlay() {
     let mut app = new_app();
-    app.modal = Modal::Devices;
-    app.hits.overlay = Some(Rect::new(10, 4, 40, 12));
+    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
     app.on_mouse(left_click(0, 0));
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices);
 }
 
 #[test]
@@ -456,9 +455,9 @@ fn a_click_on_the_search_line_does_not_type_or_select() {
 }
 
 #[test]
-fn a_click_on_close_dismisses_a_playlist_prompt_and_modal() {
+fn a_click_on_close_dismisses_a_playlist_prompt_and_keeps_the_page() {
     let mut app = new_app();
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(
         znicz_tui::line_edit::LineEdit::from_text("x"),
     ));
@@ -466,13 +465,13 @@ fn a_click_on_close_dismisses_a_playlist_prompt_and_modal() {
     app.hits.close = Some(Rect::new(48, 4, 1, 1));
     app.on_mouse(left_click(48, 4));
     assert!(app.playlist_prompt.is_none());
-    assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
 fn a_footer_esc_hit_dismisses_a_playlist_prompt() {
     let mut app = new_app();
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(
         znicz_tui::line_edit::LineEdit::from_text("x"),
     ));
@@ -483,20 +482,20 @@ fn a_footer_esc_hit_dismisses_a_playlist_prompt() {
     }];
     app.on_mouse(left_click(12, 23));
     assert!(app.playlist_prompt.is_none());
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
 fn a_click_outside_a_playlist_form_cancels_the_form_and_keeps_the_overlay() {
     let mut app = new_app();
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(
         znicz_tui::line_edit::LineEdit::from_text("x"),
     ));
     app.hits.overlay = Some(Rect::new(10, 4, 40, 12));
     app.on_mouse(left_click(0, 0));
     assert!(app.playlist_prompt.is_none());
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
@@ -519,7 +518,7 @@ fn wheel_up_wraps_like_k() {
 fn wheel_steps_a_list_overlay_not_the_library() {
     let mut app = new_app();
     app.library.inject_albums_for_test(albums(5));
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlists = vec!["a".into(), "b".into(), "c".into()];
     app.on_mouse(wheel(false));
     assert_eq!(app.playlist_cursor.selected(3), Some(1));
@@ -588,14 +587,13 @@ fn a_footer_help_hit_opens_help() {
 #[test]
 fn a_footer_esc_hit_closes_devices() {
     let mut app = new_app();
-    app.modal = Modal::Devices;
-    app.hits.overlay = Some(Rect::new(10, 4, 40, 12));
+    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
     app.hits.footer_hints = vec![FooterHit {
         rect: Rect::new(10, 23, 9, 1),
         key: KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
     }];
     app.on_mouse(left_click(12, 23));
-    assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Library);
 }
 
 fn test_track(title: &str) -> Track {
@@ -638,8 +636,7 @@ fn a_footer_add_hit_queues_the_selected_track() {
 #[test]
 fn a_footer_hit_runs_while_an_overlay_is_open() {
     let mut app = new_app();
-    app.modal = Modal::Devices;
-    app.hits.overlay = Some(Rect::new(20, 4, 40, 12));
+    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
     app.hits.footer_hints = vec![FooterHit {
         rect: Rect::new(0, 23, 7, 1),
         key: KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
@@ -702,9 +699,8 @@ fn a_click_selects_a_message_row_and_the_wheel_moves_it() {
     for i in 0..4 {
         app.toasts.info(format!("m{i}"));
     }
-    app.modal = Modal::Messages;
-    app.hits.overlay = Some(Rect::new(10, 2, 60, 10));
-    app.hits.overlay_list = Some(ListHit {
+    app.on_key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE));
+    app.hits.page_list = Some(ListHit {
         inner: Rect::new(11, 3, 58, 8),
         offset: 0,
         len: 4,
@@ -722,5 +718,6 @@ fn the_help_x_returns_to_the_modal_it_replaced() {
     app.on_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
     app.hits.close = Some(Rect::new(68, 4, 1, 1));
     app.on_mouse(left_click(68, 4));
-    assert_eq!(app.modal, Modal::Devices);
+    assert_eq!(app.page, Page::Devices, "Help closes back to the page");
+    assert_eq!(app.modal, Modal::None);
 }

@@ -6,6 +6,7 @@ use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 use znicz_core::{AudioConfig, PlayerHandle, Station, spawn_player};
 use znicz_library::ArtistSummary;
+use znicz_tui::app::Page;
 use znicz_tui::views::sidebar::{self, SidebarEntry};
 use znicz_tui::{App, Modal, views};
 
@@ -115,20 +116,23 @@ fn counts_show_only_numbers_that_are_already_known() {
 }
 
 #[test]
-fn a_click_on_playlists_opens_the_playlists_popup() {
+fn a_click_on_playlists_opens_the_playlists_page() {
     let mut app = new_app();
     draw(&mut app, 80, 24);
     click_entry(&mut app, SidebarEntry::Playlists);
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
+    assert_eq!(app.modal, Modal::None);
 }
 
 #[test]
 fn a_click_on_library_closes_any_popup() {
     let mut app = new_app();
+    app.page = Page::Settings;
     app.modal = Modal::Help;
     draw(&mut app, 80, 24);
     click_entry(&mut app, SidebarEntry::Library);
     assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Library);
 }
 
 #[test]
@@ -156,9 +160,10 @@ fn the_sidebar_is_not_drawn_below_70_columns() {
 #[test]
 fn a_sidebar_click_outside_an_open_popup_opens_its_entry() {
     let mut app = new_app();
-    app.modal = Modal::Settings;
+    app.page = Page::Settings;
+    app.modal = Modal::Help;
     draw(&mut app, 80, 24);
-    let overlay = app.hits.overlay.expect("settings popup is drawn");
+    let overlay = app.hits.overlay.expect("the help popup is drawn");
     let (rect, _) = app
         .hits
         .sidebar
@@ -176,15 +181,16 @@ fn a_sidebar_click_outside_an_open_popup_opens_its_entry() {
         .find(|(r, _)| *r == rect)
         .copied()
         .expect("the row is still drawn");
-    assert_ne!(app.modal, Modal::Settings, "the click opened {entry:?}");
+    assert_eq!(app.modal, Modal::None, "the click opened {entry:?}");
 }
 
 #[test]
 fn a_popup_at_80x24_stays_in_the_main_area_clear_of_the_sidebar() {
     let mut app = new_app();
-    app.modal = Modal::Settings;
+    app.page = Page::Settings;
+    app.modal = Modal::Help;
     draw(&mut app, 80, 24);
-    let overlay = app.hits.overlay.expect("settings popup is drawn");
+    let overlay = app.hits.overlay.expect("the help popup is drawn");
     // The popup takes the main area; the sidebar rows keep their columns.
     for (rect, entry) in app.hits.sidebar.clone() {
         assert!(

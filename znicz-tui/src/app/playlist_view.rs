@@ -1,4 +1,4 @@
-//! The Playlists overlay's playlist view: `o` opens a saved playlist's rows,
+//! The Playlists page's playlist view: `o` opens a saved playlist's rows,
 //! where `d` deletes, Alt-↑/↓ moves, Enter plays, `a` queues and `L` adds to
 //! another playlist. Marks work as in the library and the queue. Lives beside
 //! `app.rs` as a second `impl App`.
@@ -17,7 +17,7 @@ use crate::footer_hits::FooterLabel;
 use crate::keymap::{self, Action};
 use crate::marks::Marks;
 
-/// The playlist the Playlists overlay is showing the rows of.
+/// The playlist the Playlists page is showing the rows of.
 pub(crate) struct PlaylistView {
     /// The name as the list shows it: the title of the view.
     pub(crate) name: String,
@@ -32,7 +32,7 @@ pub(crate) struct PlaylistView {
 }
 
 impl App {
-    /// The cursor the Playlists overlay moves: the view's rows while a view is
+    /// The cursor the Playlists page moves: the view's rows while a view is
     /// open, else the list of names.
     pub(crate) fn playlists_cursor_mut(&mut self) -> &mut Cursor {
         match self.playlist_view.as_mut() {
@@ -41,7 +41,7 @@ impl App {
         }
     }
 
-    /// How many rows the Playlists overlay's cursor moves over.
+    /// How many rows the Playlists page's cursor moves over.
     pub(crate) fn playlists_rows(&self) -> usize {
         match &self.playlist_view {
             Some(view) => view.doc.entries().len(),
@@ -74,10 +74,10 @@ impl App {
     }
 
     /// Keys while the view is open. Returns whether `key` was one of them;
-    /// movement keys fall through to the overlay's usual cursor.
+    /// movement keys fall through to the page's usual cursor.
     pub(super) fn on_playlist_view_key(&mut self, key: KeyEvent) -> bool {
         let Some(action) = keymap::action_for(self.context(), key) else {
-            // Overlay prompts (new, edit, copy) and open are not for the view's rows,
+            // Page prompts (new, edit, copy) and open are not for the view's rows,
             // so the view takes them without acting. No table entry says so.
             return key.modifiers.is_empty()
                 && matches!(key.code, KeyCode::Char('n' | 'e' | 'c' | 'o'));
@@ -99,7 +99,7 @@ impl App {
     }
 
     /// Esc while the view is open: drops its marks, else closes the view.
-    /// Always handles Esc, so the overlay itself is not closed by it.
+    /// Always handles Esc, so the page itself is not closed by it.
     pub(super) fn on_playlist_view_esc(&mut self) -> bool {
         let Some(view) = self.playlist_view.as_mut() else {
             return false;
@@ -200,7 +200,7 @@ impl App {
             self.toasts.warn("missing file");
             return;
         }
-        self.open_playlist_picker(items, Some(MarkOrigin::PlaylistView), Modal::Playlists);
+        self.open_playlist_picker(items, Some(MarkOrigin::PlaylistView), Modal::None);
     }
 
     /// `d`: deletes the selection's rows and saves at once.
@@ -351,7 +351,7 @@ mod tests {
     use znicz_core::{Command, PlaybackStatus, QueueItem};
     use znicz_library::Library;
 
-    use crate::app::{App, Modal};
+    use crate::app::{App, Modal, Page};
     use crate::theme;
     use crate::toast::Level;
 
@@ -460,24 +460,20 @@ mod tests {
 
         open_view(&mut app);
         let shown = screen(&mut app);
-        assert_eq!(app.modal, Modal::Playlists);
+        assert_eq!(app.page, Page::Playlists);
         assert!(shown.contains("evening"), "title shows the name:\n{shown}");
         assert!(shown.contains("alpha"), "rows are listed:\n{shown}");
 
         press(&mut app, KeyCode::Esc);
         let list = screen(&mut app);
-        assert_eq!(
-            app.modal,
-            Modal::Playlists,
-            "first Esc stays in the overlay"
-        );
+        assert_eq!(app.page, Page::Playlists, "first Esc stays on the page");
         assert!(
             !list.contains("alpha"),
             "back to the list of names:\n{list}"
         );
 
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::None, "second Esc closes the overlay");
+        assert_eq!(app.page, Page::Library, "second Esc returns to the Library");
     }
 
     #[test]
@@ -708,7 +704,8 @@ mod tests {
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
 
-        assert_eq!(app.modal, Modal::Playlists, "back to the view");
+        assert_eq!(app.page, Page::Playlists, "back to the view");
+        assert_eq!(app.modal, Modal::None, "the picker returns to no popup");
         assert!(screen(&mut app).contains("alpha"), "the view is still open");
         assert_eq!(
             fs::read_to_string(root.path().join("playlists/morning.m3u")).unwrap(),
@@ -717,7 +714,7 @@ mod tests {
     }
 
     #[test]
-    fn esc_clears_marks_then_closes_the_view_then_the_overlay() {
+    fn esc_clears_marks_then_closes_the_view_then_the_page() {
         let root = tempfile::tempdir().unwrap();
         let alpha = track(root.path(), "alpha");
         let beta = track(root.path(), "beta");
@@ -738,10 +735,10 @@ mod tests {
             !screen(&mut app).contains("alpha"),
             "second Esc closes the view"
         );
-        assert_eq!(app.modal, Modal::Playlists);
+        assert_eq!(app.page, Page::Playlists);
 
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::None, "third Esc closes the overlay");
+        assert_eq!(app.page, Page::Library, "third Esc returns to the Library");
     }
 
     #[cfg(unix)]

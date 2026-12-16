@@ -332,6 +332,7 @@ impl App {
         if self.modal == Modal::SpotifyDevices {
             self.modal = Modal::None;
         }
+        self.page_shown_again();
     }
 }
 
@@ -352,6 +353,7 @@ mod tests {
         SpotifyRepeat, SpotifyReply, SpotifyTrack,
     };
 
+    use crate::app::Page;
     use crate::app::settings_ui::tests as settings_tests;
     use crate::app::settings_ui::tests::press;
     use crate::app::spotify_ui::tests::{
@@ -641,7 +643,7 @@ mod tests {
         press(&mut app, KeyCode::Char('S'));
         press(&mut app, KeyCode::Char('O'));
         assert!(!app.in_spotify_mode());
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
     }
 
     #[test]

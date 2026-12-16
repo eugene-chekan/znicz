@@ -1,4 +1,4 @@
-//! The Spotify rows of the Settings modal: the status poll, the worker's
+//! The Spotify rows of the Settings page: the status poll, the worker's
 //! replies, the account and device actions, and the login panel. A second
 //! `impl App` beside `settings_ui.rs`.
 
@@ -9,7 +9,7 @@ use znicz_core::{
     SpotifyErrorKind, SpotifyLogin, SpotifyOp, SpotifyReply, SpotifyState, ZniczError,
 };
 
-use super::{App, Modal};
+use super::App;
 use crate::keymap::{self, Action};
 use crate::keys::Context;
 use crate::line_edit::LineEdit;
@@ -96,7 +96,7 @@ impl App {
     /// tab or a login panel shows it.
     pub(crate) fn spotify_fast_poll(&self) -> bool {
         self.spotify_mode
-            || (self.modal == Modal::Settings
+            || (self.settings_page_open()
                 && (self.settings_tab == Tab::Spotify || self.spotify_login.is_some()))
             || self.spotify_login.is_some()
     }
@@ -257,7 +257,7 @@ impl App {
             (SpotifyAsk::BeginLogin, Ok(SpotifyReply::AuthorizeUrl { url, listening, .. })) => {
                 // The panel shows only in Settings on the Spotify tab; elsewhere
                 // nothing would show it, so the player must not keep it pending.
-                if self.modal == Modal::Settings && self.settings_tab == Tab::Spotify {
+                if self.settings_page_open() && self.settings_tab == Tab::Spotify {
                     self.open_login_panel(url, listening);
                 } else {
                     // Settings closed while the player was starting the login:
@@ -455,9 +455,9 @@ pub(crate) mod tests {
     };
 
     use super::*;
-    use crate::app::App;
     use crate::app::settings_ui::tests as settings_tests;
     use crate::app::settings_ui::tests::press;
+    use crate::app::{App, Modal, Page};
     use crate::spotify_browse::BrowseList;
     use crate::spotify_worker::{Done, SpotifyAsk, SpotifyWorker};
     use znicz_core::SpotifyKind;
@@ -549,7 +549,7 @@ pub(crate) mod tests {
     }
 
     fn open_spotify_tab(app: &mut App) {
-        app.toggle_settings_modal();
+        app.toggle_page(crate::app::Page::Settings);
         app.set_settings_tab(crate::settings::Tab::Spotify);
     }
 
@@ -1087,8 +1087,8 @@ pub(crate) mod tests {
             host.ops.lock().unwrap().contains(&SpotifyOp::CancelLogin)
         });
         assert_eq!(
-            app.modal,
-            Modal::Settings,
+            app.page,
+            Page::Settings,
             "Esc cancels the login, not Settings"
         );
     }
@@ -1167,7 +1167,8 @@ pub(crate) mod tests {
         }
         let paste = app.spotify_login.as_ref().unwrap().paste.as_ref().unwrap();
         assert_eq!(paste.text.as_str(), "S?qc6");
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
+        assert_eq!(app.modal, Modal::None);
         assert!(!app.should_quit);
     }
 
@@ -1502,7 +1503,7 @@ pub(crate) mod tests {
             paste: None,
             notice: None,
         });
-        // Draw once so the tab bar is hit-tested, then click the Display tab.
+        // A section click switches the tab, which closes the panel.
         let state = app.player.state();
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(100, 30)).unwrap();
@@ -1511,14 +1512,17 @@ pub(crate) mod tests {
             .unwrap();
         let (rect, _) = app
             .hits
-            .settings_tabs
+            .sidebar
             .iter()
-            .find(|(_, tab)| *tab == crate::settings::Tab::Display)
             .copied()
-            .expect("the Display tab is hit-tested");
+            .find(|(_, entry)| {
+                *entry
+                    == crate::views::sidebar::SidebarEntry::Section(crate::settings::Tab::Display)
+            })
+            .expect("Display is listed under Settings");
         app.on_mouse(crossterm::event::MouseEvent {
             kind: crossterm::event::MouseEventKind::Down(crossterm::event::MouseButton::Left),
-            column: rect.x,
+            column: rect.x + 3,
             row: rect.y,
             modifiers: crossterm::event::KeyModifiers::NONE,
         });

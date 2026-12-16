@@ -10,12 +10,14 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use znicz_core::{
     AudioConfig, Command, OutputInfo, PlaybackStatus, PlayerState, TrackInfo, TrackTags,
     spawn_player,
 };
+use znicz_tui::app::Page;
 use znicz_tui::meta::Entry;
 use znicz_tui::{App, Focus, Modal, views};
 
@@ -39,6 +41,18 @@ fn main() {
     for (path, entry) in &queue {
         app.meta.insert(path.clone(), entry.clone());
     }
+
+    // The saved playlists live in a scratch folder, so the frames do not show the user's.
+    let playlists = std::env::temp_dir().join("znicz-preview-playlists");
+    let _ = std::fs::remove_dir_all(&playlists);
+    std::fs::create_dir_all(&playlists).expect("playlist folder");
+    let items: Vec<znicz_core::QueueItem> = queue
+        .iter()
+        .map(|(p, _)| znicz_core::QueueItem::file(p.clone()))
+        .collect();
+    znicz_core::append_to_saved(&playlists, "evening", &items, true).expect("evening");
+    znicz_core::append_to_saved(&playlists, "weekend-jazz", &items[..1], true).expect("jazz");
+    app.playlists_dir = playlists.clone();
 
     app.queue_open = false;
     app.focus = Focus::Library;
@@ -65,18 +79,7 @@ fn main() {
         40,
     );
     app.view = znicz_tui::View::Browse;
-    app.focus = Focus::Library;
-
-    // A popup in the main area: the sidebar and the panel stay visible.
-    app.modal = Modal::Devices;
-    show(
-        "Devices popup, wide 120×40 — inside the main area",
-        &mut app,
-        &playing_state(&queue, true),
-        120,
-        40,
-    );
-    app.modal = Modal::None;
+    library(&mut app);
 
     // The narrow shape: the sidebar stays and the bar takes two rows.
     show(
@@ -114,55 +117,101 @@ fn main() {
         width,
         height,
     );
-
-    app.modal = Modal::Devices;
-    show(
-        "Devices",
-        &mut app,
-        &playing_state(&queue, true),
-        width,
-        height,
-    );
-
-    app.modal = Modal::None;
     app.queue_open = false;
-    app.focus = znicz_tui::Focus::Library;
-    app.view = znicz_tui::View::Stage;
+    library(&mut app);
+
+    // Playlists: the list of names, then the open playlist's rows.
+    app.page = Page::Playlists;
+    app.playlists = znicz_core::list_saved(&playlists);
     show(
-        "Stage",
+        "Playlists, wide 120×40 — the page in the main area",
         &mut app,
         &playing_state(&queue, true),
-        width,
-        height,
+        120,
+        40,
     );
-    app.view = znicz_tui::View::Browse;
-
-    app.modal = Modal::Playlists;
-    app.playlists = vec!["evening".into(), "weekend-jazz".into()];
+    press(&mut app, KeyCode::Char('o'));
     show(
-        "Playlists",
+        "Playlist view, wide 120×40 — evening's rows, breadcrumb Playlists › evening",
         &mut app,
         &playing_state(&queue, true),
-        width,
-        height,
+        120,
+        40,
     );
+    press(&mut app, KeyCode::Esc);
+    library(&mut app);
 
-    app.modal = Modal::Radio;
+    // Radio: the station form is a popup drawn over the page.
+    app.page = Page::Radio;
     app.stations = vec![znicz_core::Station {
         name: "Example FM".into(),
         url: "https://example.com/stream".into(),
         art: None,
         cover_search: true,
     }];
+    press(&mut app, KeyCode::Char('n'));
     show(
-        "Radio",
+        "Radio, wide 120×40 — the station form over the page",
         &mut app,
         &playing_state(&queue, true),
-        width,
-        height,
+        120,
+        40,
     );
+    press(&mut app, KeyCode::Esc);
+    library(&mut app);
 
-    app.modal = Modal::None;
+    // Devices: the open stream names the page in its title.
+    app.page = Page::Devices;
+    show(
+        "Devices, wide 120×40 — the open stream in the title",
+        &mut app,
+        &playing_state(&queue, true),
+        120,
+        40,
+    );
+    library(&mut app);
+
+    // Messages: the toast history on a page.
+    app.toasts.error("device refused 96 kHz, resampling");
+    app.page = Page::Messages;
+    show(
+        "Messages, 80×24",
+        &mut app,
+        &playing_state(&queue, true),
+        80,
+        24,
+    );
+    library(&mut app);
+
+    // Settings: S opens it on the section last used; 2 is Audio.
+    press(&mut app, KeyCode::Char('S'));
+    press(&mut app, KeyCode::Char('2'));
+    show(
+        "Settings › Audio, wide 120×40 — sections listed under Settings in the sidebar",
+        &mut app,
+        &playing_state(&queue, true),
+        120,
+        40,
+    );
+    show(
+        "Settings › Audio, 80×24",
+        &mut app,
+        &playing_state(&queue, true),
+        80,
+        24,
+    );
+    // Enter on the Default output row opens the chooser, a popup over the page.
+    press(&mut app, KeyCode::Enter);
+    show(
+        "Default output chooser, 80×24 — a popup over Settings",
+        &mut app,
+        &playing_state(&queue, true),
+        80,
+        24,
+    );
+    press(&mut app, KeyCode::Esc);
+    library(&mut app);
+
     app.modal = Modal::Help;
     show(
         "Help overlay",
@@ -173,6 +222,18 @@ fn main() {
     );
     app.modal = Modal::None;
 
+    app.focus = Focus::Library;
+    app.view = znicz_tui::View::Stage;
+    show(
+        "Stage",
+        &mut app,
+        &playing_state(&queue, true),
+        width,
+        height,
+    );
+    app.view = znicz_tui::View::Browse;
+    library(&mut app);
+
     show(
         "Small window (48×14)",
         &mut app,
@@ -180,6 +241,18 @@ fn main() {
         48,
         14,
     );
+}
+
+/// Sends `code` to the app as a key press, as the terminal would.
+fn press(app: &mut App, code: KeyCode) {
+    app.on_key(KeyEvent::new(code, KeyModifiers::NONE));
+}
+
+/// The main area back on the Library: no page and no popup.
+fn library(app: &mut App) {
+    app.page = Page::Library;
+    app.modal = Modal::None;
+    app.focus = Focus::Library;
 }
 
 fn show(label: &str, app: &mut App, state: &PlayerState, width: u16, height: u16) {

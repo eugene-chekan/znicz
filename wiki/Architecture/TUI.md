@@ -57,7 +57,8 @@ Spotify's while the mode is on. See [Spotify mode](#spotify-mode-o).
 
 In Znicz mode, on Stage, `Esc` closes an open popup first, then the queue (the
 drawer or the column), then returns to Browse. Playback keys, `?`, `,`, `P`, `R`,
-`M`, `]`, and `q` work there. Library keys (`/`, `a`, `A`, `L`, `J`, `F`, `U`,
+`M`, `S`, `]`, and `q` work there. `P`, `R`, `M` and `S` open their page in Browse
+(see [Pages](#pages)). Library keys (`/`, `a`, `A`, `L`, `J`, `F`, `U`,
 `h` / `l`, `Tab` column cycling, list movement with library focus, Alt-arrow pan)
 do nothing. The Znicz Stage footer is `Space pause · n next · v browse · ] queue · ? more`.
 The Spotify Stage footer is in [Spotify mode](#spotify-mode-o).
@@ -82,7 +83,7 @@ Wide, 120 columns or more
 │ Devices            │                                 │ 1   Kashmir            8:28          │
 │ Settings           │                                 │ 2 ▶ In My Time of Dying              │
 ╰────────────────────┴─────────────────────────────────┴──────────────────────────────────────╯
- ] hints …                                                  ? more · v0.23.0
+ ] hints …                                                  ? more · v0.24.0
 
 Narrow, under 120 columns (80 × 24 shown)
 ╭─ znicz ──────────┬─ Library ───────────────────────────────────────────────╮
@@ -91,7 +92,7 @@ Narrow, under 120 columns (80 × 24 shown)
 │──────────────────┴─────────────────────────────────────────────────────────┤
 │ ▶ In My Time of Dying  Led Zeppelin — Physical Graffiti ━━━──── 3:32 / 11:04│
 │ FLAC 96 kHz 24-bit 2882 kbps stereo → 96 kHz stereo  ● bit perfect          │
-╰─ Space pause · / search · a add · ] queue · P playlists    ? more · v0.23.0 ─╯
+╰─ Space pause · / search · a add · ] queue · P playlists    ? more · v0.24.0 ─╯
 ```
 
 The diagrams are schematic: the real rects come from `layout::frame_layout`, and
@@ -121,12 +122,13 @@ The diagrams are schematic: the real rects come from `layout::frame_layout`, and
 
 - **Sidebar**: shown from 70 columns (`SIDEBAR_MIN_WIDTH`), hidden below. It takes
   the body's height above the bar.
-- **Main area**: the rest of the body. Popups open here too.
+- **Main area**: the rest of the body. Pages and popups open here too.
 - **Bar**: a divider and two rows at the bottom (see the table below). A window
   whose body cannot hold the bar and its divider drops it.
 - **Queue drawer** (`]`): a 41-column overlay on the right of the main area
   (`layout::DRAWER_WIDTH`), or a full-width sheet when the main area is 81
-  columns or fewer. Opening it moves focus to the queue.
+  columns or fewer. Opening it moves focus to the queue. It does not open on a
+  page: `]` does nothing there.
 
 **Cover in the panel.** In Browse, when `show_cover` is on, the wide panel draws
 the cover above its text. It is square, as many rows as its 37 text columns
@@ -161,8 +163,7 @@ drawn only in the narrow shape.
 | < 20 | 1: the transport, with the latest message at the right end (at most half the row) |
 
 A popup takes 70 % of the main area, at least 40 × 8, clamped to it
-(`layout::popup_rect`). Settings and the Spotify device list are never narrower
-than 59 columns (`layout::TAB_BAR_WIDTH`, the tab bar's width). Help takes the
+(`layout::popup_rect`). Help takes the
 full height of the main area and up to 64 columns. When the main area is shorter
 than 10 rows (`MODAL_FULL_BELOW`), a popup takes all of it (`layout::modal_rect`).
 
@@ -199,23 +200,101 @@ changing `chrome.rs` alone.
 The sidebar (`views/sidebar.rs`) lists, in order: **Library** (the track count),
 **Playlists** (count), **Radio** (count), **Spotify**, a divider, **Devices**,
 **Messages** (the unread alert count, when there is one) and **Settings**. Each
-row is one line, with the label at the left and the count at the right. The
-current place is highlighted: Library, or Spotify in Spotify mode. Spotify is
+row is one line, with the label at the left and the count at the right. While
+the Settings page is shown, its six sections are listed under Settings, indented.
+They are not listed on Stage or in Spotify mode. The current place is
+highlighted: the open page (Library when none), or Spotify in Spotify mode. The
+section shown has its own bar, solid while the section list has focus. Spotify is
 dimmed while there is no login.
 
-The sidebar is mouse only. It never takes keyboard focus and has no keys of its
-own; the keys for each place are unchanged (`S`, `P`, `R`, `,`, `M`, `O`). A
-click opens the entry:
+The sidebar has no keys of its own; the keys for each place are unchanged (`S`,
+`P`, `R`, `,`, `M`, `O`). It takes no focus of its own either. The one part that
+takes focus is the Settings section list, which is where `↑` on the first row
+goes (see [Settings](#settings)). A click opens the entry:
 
-- **Library** closes every popup and leaves Spotify mode if it is on.
-- **Spotify** toggles Spotify mode when there is a login; without one it opens
-  Settings on the Spotify tab.
-- **Playlists**, **Radio**, **Devices**, **Messages** and **Settings** close
-  every popup and then open their own.
+- **Library** opens the Library: it closes every popup and leaves Spotify mode
+  if it is on.
+- **Spotify** toggles Spotify mode when there is a login. The open page stays
+  open under the mode, and shows again when the mode is left. Without a login it
+  opens Settings on the Spotify section.
+- **Playlists**, **Radio**, **Devices**, **Messages** and **Settings** open their
+  page in place of the one open, closing every popup and leaving Spotify mode.
+  Clicking the open page keeps it open.
+- **A Settings section** shows that section, opening Settings first when it is
+  not open.
 
 A sidebar click lands even while a popup is open, unless the click falls on
 that popup. Nothing interrupts an install: while the update is installing, the
 sidebar does nothing.
+
+## Pages
+
+Five places open in the main area as **pages**: Playlists (`P`), Radio (`R`),
+Devices (`,`), Messages (`M`) and Settings (`S`). A page takes the main area in
+place of the library and keeps the sidebar, the now-playing panel or bar, and the
+footer. It has no border and no `X`. Its title sits in the main area's top edge,
+as the Library's does, and its hints are the bottom edge's:
+
+- **Playlists**: `Playlists`, or `Playlists › evening` in the playlist view.
+- **Radio**: `Radio`, with the station count at the right.
+- **Devices**: `Devices`, or `Devices — open: 96 kHz stereo f32` while a stream is open.
+- **Messages**: `Messages`.
+- **Settings**: `Settings › Audio` and so on, with the config file's path at the
+  right when there is a config file.
+
+A long title is cut before the top right corner, and never covers it.
+
+**Opening and closing.** The page's key opens the page, and the same key closes
+it when the page is shown with nothing over it. A page hidden under Stage or
+Spotify mode is not shown, so its key shows it again instead (see below). Over
+Settings' default output chooser, the key closes the chooser and opens the page
+again: `S` returns to Settings, and `,` opens Devices. Help, Update and the
+playlist picker take no page keys, so the key does nothing until they close.
+Opening a page (by key or from the sidebar):
+
+- replaces the page that was open, and closes every popup;
+- moves focus to the main area and closes the narrow queue drawer. The drawer
+  does not come back on `Esc`;
+- leaves Spotify mode, and shows in Browse when Stage was open.
+
+`Esc` backs out one step at a time. An open prompt or popup goes first. On
+Playlists, the marks go next and then the open playlist (back to the list of
+names). The page closes after that, and the Library shows.
+
+**Keys on a page.** Playback keys work as they do on the Library: space, seek,
+volume, repeat and shuffle. `]`, `Tab` and `Shift-Tab` do nothing on a page, and
+no queue key acts there. The queue is reached from the Library only, for now. A
+click on a queue row or on the drawer's toggle does nothing on a page either.
+The page's own keys are in the table of its section below.
+
+**Popups over a page.** These draw over the page, take the keys and clicks
+for themselves, and leave the page under them unchanged:
+
+- the station form (`n`, `e`) over Radio, and the playlist name prompt over
+  Playlists;
+- the Settings value prompt, the folder prompt, the removal and Spotify
+  confirmations, and the Spotify login panel over Settings;
+- Help, the playlist picker (`L`), Update and the default output chooser
+  (Settings › Audio).
+
+Help closes back to the page it was opened on.
+
+**Stage and Spotify mode.** Each covers the main area, so a page open under it
+is hidden: its keys and clicks do nothing, and it comes back when Stage closes
+or Spotify mode is left.
+
+- Stage (`v` / `i`): a page is not shown there. Opening a page from Stage, or
+  pressing the page's own key over the hidden page, leaves Stage and shows the
+  page in Browse.
+- Spotify mode (`O`): `P`, `R`, `M` and `S` open their page and leave the mode.
+  `,` in the mode opens the Spotify device list, not the Devices page. A sidebar
+  click on Spotify keeps the open page, so leaving the mode returns to it. Any
+  other sidebar entry leaves the mode.
+- When a page is shown again (Stage closes, or Spotify mode is left), focus goes
+  to the main area and the narrow queue drawer closes.
+
+The sidebar highlights the open page, and lists Settings' sections under it
+while Settings is shown; see [The sidebar launcher](#the-sidebar-launcher).
 
 ## Mouse
 
@@ -224,22 +303,28 @@ under it. Terminals that never send mouse events keep working from the keyboard.
 `?` stays keyboard-only.
 
 - **Left click on a list row** (the library, the queue in the drawer or the
-  panel, the overlay lists) selects that row. It does not play or open it. A
-  click on a Settings tab label shows that tab.
+  panel, the overlay lists, a page's rows) selects that row. It does not play or
+  open it. A click on a Settings section in the sidebar shows that section.
 - **Queue rows** (the drawer or the panel): a click selects the row and focuses
   the queue. Playback does not change.
+- **Page rows**: a click moves the page's cursor to the row, on Playlists (and
+  the open playlist's rows), Radio, Messages, Devices and Settings. It plays,
+  switches, opens or changes nothing.
 - **Sidebar**: a click opens its entry, as in [Layout](#the-sidebar-launcher).
 - **Footer hints** on the bottom edge are clickable, and each runs its key.
 - **Right border, narrow shape only**: a click on the frame's right border beside
-  the main area opens the queue drawer and nothing else. The wide shape has no
+  the main area opens the queue drawer and nothing else (not on a page). The wide shape has no
   such hit area; its queue is already on screen.
-- **Wheel**: moves the focused list one row, like `j` / `k`. Over an open popup it
+- **Wheel**: moves the focused list one row, like `j` / `k`; on a page it moves
+  the page's rows. Over an open popup it
   scrolls that popup. It does nothing while a search, folder or settings prompt is
   typing, and over the read-only Spotify queue.
-- **Close (`X`)**: at the top right of a popup, it closes the popup. On the
+- **Close (`X`)**: at the top right of a popup, it closes the popup. Pages have
+  no `X`: `Esc` or their footer hint closes them. On the
   narrow queue drawer, it closes the drawer.
-- **Outside clicks** do not close a popup. Help, Devices, Settings, Playlists,
-  Radio, Messages and Update close with `X`, `Esc`, or their footer hint. The
+- **Outside clicks** do not close a popup. Help, Update and the other popups
+  close with `X`, `Esc`, or their footer hint. Pages close with `Esc` or their
+  footer hint, and a click outside them does nothing. The
   library search prompt and the playlist and radio typing prompts are cancelled
   by a click outside them.
 - **Nothing**: a click on the bar, on the panel's now-playing text, or on the
@@ -266,7 +351,7 @@ listed in `CLASH_ALLOW_LIST` in the same file, each with its reason.
 A few guards still check raw keys in the handlers instead of the table: the
 playlist view's n/e/c/o swallow, Update's Esc-only steps, Settings' Tab wrapping
 and pending confirmations, Spotify's kept-global keys (`spotify_mode::keeps_global`),
-and the Esc gate. Step 4 of the redesign moves them into the table.
+and the Esc gate. They are not in the key table yet.
 
 Arrows seek (`→` / `←` 5 s, `Shift-→` / `Shift-←` 30 s). `h` / `l` move left
 and right in the library and never play anything:
@@ -282,7 +367,7 @@ columns and wraps. With the queue open, `Tab` swaps library ↔ queue focus: the
 drawer in the narrow shape (where a full-width sheet does nothing), the panel in
 the wide shape. With the queue closed, outside the columns, `Tab` does nothing;
 only `]` opens it, and in the wide shape that focuses the panel's queue. `M` opens
-the messages list and `J` jumps to the playing track.
+the Messages page and `J` jumps to the playing track.
 
 The bottom edge shows a short hint list for the current **context** (library,
 library tree, search prompt, folder prompt, queue, devices, playlists, radio, the
@@ -303,8 +388,8 @@ then Playback and Navigation, then every other context dimmed. `j` / `k`,
 `Ctrl-d` / `Ctrl-u`, `g` / `G`, and the wheel scroll. `/` filters by key or
 action (case-insensitive); `Enter` keeps the filter, `Esc` clears it, and a
 second `Esc`, `?`, or `q` closes help (`q` does not quit from here). Closing
-returns to the modal help replaced (devices, playlists, radio, or
-messages), or to the library. While you type a filter the help border reads
+returns to the popup help replaced (the playlist picker, the Spotify device list
+or the default output chooser), or to the page or the library it was opened on. While you type a filter the help border reads
 `Enter keep · Esc clear`; otherwise `/ filter · Esc close`. Other keys are
 ignored while help is open, and the selection behind help is grey like any
 other modal.
@@ -456,43 +541,46 @@ on a narrow line.
 
 ### Devices
 
-A centered modal (`,`). Lists the output devices and switches between them with
-`Enter`. The footer shows what the open stream actually settled on, which is the
-quickest way to find a device that will take your files unconverted.
+A page (`,`). Lists the output devices and switches between them with `Enter`;
+the page stays open. Its title shows the stream the device has open, such as
+`Devices — open: 96 kHz stereo f32`. That is what the device actually settled on,
+the quickest way to find a device that will take your files unconverted. `r`
+rescans the list.
 
 ### Settings
 
-`S` opens a centered modal with six tabs, in the order the tab bar shows
-them: **Display** (the cover, cover search, library layout, marquee and icons), **Audio**
+`S` opens Settings as a page with six sections, in the order the sidebar lists
+them under Settings: **Display** (the cover, cover search, library layout, marquee and icons), **Audio**
 (the default output device and bit-perfect), **Playback** (the fade times and the crossfade),
 **Library** (the music folders), **General** (the update check) and **Spotify**
 (the client ID, login and playback device; see [Spotify](#spotify) below). The
-modal opens on the tab you last used in this run, with the cursor on its first
-row.
+page opens on the section you last used in this run, with the cursor on its first
+row. A click on a section in the sidebar shows it.
 
-Focus is either on the tab bar (the first line inside the modal) or on the
-rows, never both. The row under the cursor shows the selection bar only while
-the rows have focus. The strip above the bottom border explains the row under the cursor, or,
-while the tab bar has focus, how to use it.
+Focus is either on the section list (the sidebar's Settings entries, reached by
+`↑` on the first row) or on the rows, never both. The row under the cursor shows
+the selection bar only while the rows have focus. The strip at the foot of the
+page explains the row under the cursor, or, while the section list has focus,
+how to use it. The strip is two rows when the page is at least 8 rows tall, else one.
 
 | Key | Action |
 | --- | --- |
-| `Tab` / `Shift-Tab` | Next / previous tab, from either focus; wraps at the ends |
-| `1`–`6` | Show that tab, from either focus |
-| `↑` on the first row (`k`) | Move focus to the tab bar |
-| `←` / `→` (`h` / `l`) on the tab bar | Previous / next tab; stops at the first and last tab |
-| `↓` (`j`) or `Enter` on the tab bar | Move focus into the rows of the shown tab |
-| Click a tab label | Show that tab; focus stays where it was |
-| `Tab` / `Shift-Tab` (login panel open) | Do not switch tabs. The panel keeps `c`, `Enter` and `Esc`, and the other keys fall through; a click on a tab closes the panel and cancels its login, as leaving the Spotify tab does |
-| `↑` / `↓` (`j` / `k`), `g` / `G`, `Ctrl-d` / `Ctrl-u` | Move between rows; `↓` stops at the last row, and `↑` on the first row goes to the tab bar |
+| `Tab` / `Shift-Tab` | Next / previous section, from either focus; wraps at the ends |
+| `1`–`6` | Show that section, from either focus |
+| `↑` on the first row (`k`) | Move focus to the section list |
+| `←` / `→` (`h` / `l`) on the section list | Previous / next section; stops at the first and last |
+| `↓` (`j`) or `Enter` on the section list | Move focus into the rows of the shown section |
+| Click a section in the sidebar | Show that section; focus stays where it was |
+| `Tab` / `Shift-Tab` (login panel open) | Do not switch sections. The panel keeps `c`, `Enter` and `Esc`, and the other keys fall through; a click on a section closes the panel and cancels its login, as leaving the Spotify section does |
+| `↑` / `↓` (`j` / `k`), `g` / `G`, `Ctrl-d` / `Ctrl-u` | Move between rows; `↓` stops at the last row, and `↑` on the first row goes to the section list |
 | `Enter` / `Space` | Change the highlighted row: a switch flips, a choice steps forward and wraps; a slider opens its typed-value prompt |
 | `←` / `→` (`h` / `l`) | Step a choice or a slider back or forward and stop at the ends; turn a switch off or on |
 | `d` | On a folder, ask to remove it (`Enter` confirms, `Esc` cancels) |
-| `Esc` | Close the modal, or back out of what is open first: a slider or client ID prompt, a pending folder removal or Spotify question, or the Spotify login panel (in its paste prompt, back to the panel) |
+| `Esc` | Back out of what is open first: a slider or client ID prompt, a pending folder removal or Spotify question, or the Spotify login panel (in its paste prompt, back to the panel), otherwise close the page |
 
-The shown tab's own number key keeps the cursor where it is, so `1`–`6` only
-moves the cursor when it goes to another tab. The tab shown when the modal
-closes is the tab it opens on next time.
+The shown section's own number key keeps the cursor where it is, so `1`–`6` only
+moves the cursor when it goes to another section. The section shown when the page
+closes is the one it opens on next time.
 
 **Playback** has six rows, one per `[audio.fade]` time: *Fade in (play,
 resume)*, *Fade on pause*, *Fade on stop*, *Fade on track change* and *Mute
@@ -508,7 +596,7 @@ the crossfade, milliseconds for the fades), or with a unit: `3.5s`, `3500ms`,
 `150 ms`. `Enter` saves, `Esc` cancels. A value that is not a number, or out of
 range, keeps the prompt open and the strip says why (`must be 0–12 s`). While
 the prompt is open the keys type into it (`←` / `→`, Home / End, Backspace,
-Delete); tabs and rows do not move, `Ctrl-d` / `Ctrl-u` do nothing, and the
+Delete); sections and rows do not move, `Ctrl-d` / `Ctrl-u` do nothing, and the
 footer shows `Enter save · Esc cancel`.
 
 A change saves to `[audio.fade]` and reaches the player at once. A new crossfade
@@ -519,7 +607,7 @@ crossfade cover.
 Each change applies at once and is saved to `config.toml` in place, so comments
 and other keys stay. A changed value keeps the comment on its line, and a removed
 key keeps the comment lines above it (they often hold examples of other keys). The strip above the bottom border explains the highlighted
-row in two lines; the border shows the config file's path. Bit-perfect is read
+row in two lines; the top edge shows the config file's path at its right. Bit-perfect is read
 when the player starts, so after a change the row says `on restart`. A cover
 protocol that needs the terminal's answer also says `on restart` after a change
 when the TUI started without asking the terminal. Cover protocol offers only
@@ -527,20 +615,18 @@ the protocols the terminal reported at start (Windows Terminal: no `kitty`); a
 value from the file that the terminal did not report is shown with `not
 supported`.
 
-On the Stage, cover changes wait while a modal, or a queue drawer that overlaps
-the cover, is open: the row shows the new value at once with a dim `on close`
-hint (Show cover, Cover size, Cover protocol, Cover search), and the cover
-follows when the overlay closes. A Kitty or Sixel cover is sent as whole rows, so
+Opening Settings from Stage shows it in Browse, so a cover change is not
+previewed on Stage: the Stage cover takes the new values when you go back to it. A Kitty or Sixel cover is sent as whole rows, so
 drawing it again under an overlay would paint over the overlay. This also holds
-for a new stream cover that arrives while Help or Settings is open.
+for a new stream cover that arrives while Help is open.
 
 With no config file the change applies for this run only,
 and the first such change says so. A config file with an error is never written
 to; the change applies for the run and the toast gives the line and column.
 
-`Enter` on **Default output device** opens the Devices list with `System default`
-first; choosing a device switches to it, saves `[audio] device`, and returns to
-Settings. `System default` removes the key and switches to the device the OS
+`Enter` on **Default output device** opens the default output chooser, a popup
+over Settings, with `System default` first. Choosing a row switches to that
+device, saves `[audio] device`, and returns to Settings. `Esc` cancels. `System default` removes the key and switches to the device the OS
 marks as default. `+ Add a folder…` opens the folder prompt and returns to
 Settings when it closes, `Rescan all folders` runs the same rescan as `U`, and
 `d` on a folder asks in the strip how many tracks it takes out. `Enter` removes
@@ -548,7 +634,7 @@ the folder and its tracks from the library (the files stay); `Esc` cancels.
 
 ### Spotify
 
-The **Spotify** tab (tab 6) sets up the Spotify service that the player runs.
+The **Spotify** section (`6`) sets up the Spotify service that the player runs.
 Its rows:
 
 | Row | Shows | `Enter` does |
@@ -564,7 +650,7 @@ either then says `Set a client ID first, in the Client ID row.` Redirect port
 and Open browser stay editable without one.
 
 When Spotify is unavailable, the Account row says `Spotify is unavailable: …`
-and ends with `(switch tab to retry)`.
+and ends with `(switch section to retry)`.
 
 **Client ID.** Setting the first ID saves at once, when neither the screen nor
 `config.toml` has one. Changing or clearing an ID that is already set always
@@ -599,7 +685,7 @@ file path, the row goes back to its old value, nothing is written, and nothing
 is sent. An empty client ID would log the user out.
 
 **Broken file at start.** If `config.toml` did not parse at start, the TUI runs
-on the defaults. Showing the Spotify tab reads `[spotify]` from the file again,
+on the defaults. Showing the Spotify section reads `[spotify]` from the file again,
 and once the file parses, the Client ID, Redirect port, Open browser and
 Playback device rows and Account show it. The first time that happens in a run,
 a toast says `config.toml is fixed; restart Znicz to load all settings`. The
@@ -617,9 +703,9 @@ sent to.` The keys are:
 | `Enter` | Open the paste prompt in the strip. `Enter` in the prompt sends the address you were redirected to. A wrong address keeps the prompt open with the reason |
 | `Esc` | In the paste prompt, back to the panel. In the panel, cancel the login |
 
-Other keys are not the panel's. `S` or `?` still closes Settings and drops the
-panel, and the pending login is cancelled in the player, as `Esc` does, so the
-Account row does not stay on Logging in. When the login ends, the panel closes
+Other keys are not the panel's. `S` closes Settings, and `?` opens Help over it.
+Either way the panel is dropped and the pending login is cancelled in the player,
+as `Esc` does, so the Account row does not stay on Logging in. When the login ends, the panel closes
 by itself. A success toasts `Logged in as …`, and a failure toasts the
 reason. A cancelled login closes quietly. A `BeginLogin` reply that arrives after
 Settings has closed cancels that login, so nothing is left pending.
@@ -627,7 +713,7 @@ Settings has closed cancels that login, so nothing is left pending.
 **One request at a time.** While a `BeginLogin` is pending, or the panel is open,
 `Enter` on Account (and a click on its footer hint) does nothing. Each
 `BeginLogin` starts a new PKCE session, so a second one would invalidate the
-first. Likewise a device list is requested once at a time: switching to tab 6
+first. Likewise a device list is requested once at a time: switching to the Spotify section
 while it is pending sends nothing new. A device list that arrives after the
 client ID changed is dropped.
 
@@ -644,11 +730,11 @@ are two lanes, each with its own connection to the player (its own
 `IpcClient`): the **browse lane** (Settings calls, logins, devices, browse and
 the queue) and the **transport lane** (play, pause, next, previous, seek,
 volume, repeat, shuffle, queue add and transfer). A slow search never holds up
-Pause. The status is read every 500 ms while the Spotify tab, a login panel or
+Pause. The status is read every 500 ms while the Spotify section, a login panel or
 Spotify mode shows it, and every 3 s otherwise when a client ID is set. When the
 player has no Spotify service, or is too old, the status reads stop and the
-Account row says why, until the Spotify tab is shown again or `O` is pressed.
-Devices are read when the tab opens, when a login finishes and when `,` opens
+Account row says why, until the Spotify section is shown again or `O` is pressed.
+Devices are read when the section opens, when a login finishes and when `,` opens
 the device list in Spotify mode. The worker threads end when the TUI closes.
 
 ### Stage
@@ -733,10 +819,10 @@ with `…`, and its artist · album is on its own row, cut the same way.
 
 ### Playlists
 
-A centered modal (`P`, shift-p — not `p`, which is previous track). Lists
+A page (`P`, shift-p — not `p`, which is previous track). Lists
 `.m3u` / `.m3u8` files in the playlists folder. A playlist file may list
-local paths and http(s) URLs; save writes both. The overlay uses the same
-saved-list keys as Radio. While it is open (and you are not typing a prompt),
+local paths and http(s) URLs; save writes both. The page uses the same
+saved-list keys as Radio. While it is shown (and you are not typing a prompt),
 those keys win over the global map: `n` is new, not next track; `e` is edit,
 not repeat. Space, `s`, seek, and volume stay global. After Esc, `n` and `e`
 are next and repeat again.
@@ -750,14 +836,14 @@ are next and repeat again.
 | `e` | Edit: rename the highlighted file (`rename: █`, pre-filled) |
 | `c` | Copy the file to a new name (`copy: █`, pre-filled) |
 | `d` | Delete the highlighted file (immediate, no confirm) |
-| Esc | Close the overlay, or cancel a prompt |
+| Esc | Cancel a prompt, else close the page |
 
 ### Playlist view (`o`)
 
-`o` on a playlist opens its rows in the same modal; the title is the playlist
-name. Each row shows its title as the queue does (tags, the stream name, else the
+`o` on a playlist opens its rows on the same page; the breadcrumb reads
+`Playlists › name`. Each row shows its title as the queue does (tags, the stream name, else the
 file name). A row whose file is missing is dimmed with `missing`. Esc goes back
-to the list of names; the next Esc closes the overlay. The view is a view of the
+to the list of names; the next Esc closes the page. The view is a view of the
 file, and each edit saves at once.
 
 | Key | Action |
@@ -803,26 +889,26 @@ else the highlighted row (an album or artist row means all its tracks).
 `+ New playlist…` opens a name prompt (`save: █`) with the same name rules as
 `n`; Enter creates the file with the selection, and Esc only closes the prompt.
 A successful add toasts `added 3 tracks to evening`, clears the marks the
-selection came from, and returns to the modal the picker opened over. A failed
+selection came from, and closes back to where it opened. A failed
 add toasts the error and keeps the picker and the marks. The queue and playback
 do not change. Only the picker's keys work while it is open.
 
 ### Radio
 
-A centered modal (`R`). Lists stations from `stations.toml`. Same saved-list
-keys as Playlists: overlay keys win until Esc. If the URL cannot be opened,
+A page (`R`). Lists stations from `stations.toml`. Same saved-list
+keys as Playlists: page keys win until Esc. If the URL cannot be opened,
 playback stops so the previous file does not keep playing.
 
 | Key | Action |
 | --- | --- |
 | Enter | Clear the queue and play |
 | `a` | Add the highlighted station to the queue (does not start or stop playback) |
-| `n` | New station: empty three-field form (name, URL, and art) |
+| `n` | New station: empty three-field form (name, URL, and art), drawn over the page |
 | `e` | Edit: the same form, filled from the highlighted station |
 | `c` | Copy URL and art; prompt asks for a new name only |
 | `d` | Delete (immediate, no confirm) |
 | `r` | Reload `stations.toml` |
-| Esc | Close the overlay, or cancel a prompt |
+| Esc | Cancel a prompt, else close the page |
 
 Tab (or Down) cycles name → URL → art; BackTab (or Up) goes back. Enter
 saves all three fields. Copy keeps URL and art; the prompt is name-only. The
@@ -975,7 +1061,7 @@ row.
 | --- | --- |
 | The player's own message (for example `needs Spotify Premium`, or no active device) | The message as a toast |
 | No answer in time, on a change | `Spotify did not answer: the change may still happen; the next status read shows the truth`. The status is read again at once |
-| An old player, or a player without Spotify | The message as a toast. Status reads stop until the Spotify tab is shown or `O` is pressed |
+| An old player, or a player without Spotify | The message as a toast. Status reads stop until the Spotify section is shown or `O` is pressed |
 | The request could not be sent (its lane is not running) | `Spotify is not connected in this session` |
 | A queue read (the drawer's, every 3 s) fails | The reason, in place of the drawer's rows, until a read succeeds. A network error keeps reading; an old player or a player without Spotify stops the reads, as above |
 | A browse list is `unavailable` | The notice in the list (above) |
@@ -1039,7 +1125,7 @@ Messages live 4 s, errors 8 s. Hints on the bottom line are never replaced.
 
 Every message enters a **history of 50** when it arrives, newest first, and stays there after it expires from the transport. **Unread** means
 warnings and errors only; info and success confirm what you just did. `M` opens
-the Messages list: a mark, an age (`12s`, `3m`, `1h`), and the text per row,
+the Messages page: a mark, an age (`12s`, `3m`, `1h`), and the text per row,
 with rows that were unread when it opened in bold until it closes. `C` clears
 the history; `Esc` or `M` closes; `Alt-←` / `Alt-→` pan the highlighted row.
 Opening it marks everything read, and alerts that arrive while it is open count as
@@ -1068,25 +1154,27 @@ top of the player.
 | `app.rs` | state, event loop, key dispatch |
 | `layout.rs` | the frame shapes and their rects (`frame_layout`), the sidebar, panel and bar sizes, the queue drawer, popup and modal placement, the Stage layout |
 | `views/chrome.rs` | the frame's style module: border characters, junctions, divider titles, pane headers, popup boxes, selection styles, the bottom edge's text span. The only file that draws box characters |
+| `app/pages.rs` | the pages in the main area: opening and closing them, Esc, what covers them (Stage, Spotify mode) |
+| `views/pages.rs` | picks the open page to draw, and the Devices page's title |
 | `views/sidebar.rs` | the sidebar launcher: its entries, counts and rows (clicks are handled in `app.rs`) |
 | `views/panel.rs` | the wide now-playing panel: cover, text block and queue column. Stage's queue column uses the same code |
 | `views/` | drawing, one module per pane |
 | `views/now_playing.rs` | the transport text for the bar and the panel, the bar's rows, and the message line |
-| `views/messages.rs` | Messages list (`M`) |
+| `views/messages.rs` | Messages page (`M`) |
 | `playing.rs` | which rows stand for the playing track, album, and artist |
 | `views/stage.rs` | Stage view: cover, details, Signal panel |
 | `marquee.rs` | scrolling of long now-playing titles |
 | `marks.rs` | pure `Marks<K>`: marked rows, in the order marked |
 | `app/marking.rs` | `x`, Shift-↑/↓, `X` and the `a` / `d` mark actions in the library and queue |
-| `views/playlists.rs` | saved M3U overlay (`P`) |
+| `views/playlists.rs` | saved M3U page (`P`) |
 | `views/playlist_picker.rs` | the `L` picker: saved playlists and `+ New playlist…` |
 | `app/playlist_picker.rs` | the `L` picker's keys: collecting the selection, appending, the new-playlist prompt |
 | `app/playlist_view.rs` | the playlist view (`o`): rows, delete, move, play, marks |
-| `views/radio.rs` | saved stations overlay (`R`) |
+| `views/radio.rs` | saved stations page (`R`) |
 | `views/status.rs` | the bottom edge's hint line for the current context, and the version badge |
 | `views/help.rs` | help overlay: context first, scroll, filter row |
 | `settings.rs` | Settings rows, their values, and how a choice steps (pure) |
-| `views/settings.rs` | Settings modal (`S`): list, explanation strip, config path |
+| `views/settings.rs` | Settings page (`S`): list, explanation strip, config path |
 | `spotify_rows.rs` | Spotify rows: account text, device choices, value checks, login panel lines (pure) |
 | `spotify_worker.rs` | `SpotifyWorker<T>`: a thread with its own player connection that runs Spotify calls off the UI thread. Two lanes: browse and transport (`SpotifyAsk` tags both) |
 | `stage_model.rs` | `StageModel` and `TransportModel`, built from `PlayerState` (Znicz) or `SpotifyState` (Spotify). The Stage and the transport draw only these |
@@ -1096,7 +1184,7 @@ top of the player.
 | `app/spotify_mode.rs` | Spotify mode in `App`: `O`, transport keys, mute, queue drawer, device list, leaving the mode |
 | `app/spotify_browse_ui.rs` | Spotify mode in `App`: browser keys, loading, replies, search prompt, mouse rows |
 | `osc52.rs` | The OSC 52 clipboard sequence that `c` writes in the login panel |
-| `app/spotify_ui.rs` | Spotify tab and login panel: status poll, the lane each request takes, worker replies, login, logout, copy, browser |
+| `app/spotify_ui.rs` | Spotify section and login panel: status poll, the lane each request takes, worker replies, login, logout, copy, browser |
 | `app/settings_ui/spotify.rs` | Spotify rows of Settings: the `[spotify]` section as the file holds it, client ID, port and playback device saves, what each sends to the player |
 | `help_state.rs` | help context, scroll, and filter text |
 | `footer_hits.rs` | footer hint placement and click targets |

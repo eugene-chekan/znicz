@@ -1,4 +1,4 @@
-//! The Settings modal: its keys, applying and saving each row, and the default
+//! The Settings page: its keys, applying and saving each row, and the default
 //! output device and folder actions it starts. Lives beside `app.rs` as a second
 //! `impl App`.
 
@@ -10,7 +10,7 @@ use ratatui_image::picker::ProtocolType;
 use znicz_core::{Command, FadeTimes, LibraryOp, SpotifyConfig, SpotifyOp};
 use znicz_spotify::browser::OpenBrowser;
 
-use super::{App, DevicesMode, Modal};
+use super::{App, Modal, Page};
 use crate::config_file::ConfigFile;
 use crate::keymap::{self, Action};
 use crate::keys::Context;
@@ -77,21 +77,9 @@ fn picker_protocol(wanted: CoverProtocol, queried: ProtocolType) -> ProtocolType
 }
 
 impl App {
-    /// `S`: open Settings with the cursor on the first row, or close it.
-    pub(super) fn toggle_settings_modal(&mut self) {
-        if self.modal == Modal::Settings {
-            self.close_modal();
-            return;
-        }
-        self.leave_messages();
-        self.settings_on_tab_bar = false;
-        self.settings_rows = settings::rows(self.settings_tab, &self.library_status.folders);
-        self.set_settings_cursor(0);
-        self.settings_scroll = 0;
-        self.modal = Modal::Settings;
-        if self.settings_tab == Tab::Spotify {
-            self.on_spotify_tab_shown();
-        }
+    /// The Settings page is on screen with no popup over it: its keys, clicks and rows are live.
+    pub(crate) fn settings_page_open(&self) -> bool {
+        self.modal == Modal::None && self.shown_page() == Page::Settings
     }
 
     /// Show `tab` with the cursor on its first row. Focus stays where it was.
@@ -142,8 +130,8 @@ impl App {
         self.settings_cursor = index;
     }
 
-    /// Keys for the Settings modal. Returns false for the rest, which move the
-    /// cursor, close the modal, or are ignored.
+    /// Keys for the Settings page. Returns false for the rest, which move the
+    /// cursor, close the page, or are ignored.
     pub(super) fn on_settings_key(&mut self, key: KeyEvent) -> bool {
         // An open slider prompt takes every key: tabs and rows stay put.
         if self.settings_prompt.is_some() {
@@ -223,7 +211,7 @@ impl App {
     }
 
     /// Keys while the tab bar has focus. Returns false for the keys that belong
-    /// to the rest of the modal or the app (Esc, `?`, global keys).
+    /// to the rest of the page or the app (Esc, `?`, global keys).
     fn on_tab_bar_key(&mut self, action: Option<Action>) -> bool {
         match action {
             Some(Action::PreviousTab) if self.settings_tab != Tab::Display => {
@@ -249,9 +237,10 @@ impl App {
         true
     }
 
-    /// Enter on Default output device: the Devices list, choosing the default.
+    /// Enter on Default output device: the device list as a popup, choosing the default.
     fn open_default_device_picker(&mut self) {
-        self.devices_mode = DevicesMode::Default;
+        // The chooser is open first: its row count includes System default.
+        self.modal = Modal::DefaultDevice;
         let index = match self.default_device.as_deref() {
             None => 0,
             Some(id) => self
@@ -262,7 +251,6 @@ impl App {
         };
         let rows = self.device_rows();
         self.device_cursor.set(index, rows);
-        self.modal = Modal::Devices;
     }
 
     /// Choose the Settings default output. `None` is System default, which
@@ -296,8 +284,8 @@ impl App {
 
     /// Leave the default-device list for Settings, on the device row.
     fn return_to_settings_from_devices(&mut self) {
-        self.devices_mode = DevicesMode::Switch;
-        self.modal = Modal::Settings;
+        self.modal = Modal::None;
+        self.page = Page::Settings;
         self.select_setting(&Row::DefaultDevice);
     }
 
@@ -323,8 +311,8 @@ impl App {
 
     /// The folder prompt closed: show Settings again if it was opened from there.
     pub(super) fn folder_prompt_closed(&mut self) {
-        if std::mem::take(&mut self.folder_prompt_from_settings) {
-            self.modal = Modal::Settings;
+        if std::mem::take(&mut self.folder_prompt_from_settings) && self.page == Page::Settings {
+            self.modal = Modal::None;
             self.refresh_settings_rows();
         }
     }
@@ -715,11 +703,11 @@ impl App {
     }
 
     /// A removal question, a slider prompt and a Spotify question belong to the
-    /// Settings modal: once that modal is no longer on screen (closed, or
-    /// replaced by another modal), they go. The login panel goes too, and a
+    /// Settings page: once the page is no longer open (closed, or covered by a
+    /// popup), they go. The login panel goes too, and a
     /// login it was showing is cancelled in the player.
     pub(super) fn drop_removal_outside_settings(&mut self) {
-        if self.modal != Modal::Settings {
+        if !self.settings_page_open() {
             self.settings_confirm = None;
             self.settings_prompt = None;
             self.spotify_confirm = None;
@@ -790,6 +778,7 @@ pub(crate) mod tests {
         });
     }
 
+    use crate::app::View;
     use crate::settings::{Row, SettingsValues, Tab};
     use crate::theme;
     use crate::tui_config::{CoverSize, LibraryLayout};
@@ -819,23 +808,50 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn stage_keeps_its_cover_settings_while_settings_is_open() {
+    fn a_page_switch_during_the_settings_folder_prompt_does_not_bring_settings_back() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        app.view = crate::app::View::Stage;
+        app.folder_prompt_from_settings = true;
+        app.page = Page::Radio;
+        app.folder_prompt_closed();
+        assert_eq!(app.modal, Modal::None);
+        assert_eq!(app.page, Page::Radio);
+    }
+
+    #[test]
+    fn s_from_stage_shows_settings_in_browse() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = settings_app(&dir);
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, crate::app::View::Stage);
         press(&mut app, KeyCode::Char('S'));
+        assert_eq!(app.view, crate::app::View::Browse);
+        assert_eq!(app.page, Page::Settings);
+    }
+
+    #[test]
+    fn stage_covers_the_settings_page_and_its_values_apply_once_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = settings_app(&dir);
+        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, crate::app::View::Stage);
         screen_rows(&mut app);
         select(&mut app, Row::ShowCover);
         press(&mut app, KeyCode::Enter);
+        assert!(app.tui.show_cover, "the hidden page takes no key");
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, crate::app::View::Browse);
+        press(&mut app, KeyCode::Enter);
         let rows = screen_rows(&mut app);
-        // Saved and shown in the row, but the Stage still draws the cover.
+        // The value is saved, shown in the row, and the Stage cover takes it at once.
         assert!(!app.tui.show_cover);
-        assert!(app.shown_tui().show_cover);
+        assert!(!app.shown_tui().show_cover);
         let row = rows
             .iter()
             .find(|line| line.contains("Show cover"))
             .expect("row drawn");
-        assert!(row.contains("on close"), "{row}");
+        assert!(row.contains("off"), "{row}");
         press(&mut app, KeyCode::Esc);
         screen_rows(&mut app);
         assert!(app.stage_frozen.is_none());
@@ -879,9 +895,10 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.modal, Modal::None);
+        assert_eq!(app.page, Page::Library);
         press(&mut app, KeyCode::Char('S'));
         press(&mut app, KeyCode::Char('S'));
         assert_eq!(app.modal, Modal::None, "S again closes it");
@@ -1120,7 +1137,7 @@ pub(crate) mod tests {
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
         screen_rows(&mut app);
-        let hit = app.hits.overlay_list.expect("the list is drawn");
+        let hit = app.hits.page_list.expect("the list is drawn");
 
         // Row 0 is Show cover; row 1 is Cover size.
         click(&mut app, hit.inner.x + 1, hit.inner.y + 1);
@@ -1232,15 +1249,15 @@ pub(crate) mod tests {
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
 
-        assert_eq!(app.modal, Modal::Devices);
-        assert_eq!(app.devices_mode, DevicesMode::Default);
+        assert_eq!(app.modal, Modal::DefaultDevice);
         let screen = screen_rows(&mut app).join("\n");
-        assert!(screen.contains("Default output device"), "{screen}");
+        assert!(screen.contains("Default output"), "{screen}");
         assert!(screen.contains("System default"), "{screen}");
 
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
-        assert_eq!(app.modal, Modal::Settings, "back to Settings");
+        assert_eq!(app.page, Page::Settings, "back to Settings");
+        assert_eq!(app.modal, Modal::None);
         assert_eq!(
             app.settings_tab,
             Tab::Audio,
@@ -1277,7 +1294,7 @@ pub(crate) mod tests {
         press(&mut app, KeyCode::Enter);
 
         assert_eq!(app.default_device, None);
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
         let file = saved(&dir);
         assert!(file["audio"].as_table().unwrap().get("device").is_none());
     }
@@ -1291,8 +1308,7 @@ pub(crate) mod tests {
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Esc);
 
-        assert_eq!(app.modal, Modal::Settings);
-        assert_eq!(app.devices_mode, DevicesMode::Switch);
+        assert_eq!(app.page, Page::Settings);
         assert_eq!(app.settings_rows[app.settings_cursor], Row::DefaultDevice);
         assert_eq!(app.default_device, None, "nothing was chosen");
     }
@@ -1310,13 +1326,13 @@ pub(crate) mod tests {
         assert_eq!(app.modal, Modal::None);
         press(&mut app, KeyCode::Esc);
         assert!(app.folder_prompt.is_none());
-        assert_eq!(app.modal, Modal::Settings, "Esc returns to Settings");
+        assert_eq!(app.page, Page::Settings, "Esc returns to Settings");
 
         press(&mut app, KeyCode::Enter);
         app.folder_prompt = Some(LineEdit::from_text(music.path().display().to_string()));
         press(&mut app, KeyCode::Enter);
         assert!(app.folder_prompt.is_none());
-        assert_eq!(app.modal, Modal::Settings, "a submitted folder returns too");
+        assert_eq!(app.page, Page::Settings, "a submitted folder returns too");
         assert!(
             sent(&host)
                 .iter()
@@ -1334,7 +1350,7 @@ pub(crate) mod tests {
 
         assert_eq!(sent(&host).len(), 1);
         assert!(matches!(sent(&host)[0], LibraryOp::RescanAll));
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
     }
 
     #[test]
@@ -1355,12 +1371,9 @@ pub(crate) mod tests {
             Some((PathBuf::from("/music/a"), Some(1)))
         );
         let screen = screen_rows(&mut app).join("\n");
-        // The strip wraps this sentence over two lines, so check its pieces.
+        // The popup wraps this sentence over two lines, so check its pieces.
         assert!(screen.contains("Enter remove · Esc keep"), "{screen}");
-        assert!(
-            screen.contains("Remove /music/a and its 1 track"),
-            "{screen}"
-        );
+        assert!(screen.contains("Remove /music/a and its 1"), "{screen}");
 
         press(&mut app, KeyCode::Enter);
         assert!(app.settings_confirm.is_none());
@@ -1368,7 +1381,62 @@ pub(crate) mod tests {
             sent(&host).as_slice(),
             [LibraryOp::RemoveFolder { path }] if path == Path::new("/music/a")
         ));
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
+    }
+
+    #[test]
+    fn a_click_inside_a_settings_confirmation_keeps_the_question() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = [
+            "/music/a", "/music/b", "/music/c", "/music/d", "/music/e", "/music/f",
+        ];
+        let (mut app, host) = host_app(&dir, &folders);
+        press(&mut app, KeyCode::Char('S'));
+        select(&mut app, Row::Folder(PathBuf::from("/music/a")));
+        press(&mut app, KeyCode::Char('d'));
+        screen_rows(&mut app);
+        let popup = app.hits.overlay.expect("the question is a popup");
+        // A point in the popup that is also a row of the page under it, past the cursor's.
+        let rows = app.hits.page_list.expect("the page has rows").inner;
+        let on_row = popup.intersection(rows);
+        assert!(
+            on_row.width > 0 && on_row.height > 0,
+            "the popup covers a row"
+        );
+        let index = app.hits.page_list.expect("rows").offset + usize::from(on_row.y - rows.y);
+        assert!(index < app.settings_rows.len(), "the click lands on a row");
+
+        click(&mut app, on_row.x, on_row.y);
+
+        assert!(
+            app.settings_confirm.is_some(),
+            "a click inside the question keeps it"
+        );
+        assert!(sent(&host).is_empty());
+
+        let close = app.hits.close.expect("the popup has its X");
+        click(&mut app, close.x, close.y);
+        assert!(app.settings_confirm.is_none(), "the X cancels the question");
+        assert!(sent(&host).is_empty());
+    }
+
+    #[test]
+    fn the_settings_rows_catch_up_when_stage_shows_the_page_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut app, _host) = host_app(&dir, &["/music/a"]);
+        press(&mut app, KeyCode::Char('S'));
+        select(&mut app, Row::Folder(PathBuf::from("/music/a")));
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, View::Stage);
+        app.library_status.folders.push(PathBuf::from("/music/b"));
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, View::Browse);
+        assert_eq!(app.shown_page(), Page::Settings);
+        assert!(
+            app.settings_rows
+                .contains(&Row::Folder(PathBuf::from("/music/b"))),
+            "the folder added under Stage is listed when Settings shows again"
+        );
     }
 
     #[test]
@@ -1381,7 +1449,7 @@ pub(crate) mod tests {
         press(&mut app, KeyCode::Esc);
 
         assert!(app.settings_confirm.is_none());
-        assert_eq!(app.modal, Modal::Settings, "Esc cancels, it does not close");
+        assert_eq!(app.page, Page::Settings, "Esc cancels, it does not close");
         assert!(sent(&host).is_empty());
     }
 
@@ -1430,7 +1498,7 @@ pub(crate) mod tests {
     /// Click a visible Settings row other than `avoid`, as a user would.
     fn click_another_setting_row(app: &mut App, avoid: usize) {
         screen_rows(app);
-        let hit = app.hits.overlay_list.expect("the list is drawn");
+        let hit = app.hits.page_list.expect("the list is drawn");
         let column = hit.inner.x + 1;
         for row in hit.inner.y..hit.inner.y + hit.inner.height {
             if let Some(index) = hit.row_at(column, row) {
@@ -1624,7 +1692,7 @@ pub(crate) mod tests {
         press(&mut app, KeyCode::Up);
         press(&mut app, KeyCode::Char(' '));
         assert_eq!(app.tui.show_cover, before);
-        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
     }
 
     #[test]
@@ -1721,7 +1789,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_tab_bar_shows_every_tab() {
+    fn the_sections_show_in_the_sidebar() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
@@ -1734,15 +1802,15 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_modal_keeps_its_height_across_tabs() {
+    fn the_settings_page_has_no_popup_box_across_tabs() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
         let _ = screen_rows(&mut app);
-        let display = app.hits.overlay;
+        assert_eq!(app.hits.overlay, None);
         press(&mut app, KeyCode::Char('5'));
         let _ = screen_rows(&mut app);
-        assert_eq!(app.hits.overlay, display);
+        assert_eq!(app.hits.overlay, None, "a page draws no popup box");
     }
 
     /// The frame's cells, for checking how a frame is styled.
@@ -1757,31 +1825,27 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_cursor_shows_on_the_rows_or_on_the_tab_bar_never_both() {
+    fn the_cursor_shows_on_the_rows_only_while_they_have_focus() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
         let cursor_bg = theme::selected().bg.expect("the cursor has a background");
         let cursor = screen_buffer(&mut app);
-        let popup = app.hits.overlay.expect("the modal is drawn");
-        let tab = (popup.x + 2, popup.y + 1);
         let cursor_row = |app: &App| {
-            let hit = app.hits.overlay_list.expect("the list is drawn");
+            let hit = app.hits.page_list.expect("the rows are drawn");
             (hit.inner.x + 1, hit.inner.y)
         };
         let (x, y) = cursor_row(&app);
         assert_eq!(cursor[(x, y)].bg, cursor_bg, "rows have the cursor");
-        assert_ne!(cursor[tab].bg, cursor_bg, "the tab bar has none");
 
         press(&mut app, KeyCode::Up);
         let on_bar = screen_buffer(&mut app);
         let (x, y) = cursor_row(&app);
         assert_ne!(on_bar[(x, y)].bg, cursor_bg, "rows lost the cursor");
-        assert_eq!(on_bar[tab].bg, cursor_bg, "the tab bar has it");
     }
 
     #[test]
-    fn the_tab_bar_draws_without_panicking_in_tiny_terminals() {
+    fn the_settings_page_draws_without_panicking_in_tiny_terminals() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
@@ -1800,20 +1864,15 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('S'));
-        let buffer = screen_buffer(&mut app);
-        for (rect, tab) in app.hits.settings_tabs.clone() {
-            let first = tab.label().chars().next().unwrap().to_string();
-            assert_eq!(buffer[(rect.x, rect.y)].symbol(), first, "{tab:?} is drawn");
-        }
-
+        let _ = screen_buffer(&mut app);
         let (rect, _) = app
             .hits
-            .settings_tabs
+            .sidebar
             .iter()
             .copied()
-            .find(|(_, tab)| *tab == Tab::Audio)
-            .expect("Audio has a label");
-        click(&mut app, rect.x, rect.y);
+            .find(|(_, entry)| *entry == crate::views::sidebar::SidebarEntry::Section(Tab::Audio))
+            .expect("Audio is listed under Settings");
+        click(&mut app, rect.x + 3, rect.y);
         assert_eq!(app.settings_tab, Tab::Audio);
         assert!(!app.settings_on_tab_bar, "focus stays on the rows");
     }
@@ -1907,9 +1966,9 @@ pub(crate) mod tests {
 
         assert!(app.settings_prompt.is_none());
         assert_eq!(app.fades.play, FadeTimes::default().play, "value unchanged");
-        assert_eq!(app.modal, Modal::Settings, "Esc closed only the prompt");
+        assert_eq!(app.page, Page::Settings, "Esc closed only the prompt");
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::None, "a second Esc closes Settings");
+        assert_eq!(app.page, Page::Library, "a second Esc closes Settings");
     }
 
     #[test]
@@ -1964,21 +2023,22 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_prompt_strip_shows_the_label_range_and_caret() {
+    fn the_prompt_popup_shows_the_label_range_and_caret() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         open_crossfade_prompt(&mut app);
         let screen = screen_rows(&mut app).join("\n");
         assert!(screen.contains("Crossfade (0–12 s): 0█"), "{screen}");
-        assert!(!screen.contains("Overlap the end of a track"), "{screen}");
+        // The page's strip keeps the row's explanation under the popup.
+        assert!(screen.contains("Overlap the end of a track"), "{screen}");
     }
 
     #[test]
-    fn a_prompt_does_not_outlive_its_settings_modal() {
+    fn a_prompt_does_not_outlive_its_settings_page() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         open_crossfade_prompt(&mut app);
-        app.modal = Modal::None;
+        app.page = Page::Library;
         press(&mut app, KeyCode::F(12));
         assert!(app.settings_prompt.is_none());
     }

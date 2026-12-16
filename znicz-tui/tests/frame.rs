@@ -702,12 +702,8 @@ fn popup_row(buf: &Buffer, popup: ratatui::layout::Rect, y: u16) -> String {
 fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
     let modals = [
         (Modal::Help, "Keys"),
-        (Modal::Devices, "Devices"),
-        (Modal::Playlists, "Playlists"),
-        (Modal::Radio, "Radio"),
-        (Modal::Messages, "Messages"),
+        (Modal::DefaultDevice, "Default output device"),
         (Modal::Update, "Update"),
-        (Modal::Settings, "Settings"),
         (Modal::SpotifyDevices, "Spotify Connect"),
     ];
     for (modal, title) in modals {
@@ -753,12 +749,12 @@ fn the_popup_bottom_edge_shows_its_hints() {
 #[test]
 fn a_popup_names_itself_and_sets_its_hints_off_like_the_frame_does() {
     let mut app = library_app();
-    app.modal = Modal::Devices;
+    app.modal = Modal::DefaultDevice;
     let buf = draw(&mut app, 120, 40);
-    let popup = app.hits.overlay.expect("the devices box");
+    let popup = app.hits.overlay.expect("the default output box");
     let top = popup_row(&buf, popup, popup.y);
     assert!(
-        top.starts_with("╭─ Devices ─"),
+        top.starts_with("╭─ Default output device ─"),
         "the frame's `╭─ znicz ─` look: {top:?}"
     );
     let edge = popup_row(&buf, popup, popup.bottom() - 1);
@@ -777,19 +773,20 @@ fn a_lone_version_in_the_frame_edge_keeps_a_gap_from_the_hints_while_a_popup_is_
         !bottom.contains("close─"),
         "a blank after the hints: {bottom:?}"
     );
+    let v = env!("CARGO_PKG_VERSION");
     assert!(
-        !bottom.contains("─v0.23.0"),
+        !bottom.contains(&format!("─v{v}")),
         "a gap before the version: {bottom:?}"
     );
-    assert!(bottom.ends_with("v0.23.0 ─╯"), "{bottom:?}");
+    assert!(bottom.ends_with(&format!("v{v} ─╯")), "{bottom:?}");
 }
 
 #[test]
 fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
     let mut app = library_app();
-    app.modal = Modal::Devices;
+    app.modal = Modal::DefaultDevice;
     let buf = draw(&mut app, 80, 24);
-    let popup = app.hits.overlay.expect("the devices box");
+    let popup = app.hits.overlay.expect("the default output box");
     assert_eq!(buf[(popup.x, popup.y)].symbol(), "╭");
     assert_eq!(buf[(popup.right() - 1, popup.y)].symbol(), "╮");
     let close = app.hits.close.expect("a close hit");
@@ -798,21 +795,38 @@ fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
 }
 
 #[test]
-fn the_settings_tab_bar_draws_every_tab_and_its_hits_match_at_80x24() {
+fn the_panel_cover_stays_drawn_beside_a_page() {
     let mut app = library_app();
-    app.modal = Modal::Settings;
-    let buf = draw(&mut app, 80, 24);
-    let popup = app.hits.overlay.expect("the settings box");
-    let bar = popup.y + 1;
-    let row = popup_row(&buf, popup, bar);
-    assert_eq!(app.hits.settings_tabs.len(), 6, "one hit per tab");
-    for (rect, tab) in app.hits.settings_tabs.clone() {
-        assert!(popup.contains(ratatui::layout::Position::new(rect.x, rect.y)));
-        assert!(rect.right() < popup.right(), "{tab:?} inside the box");
-        let drawn: String = (rect.x..rect.right())
-            .map(|x| buf[(x, rect.y)].symbol().to_string())
-            .collect();
-        assert_eq!(drawn, tab.label(), "{tab:?} is drawn where its hit is");
-        assert!(row.contains(tab.label()), "{tab:?} is in the bar: {row:?}");
-    }
+    app.tui.show_cover = true;
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let rows = panel_cover_rows_at_120x40();
+    let painted_cover = |buf: &Buffer| {
+        (1..1 + rows)
+            .flat_map(|y| (81..119).map(move |x| (x, y)))
+            .filter(|&(x, y)| painted(buf, x, y))
+            .count()
+    };
+    let full = (rows as usize) * 36;
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(
+        painted_cover(&buf),
+        full,
+        "the cover is drawn before a page"
+    );
+    press(&mut app, crossterm::event::KeyCode::Char('R'));
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(app.page, znicz_tui::app::Page::Radio);
+    assert_eq!(
+        painted_cover(&buf),
+        full,
+        "a page open over the wide panel leaves the whole cover drawn"
+    );
+    press(&mut app, crossterm::event::KeyCode::Esc);
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(app.page, znicz_tui::app::Page::Library);
+    assert_eq!(
+        painted_cover(&buf),
+        full,
+        "closing the page repaints the cover"
+    );
 }

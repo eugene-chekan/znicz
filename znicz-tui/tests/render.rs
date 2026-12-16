@@ -11,6 +11,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use znicz_core::{AudioConfig, Command, PlayerHandle, spawn_player};
+use znicz_tui::app::Page;
 use znicz_tui::help_state::HelpState;
 use znicz_tui::keys::Context;
 use znicz_tui::line_edit::LineEdit;
@@ -201,7 +202,7 @@ fn every_view_draws_at_every_size() {
 
     for &(width, height) in SIZES {
         let mut app = App::with_library(player(), None);
-        app.modal = Modal::Devices;
+        app.page = Page::Devices;
         let screen = draw(&mut app, width, height);
         assert_eq!(
             screen.lines().count(),
@@ -212,7 +213,7 @@ fn every_view_draws_at_every_size() {
 
     for &(width, height) in SIZES {
         let mut app = App::with_library(player(), None);
-        app.modal = Modal::Playlists;
+        app.page = Page::Playlists;
         let screen = draw(&mut app, width, height);
         assert_eq!(
             screen.lines().count(),
@@ -223,7 +224,7 @@ fn every_view_draws_at_every_size() {
 
     for &(width, height) in SIZES {
         let mut app = App::with_library(player(), None);
-        app.modal = Modal::Radio;
+        app.page = Page::Radio;
         app.stations = vec![znicz_core::Station {
             name: "Example FM".into(),
             url: "https://example.com/stream".into(),
@@ -240,7 +241,7 @@ fn every_view_draws_at_every_size() {
 }
 
 #[test]
-fn the_settings_modal_draws_at_every_size() {
+fn the_settings_page_draws_at_every_size() {
     let mut app = App::with_library(player(), None);
     app.library_status.folders = vec![PathBuf::from("/music/a")];
     app.on_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::NONE));
@@ -253,7 +254,7 @@ fn the_settings_modal_draws_at_every_size() {
     }
 
     let screen = draw(&mut app, 100, 30);
-    assert!(screen.contains(" Settings "), "{screen}");
+    assert!(screen.contains("Settings › Display"), "{screen}");
     assert!(screen.contains("Icons"), "{screen}");
     assert!(screen.contains("Symbols used for icons"), "{screen}");
 
@@ -618,21 +619,21 @@ fn the_search_prompt_draws_the_caret_in_the_middle() {
 fn the_focused_view_is_the_one_shown() {
     let mut app = App::with_library(player(), None);
 
-    app.modal = Modal::Devices;
+    app.page = Page::Devices;
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Devices"));
 
-    app.modal = Modal::None;
+    app.page = Page::Library;
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Library"));
 
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlists = vec!["evening".into(), "weekend-jazz".into()];
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Playlists"), "{screen}");
     assert!(screen.contains("evening"), "{screen}");
 
-    app.modal = Modal::Radio;
+    app.page = Page::Radio;
     app.stations = vec![znicz_core::Station {
         name: "Example FM".into(),
         url: "https://example.com/stream".into(),
@@ -647,7 +648,7 @@ fn the_focused_view_is_the_one_shown() {
 #[test]
 fn the_radio_add_prompt_draws_the_caret_in_the_middle() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Radio;
+    app.page = Page::Radio;
     let mut edit = LineEdit::from_text("Example");
     edit.home();
     edit.right();
@@ -665,12 +666,29 @@ fn the_radio_add_prompt_draws_the_caret_in_the_middle() {
         screen.contains("Ex█ample"),
         "the caret should sit at the cursor, not only at the end:\n{screen}"
     );
+    // The caret cell lies inside the form popup, which is drawn over the page.
+    let popup = app.hits.overlay.expect("the form records its popup");
+    let (row, line) = screen
+        .lines()
+        .enumerate()
+        .find(|(_, line)| line.contains("Ex█ample"))
+        .expect("the caret line");
+    let column = line.chars().position(|c| c == '█').expect("the caret cell") as u16;
+    let row = row as u16;
+    assert!(
+        popup.x <= column && column < popup.right(),
+        "caret column {column} lies outside the popup {popup:?}"
+    );
+    assert!(
+        popup.y <= row && row < popup.bottom(),
+        "caret row {row} lies outside the popup {popup:?}"
+    );
 }
 
 #[test]
 fn the_playlist_save_prompt_draws_the_caret_in_the_middle() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     let mut edit = LineEdit::from_text("songs");
     edit.home();
     edit.right();
@@ -762,7 +780,7 @@ fn the_queue_footer_lists_queue_keys() {
 #[test]
 fn a_typing_prompt_footer_says_save_and_cancel() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(LineEdit::from_text("x")));
     let screen = draw(&mut app, 100, 24);
     let row = footer(&screen);
@@ -772,7 +790,7 @@ fn a_typing_prompt_footer_says_save_and_cancel() {
 #[test]
 fn a_prompt_footer_has_no_more_hint() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(LineEdit::from_text("x")));
     let screen = draw(&mut app, 100, 24);
     let row = footer(&screen);
@@ -801,14 +819,7 @@ fn below_list(screen: &str, list_height: u16) -> Vec<String> {
 
 #[test]
 fn no_modal_covers_the_transport_or_footer() {
-    let modals = [
-        Modal::Help,
-        Modal::Devices,
-        Modal::Playlists,
-        Modal::Radio,
-        Modal::Messages,
-        Modal::Settings,
-    ];
+    let modals = [Modal::Help, Modal::DefaultDevice];
     for &(width, height) in &[(80u16, 24u16), (120, 40), (60, 18), (40, 12)] {
         let mut app = App::with_library(player(), None);
         let plain = draw(&mut app, width, height);
@@ -827,6 +838,17 @@ fn no_modal_covers_the_transport_or_footer() {
                 "{modal:?} at {width}x{height} covered the transport:\n{screen}"
             );
         }
+        for page in [Page::Playlists, Page::Radio, Page::Devices, Page::Messages] {
+            app.page = page;
+            let screen = draw(&mut app, width, height);
+            let rows = below_list(&screen, app.list_height + 1);
+            let transport = rows.len() - 1;
+            assert_eq!(
+                rows[..transport],
+                expected[..transport],
+                "{page:?} at {width}x{height} covered the transport:\n{screen}"
+            );
+        }
     }
 }
 
@@ -835,7 +857,7 @@ fn the_messages_list_shows_history_newest_first() {
     let mut app = App::with_library(player(), None);
     app.toasts.info("added 4 tracks");
     app.toasts.error("device refused 96 kHz");
-    app.modal = Modal::Messages;
+    app.page = Page::Messages;
     let screen = draw(&mut app, 100, 30);
     assert!(screen.contains("Messages"), "{screen}");
     let error = screen.find("device refused 96 kHz").expect("error row");
@@ -847,7 +869,7 @@ fn the_messages_list_shows_history_newest_first() {
 #[test]
 fn an_empty_messages_list_says_so() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Messages;
+    app.page = Page::Messages;
     let screen = draw(&mut app, 100, 30);
     assert!(screen.contains("No messages yet"), "{screen}");
 }

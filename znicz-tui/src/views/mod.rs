@@ -6,6 +6,7 @@ mod help;
 mod library;
 mod messages;
 mod now_playing;
+mod pages;
 mod panel;
 mod playlist_picker;
 mod playlists;
@@ -29,7 +30,7 @@ use ratatui::widgets::{Clear, Paragraph};
 use znicz_core::PlayerState;
 
 use crate::TuiConfig;
-use crate::app::{App, Modal};
+use crate::app::{App, Modal, Page};
 use crate::format;
 use crate::hit::HitMap;
 use crate::layout::FrameInput;
@@ -220,6 +221,11 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
 
         let title = if app.in_spotify_mode() {
             spotify::render_browser(frame, list, app)
+        } else if matches!(
+            app.page,
+            Page::Playlists | Page::Radio | Page::Messages | Page::Devices | Page::Settings
+        ) {
+            pages::render_page(frame, list, app, state)
         } else {
             library::render(frame, list, app)
         };
@@ -280,19 +286,33 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         app.hits.overlay = Some(popup);
         app.hits.close = close_button_rect(popup);
     }
+    if app.shown_page() == Page::Playlists && app.playlist_prompt.is_some() {
+        playlists::render_prompt_popup(frame, list, app);
+    }
+    if app.shown_page() == Page::Radio {
+        radio::render_form_popup(frame, list, app);
+        radio::render_copy_popup(frame, list, app);
+    }
+    // Settings' prompts and the login panel are popups over its page, unless a popup
+    // such as help is open over them.
+    if app.modal == Modal::None && app.shown_page() == Page::Settings {
+        settings::render_prompt_popup(frame, list, app);
+        settings::render_login_popup(frame, list, app);
+    }
     match (app.modal, popup) {
         (Modal::Help, Some(popup)) => help::render(frame, popup, app),
-        (Modal::Devices, Some(popup)) => devices::render_modal(frame, popup, app, state),
-        (Modal::Playlists, Some(popup)) => playlists::render_modal(frame, popup, app),
+        (Modal::DefaultDevice, Some(popup)) => {
+            devices::render_default_popup(frame, popup, app, state)
+        }
         (Modal::PlaylistPicker, Some(popup)) => playlist_picker::render_modal(frame, popup, app),
-        (Modal::Radio, Some(popup)) => radio::render_modal(frame, popup, app),
-        (Modal::Messages, Some(popup)) => messages::render_modal(frame, popup, app),
         (Modal::Update, Some(popup)) => update::render_modal(frame, popup, app),
-        (Modal::Settings, Some(popup)) => settings::render(frame, popup, app),
         (Modal::SpotifyDevices, Some(popup)) => spotify::render_devices(frame, popup, app),
         (Modal::None, _) | (_, None) => {}
     }
 }
+
+/// The narrowest the Spotify device list draws, in columns.
+const DEVICES_MIN_WIDTH: u16 = 59;
 
 /// The box an open popup draws in, inside `region` (the main area, or Stage's area).
 /// `None` when no popup is open. The freeze check and the draw both use this rect.
@@ -304,17 +324,14 @@ pub(crate) fn modal_area(modal: Modal, region: Rect) -> Option<Rect> {
             help::MAX_WIDTH,
             region.height,
         )),
-        // The Settings tab bar and the Spotify device list are never narrower than the tab bar.
-        Modal::Settings | Modal::SpotifyDevices => Some(crate::layout::popup_rect_min_width(
+        // The Spotify device list is never narrower than the Settings tab bar was.
+        Modal::SpotifyDevices => Some(crate::layout::popup_rect_min_width(
             region,
-            crate::layout::TAB_BAR_WIDTH,
+            DEVICES_MIN_WIDTH,
         )),
-        Modal::Devices
-        | Modal::Playlists
-        | Modal::PlaylistPicker
-        | Modal::Radio
-        | Modal::Messages
-        | Modal::Update => Some(crate::layout::popup_rect(region)),
+        Modal::DefaultDevice | Modal::PlaylistPicker | Modal::Update => {
+            Some(crate::layout::popup_rect(region))
+        }
     }
 }
 
@@ -539,6 +556,30 @@ mod tests {
         app.modal = Modal::None;
         draw_at_120x40(&mut app);
         assert_eq!(app.stage_frozen, None, "closing thaws the cover");
+    }
+
+    #[test]
+    fn a_page_never_freezes_the_panel_cover() {
+        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
+        let mut app = App::new(player);
+        app.tui.show_cover = true;
+        draw_at_120x40(&mut app);
+        assert!(app.cover_on_screen_last_frame, "the panel draws its cover");
+
+        app.open_page(Page::Radio);
+        draw_at_120x40(&mut app);
+        assert_eq!(
+            app.stage_frozen, None,
+            "a page never freezes the panel cover"
+        );
+
+        // Unfrozen means the cover setting applies on the very next frame, with the page open.
+        app.tui.show_cover = false;
+        draw_at_120x40(&mut app);
+        assert!(
+            !app.shown_tui().show_cover,
+            "a cover setting change shows while the page is open"
+        );
     }
 
     #[test]

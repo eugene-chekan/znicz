@@ -40,6 +40,7 @@ use crate::views::queue;
 use crate::views::sidebar::SidebarEntry;
 
 mod marking;
+mod pages;
 mod playlist_picker;
 mod playlist_view;
 mod settings_ui;
@@ -50,6 +51,7 @@ use crate::spotify_browse::SpotifyBrowser;
 use crate::spotify_worker::{SpotifyAsk, SpotifyWorker};
 use crate::update::{Release, Updates};
 use crate::views;
+pub use pages::Page;
 pub(crate) use spotify_ui::{LoginPanel, SpotifyConfirm, SpotifyPaste};
 
 /// GitHub Windows runners expose WASAPI, but enumerating devices from tests
@@ -180,16 +182,6 @@ pub enum Focus {
     Queue,
 }
 
-/// What the Devices modal is for: switching the output now, or choosing the
-/// default output from Settings.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum DevicesMode {
-    #[default]
-    Switch,
-    /// Opened from Settings' Default output device; row 0 is System default.
-    Default,
-}
-
 /// An action that takes a string from the app: the clipboard writer or the browser opener.
 pub(crate) type TextAction = Box<dyn Fn(&str) -> std::io::Result<()> + Send>;
 
@@ -197,14 +189,11 @@ pub(crate) type TextAction = Box<dyn Fn(&str) -> std::io::Result<()> + Send>;
 pub enum Modal {
     None,
     Help,
-    Devices,
-    Playlists,
+    /// Settings' Default output device chooser; row 0 is System default.
+    DefaultDevice,
     /// Choose a saved playlist to append the selection to; see `playlist_picker`.
     PlaylistPicker,
-    Radio,
-    Messages,
     Update,
-    Settings,
     /// The Spotify Connect device list (Spotify mode's `,`).
     SpotifyDevices,
 }
@@ -313,13 +302,9 @@ impl Modal {
         matches!(
             self,
             Self::Help
-                | Self::Devices
-                | Self::Playlists
+                | Self::DefaultDevice
                 | Self::PlaylistPicker
-                | Self::Radio
-                | Self::Messages
                 | Self::Update
-                | Self::Settings
                 | Self::SpotifyDevices
         )
     }
@@ -366,6 +351,8 @@ pub struct App {
     pub(crate) transport_marquee: crate::marquee::Marquee,
     pub(crate) stage_marquee: crate::marquee::Marquee,
     pub modal: Modal,
+    /// The page open in the main area; `Library` when none is.
+    pub page: Page,
     pub help: HelpState,
     pub list_width: u16,
     pub list_height: u16,
@@ -394,8 +381,6 @@ pub struct App {
     pub(crate) cover_on_screen_last_frame: bool,
     pub devices: Vec<AudioDeviceInfo>,
     pub device_cursor: Cursor,
-    /// Whether the Devices modal switches the output or picks the default.
-    pub(crate) devices_mode: DevicesMode,
     pub playlists_dir: PathBuf,
     pub playlists: Vec<String>,
     pub playlist_cursor: Cursor,
@@ -404,7 +389,7 @@ pub struct App {
     pub(crate) playlist_picker: Option<playlist_picker::PlaylistPicker>,
     /// The playlist the last `L` added to; the next picker opens on it.
     pub(crate) last_playlist: Option<String>,
-    /// The rows of the playlist `o` opened, while the Playlists overlay shows them.
+    /// The rows of the playlist `o` opened, while the Playlists page shows them.
     pub(crate) playlist_view: Option<playlist_view::PlaylistView>,
     pub(crate) picker_list_state: ratatui::widgets::ListState,
     pub stations_path: PathBuf,
@@ -422,7 +407,7 @@ pub struct App {
     pub config_problem: Option<ConfigProblem>,
     /// The notice that a broken config file now parses was shown this run.
     pub(crate) config_fixed_told: bool,
-    /// The Settings tab shown. Its rows are rebuilt when the modal opens (folders come from the library status).
+    /// The Settings tab shown. Its rows are rebuilt when the page opens (folders come from the library status).
     pub(crate) settings_tab: Tab,
     pub(crate) settings_rows: Vec<Row>,
     /// Index into `settings_rows`.
@@ -628,7 +613,7 @@ impl App {
         }
         self.scans_seen = Some(status.scans_finished);
         self.library_status = status;
-        if self.modal == Modal::Settings {
+        if self.settings_page_open() {
             self.refresh_settings_rows();
         }
         if self.wants_first_run_prompt() {
@@ -641,6 +626,7 @@ impl App {
             && !self.first_run_dismissed
             && self.folder_prompt.is_none()
             && self.modal == Modal::None
+            && !self.settings_page_open()
             && self.playlist_prompt.is_none()
             && self.radio_prompt.is_none()
             && !self.library.is_typing()
@@ -830,6 +816,7 @@ impl App {
             transport_marquee: Default::default(),
             stage_marquee: Default::default(),
             modal: Modal::None,
+            page: Page::Library,
             help: HelpState::default(),
             list_width: 100,
             list_height: 0,
@@ -848,7 +835,6 @@ impl App {
             cover_on_screen_last_frame: false,
             devices: load_output_devices(),
             device_cursor: Cursor::new(),
-            devices_mode: DevicesMode::Switch,
             playlists_dir: znicz_library::default_playlists_dir()
                 .unwrap_or_else(|| temp_fallback("znicz-playlists")),
             playlists: Vec::new(),
@@ -1164,6 +1150,30 @@ impl App {
         self.should_quit = true;
     }
 
+    /// The page the keys and clicks reach. Stage and Spotify mode cover the main area, so
+    /// a page open under either is hidden and takes nothing until they close.
+    pub(crate) fn shown_page(&self) -> Page {
+        if self.view == View::Stage || self.in_spotify_mode() {
+            Page::Library
+        } else {
+            self.page
+        }
+    }
+
+    /// A page takes the main area again (Stage or Spotify mode has closed): it takes the
+    /// focus, and the queue and the narrow drawer close, as `open_page` leaves them.
+    /// Settings' rows are rebuilt, since the library's folders may have changed while
+    /// the page was covered (the poll only refreshes them while the page is shown).
+    pub(crate) fn page_shown_again(&mut self) {
+        if self.page != Page::Library && self.shown_page() == self.page {
+            self.close_queue();
+            self.mirror_wide_focus();
+            if self.page == Page::Settings {
+                self.refresh_settings_rows();
+            }
+        }
+    }
+
     /// What is drawn over the view. In the wide shape the queue is a column (the panel, or
     /// Stage's right column) that covers nothing, so focusing it is not an overlay closing.
     pub(crate) fn overlays(&self) -> Overlays {
@@ -1289,22 +1299,12 @@ impl App {
             return;
         }
         match self.modal {
-            Modal::Devices => {
+            Modal::DefaultDevice => {
                 let len = self.device_rows();
                 self.device_cursor.step(delta, len);
             }
-            Modal::Playlists => {
-                let len = self.playlists_rows();
-                self.playlists_cursor_mut().step(delta, len);
-            }
             Modal::PlaylistPicker => self.step_playlist_picker(delta),
-            Modal::Radio => self.station_cursor.step(delta, self.stations.len()),
-            Modal::Messages => {
-                self.message_cursor.step(delta, self.toasts.history_len());
-                self.message_h_offset = 0;
-            }
             Modal::Help => self.help.scroll_by(delta),
-            Modal::Settings => self.settings_move(delta),
             Modal::Update => {
                 self.update_scroll = self.update_scroll.saturating_add_signed(delta);
             }
@@ -1315,6 +1315,24 @@ impl App {
             // The open Spotify drawer is read-only: the wheel moves nothing.
             Modal::None if self.spotify_drawer_blocks_moves() => {}
             Modal::None if self.in_spotify_browser() => self.spotify_browser.step(delta),
+            Modal::None if self.shown_page() == Page::Settings => self.settings_move(delta),
+            Modal::None if self.shown_page() == Page::Radio => {
+                self.station_cursor.step(delta, self.stations.len());
+            }
+            Modal::None if self.shown_page() == Page::Playlists => {
+                let len = self.playlists_rows();
+                self.playlists_cursor_mut().step(delta, len);
+            }
+            Modal::None if self.shown_page() == Page::Devices => {
+                let len = self.device_rows();
+                self.device_cursor.step(delta, len);
+            }
+            Modal::None if self.shown_page() == Page::Messages => {
+                self.message_cursor.step(delta, self.toasts.history_len());
+                self.message_h_offset = 0;
+            }
+            // A page has no list under the wheel but its own; the library stays put.
+            Modal::None if self.shown_page() != Page::Library => {}
             Modal::None => match self.focus {
                 Focus::Library if self.view == View::Browse => {
                     self.library.step(delta, self.library_strip())
@@ -1340,8 +1358,20 @@ impl App {
             self.on_key(key);
             return;
         }
-        if self.folder_prompt.is_some() || self.settings_prompt.is_some() {
+        if self.folder_prompt.is_some() {
             return;
+        }
+        // A slider prompt takes no clicks but its own X (which cancels only the prompt)
+        // and the sidebar's rows.
+        // The sidebar still opens its entries, which drop the typed value.
+        if self.settings_prompt.is_some() {
+            if self.hits.close.is_some_and(|r| point_in(r, column, row)) {
+                self.settings_prompt = None;
+                return;
+            }
+            if self.sidebar_entry_at(column, row).is_none() {
+                return;
+            }
         }
         if self.library.is_typing() {
             let on_prompt = self
@@ -1361,6 +1391,18 @@ impl App {
             }
             if self.modal != Modal::None {
                 self.close_modal();
+            } else if self.playlist_prompt.is_some() {
+                // The prompt's own close control cancels it; the page stays open.
+                self.playlist_prompt = None;
+            } else if self.radio_prompt.is_some() {
+                self.radio_prompt = None;
+            } else if self.spotify_login.is_some() {
+                // The panel's X cancels the login; the page stays open.
+                self.close_login_panel();
+            } else if self.settings_confirm.is_some() {
+                self.settings_confirm = None;
+            } else if self.spotify_confirm.is_some() {
+                self.spotify_confirm = None;
             } else if self.queue_open {
                 self.close_queue();
             }
@@ -1374,6 +1416,14 @@ impl App {
             }
             return;
         }
+        // A Settings question is a popup over its page: a click in its box takes
+        // nothing, so the rows under it keep their cursor and the question stays. Its X
+        // cancels it (above).
+        if (self.settings_confirm.is_some() || self.spotify_confirm.is_some())
+            && self.hits.overlay.is_some_and(|r| point_in(r, column, row))
+        {
+            return;
+        }
         // The sidebar opens its entries even with a popup up, unless the popup covers
         // the click. An install cannot be left half-way.
         let installing = self.modal == Modal::Update && self.update_step == UpdateStep::Installing;
@@ -1381,18 +1431,22 @@ impl App {
             && self.hits.overlay.is_some_and(|r| point_in(r, column, row));
         if !installing
             && !over_popup
-            && let Some(entry) = self
-                .hits
-                .sidebar
-                .iter()
-                .find(|(rect, _)| point_in(*rect, column, row))
-                .map(|(_, entry)| *entry)
+            && let Some(entry) = self.sidebar_entry_at(column, row)
         {
             self.open_sidebar_entry(entry);
             return;
         }
         if self.modal != Modal::None {
             self.on_overlay_click(column, row);
+            return;
+        }
+
+        // A page takes the clicks in the main area: its rows, and nothing else. The
+        // queue is not reachable from a page, so a queue row or the drawer's toggle does nothing.
+        if self.shown_page() != Page::Library && !self.in_spotify_mode() {
+            if let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row)) {
+                self.on_page_row_click(index);
+            }
             return;
         }
 
@@ -1439,42 +1493,38 @@ impl App {
     /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
     pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
         match entry {
-            SidebarEntry::Library => {
-                self.close_all_modals();
-                if self.in_spotify_mode() {
-                    self.leave_spotify_mode();
-                }
-            }
+            SidebarEntry::Library => self.open_page(Page::Library),
             SidebarEntry::Spotify => {
-                self.close_all_modals();
+                // Spotify mode covers the page without closing it, so the page is back
+                // when the mode is left.
+                self.close_popups();
+                self.drop_settings_prompts();
                 if views::sidebar::spotify_logged_in(self) {
                     self.toggle_spotify_mode();
                 } else {
                     self.settings_tab = Tab::Spotify;
-                    self.toggle_settings_modal();
+                    self.open_page(Page::Settings);
                 }
             }
-            SidebarEntry::Playlists => {
-                self.close_all_modals();
-                self.toggle_playlists_modal();
-            }
-            SidebarEntry::Radio => {
-                self.close_all_modals();
-                self.toggle_radio_modal();
-            }
-            SidebarEntry::Devices => {
-                self.close_all_modals();
-                self.toggle_devices_modal();
-            }
-            SidebarEntry::Messages => {
-                self.close_all_modals();
-                self.toggle_messages_modal();
-            }
-            SidebarEntry::Settings => {
-                self.close_all_modals();
-                self.toggle_settings_modal();
+            SidebarEntry::Playlists => self.open_page(Page::Playlists),
+            SidebarEntry::Radio => self.open_page(Page::Radio),
+            SidebarEntry::Devices => self.open_page(Page::Devices),
+            SidebarEntry::Messages => self.open_page(Page::Messages),
+            SidebarEntry::Settings => self.open_page(Page::Settings),
+            SidebarEntry::Section(tab) => {
+                self.close_popups();
+                self.open_section(tab);
             }
         }
+    }
+
+    /// The sidebar row drawn under the point, if any.
+    pub(crate) fn sidebar_entry_at(&self, column: u16, row: u16) -> Option<SidebarEntry> {
+        self.hits
+            .sidebar
+            .iter()
+            .find(|(rect, _)| point_in(*rect, column, row))
+            .map(|(_, entry)| *entry)
     }
 
     fn library_click_at(&mut self, column: u16, row: u16) -> bool {
@@ -1503,40 +1553,14 @@ impl App {
     }
 
     fn on_overlay_click(&mut self, column: u16, row: u16) {
-        if self.modal == Modal::Settings {
-            let tab = self
-                .hits
-                .settings_tabs
-                .iter()
-                .find(|(rect, _)| point_in(*rect, column, row))
-                .map(|(_, tab)| *tab);
-            if let Some(tab) = tab {
-                // Focus stays where it was, as with the Tab keys.
-                self.switch_settings_tab(tab);
-                return;
-            }
-        }
         if let Some(hit) = self.hits.overlay_list {
             if let Some(index) = hit.row_at(column, row) {
                 match self.modal {
-                    Modal::Devices => {
+                    Modal::DefaultDevice => {
                         let len = self.device_rows();
                         self.device_cursor.set(index, len);
                     }
-                    Modal::Playlists => {
-                        let len = self.playlists_rows();
-                        self.playlists_cursor_mut().set(index, len);
-                    }
                     Modal::PlaylistPicker => self.set_playlist_picker_cursor(index),
-                    Modal::Radio => self.station_cursor.set(index, self.stations.len()),
-                    Modal::Messages => {
-                        self.message_cursor.set(index, self.toasts.history_len());
-                        self.message_h_offset = 0;
-                    }
-                    Modal::Settings if index < self.settings_rows.len() => {
-                        self.settings_on_tab_bar = false;
-                        self.set_settings_cursor(index);
-                    }
                     Modal::SpotifyDevices => {
                         let len = self.spotify_state.devices.len();
                         self.spotify_devices_cursor.set(index, len);
@@ -1636,20 +1660,38 @@ impl App {
             return;
         }
 
-        if self.modal == Modal::Settings && self.on_settings_key(key) {
+        if self.settings_page_open() && self.focus == Focus::Library && self.on_settings_key(key) {
             return;
         }
 
-        // Named-list overlays steal a/n/e/c/d (and Enter) from the global map
+        // The named-list pages steal a/n/e/c/d (and Enter) from the global map
         // so new/edit are not next/repeat while P or R is open.
-        if self.modal == Modal::Playlists && self.on_playlists_key(key) {
+        if self.modal == Modal::None
+            && self.shown_page() == Page::Playlists
+            && self.focus == Focus::Library
+            && self.on_playlists_key(key)
+        {
             return;
         }
-        if self.modal == Modal::Radio && self.on_radio_key(key) {
+        if self.modal == Modal::None
+            && self.shown_page() == Page::Radio
+            && self.focus == Focus::Library
+            && self.on_radio_key(key)
+        {
             return;
         }
 
-        if self.modal == Modal::Messages && self.on_messages_key(key) {
+        // The pages in the main area take their own keys: Messages' `C`, Devices' Enter.
+        if self.modal == Modal::None
+            && self.shown_page() == Page::Messages
+            && self.on_messages_key(key)
+        {
+            return;
+        }
+        if self.modal == Modal::None
+            && self.shown_page() == Page::Devices
+            && self.on_devices_key(key)
+        {
             return;
         }
 
@@ -1667,17 +1709,18 @@ impl App {
             return;
         }
 
-        if self.modal == Modal::Devices {
-            self.on_devices_key(key);
+        if self.modal == Modal::DefaultDevice {
+            self.on_default_device_key(key);
             return;
         }
 
         // Settings has no list keys of its own; the rest of the keymap stays out.
-        if self.modal == Modal::Settings {
+        if self.settings_page_open() {
             return;
         }
 
-        if self.modal == Modal::Messages {
+        // A page takes no queue or library key: `]`, Tab and BackTab are inert there.
+        if self.shown_page() != Page::Library {
             return;
         }
 
@@ -1698,12 +1741,13 @@ impl App {
         };
         self.stage_marquee = Default::default();
         self.transport_marquee = Default::default();
+        self.page_shown_again();
     }
 
     fn on_esc(&mut self) {
         // The login panel's Esc: a paste prompt closes back to the panel,
         // otherwise the login is cancelled. Settings stays open.
-        if self.modal == Modal::Settings && self.spotify_login.is_some() {
+        if self.settings_page_open() && self.spotify_login.is_some() {
             self.esc_spotify_panel();
             return;
         }
@@ -1720,40 +1764,37 @@ impl App {
             return;
         }
         // Esc first drops the focused list's marks; a second Esc goes back as before.
-        if self.modal == Modal::Playlists && self.on_playlist_view_esc() {
+        if self.shown_page() == Page::Playlists && self.on_playlist_view_esc() {
             return;
         }
         if self.clear_marks_on_esc() {
             return;
         }
         // Esc cancels the typed value and leaves Settings open.
-        if self.modal == Modal::Settings && self.settings_prompt.is_some() {
+        if self.settings_page_open() && self.settings_prompt.is_some() {
             self.settings_prompt = None;
             return;
         }
-        if self.modal == Modal::Settings && self.settings_confirm.is_some() {
+        if self.settings_page_open() && self.settings_confirm.is_some() {
             self.settings_confirm = None;
             return;
         }
-        if self.modal == Modal::Settings && self.spotify_confirm.is_some() {
+        if self.settings_page_open() && self.spotify_confirm.is_some() {
             self.spotify_confirm = None;
             return;
         }
         if matches!(
             self.modal,
-            Modal::Devices
-                | Modal::Playlists
-                | Modal::Radio
-                | Modal::Messages
-                | Modal::Update
-                | Modal::Settings
-                | Modal::SpotifyDevices
+            Modal::DefaultDevice | Modal::Update | Modal::SpotifyDevices
         ) {
             self.close_modal();
+        } else if self.shown_page() != Page::Library && self.focus == Focus::Library {
+            self.close_page();
         } else if self.queue_open && (self.focus == Focus::Queue || self.view == View::Stage) {
             self.close_queue();
         } else if self.view == View::Stage {
             self.view = View::Browse;
+            self.page_shown_again();
         } else {
             self.library.back();
         }
@@ -1929,17 +1970,19 @@ impl App {
         match action {
             Action::Quit => self.should_quit = true,
             Action::OpenHelp => self.open_help(),
-            Action::ToggleDevices => self.toggle_devices_modal(),
+            Action::ToggleDevices => self.toggle_page(Page::Devices),
             Action::ToggleStage => self.toggle_stage(),
-            Action::OpenPlaylists => self.toggle_playlists_modal(),
-            Action::OpenRadio => self.toggle_radio_modal(),
-            Action::OpenSettings => self.toggle_settings_modal(),
+            Action::OpenPlaylists => self.toggle_page(Page::Playlists),
+            Action::OpenRadio => self.toggle_page(Page::Radio),
+            Action::OpenSettings => self.toggle_page(Page::Settings),
             Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
                 self.toggle_spotify_mode();
             }
-            Action::OpenMessages => self.toggle_messages_modal(),
+            Action::OpenMessages => self.toggle_page(Page::Messages),
 
-            Action::ToggleQueue if self.modal.blocks_list_focus() => {}
+            // A page takes no queue or focus key: `]`, Tab and BackTab do nothing on it.
+            Action::ToggleQueue
+                if self.modal.blocks_list_focus() || self.shown_page() != Page::Library => {}
             Action::ToggleQueue => {
                 if self.queue_open {
                     self.close_queue();
@@ -1948,9 +1991,11 @@ impl App {
                 }
             }
 
-            Action::FocusNext if self.modal.blocks_list_focus() => {}
+            Action::FocusNext
+                if self.modal.blocks_list_focus() || self.shown_page() != Page::Library => {}
             Action::FocusNext => self.cycle_or_swap_focus(true),
-            Action::FocusPrevious if self.modal.blocks_list_focus() => {}
+            Action::FocusPrevious
+                if self.modal.blocks_list_focus() || self.shown_page() != Page::Library => {}
             Action::FocusPrevious => self.cycle_or_swap_focus(false),
 
             // Space plays or pauses; in a tree it expands or collapses a parent first.
@@ -2093,26 +2138,29 @@ impl App {
         match self.modal {
             Modal::Help if self.help.editing => Context::HelpFilter,
             Modal::Help => Context::Help,
-            Modal::Devices => Context::Devices,
+            Modal::DefaultDevice => Context::Devices,
             Modal::SpotifyDevices => Context::SpotifyDevices,
-            Modal::Settings
-                if self
-                    .spotify_login
-                    .as_ref()
-                    .is_some_and(|p| p.paste.is_some()) =>
+            Modal::None
+                if self.settings_page_open()
+                    && self
+                        .spotify_login
+                        .as_ref()
+                        .is_some_and(|p| p.paste.is_some()) =>
             {
                 Context::SettingsPrompt
             }
-            Modal::Settings if self.spotify_login.is_some() => Context::SettingsLogin,
-            Modal::Settings if self.settings_prompt.is_some() => Context::SettingsPrompt,
-            Modal::Settings if self.settings_on_tab_bar => Context::SettingsTabs,
-            Modal::Settings => Context::Settings,
-            Modal::Playlists if self.playlist_view.is_some() => Context::PlaylistView,
-            Modal::Playlists => Context::Playlists,
+            Modal::None if self.settings_page_open() && self.spotify_login.is_some() => {
+                Context::SettingsLogin
+            }
+            Modal::None if self.settings_page_open() && self.settings_prompt.is_some() => {
+                Context::SettingsPrompt
+            }
+            Modal::None if self.settings_page_open() && self.settings_on_tab_bar => {
+                Context::SettingsTabs
+            }
+            Modal::None if self.settings_page_open() => Context::Settings,
             Modal::PlaylistPicker if self.picker_naming() => Context::Prompt,
             Modal::PlaylistPicker => Context::PlaylistPicker,
-            Modal::Radio => Context::Radio,
-            Modal::Messages => Context::Messages,
             Modal::Update => Context::Update,
             Modal::None if self.spotify_mode && self.view == View::Stage => Context::SpotifyStage,
             Modal::None if self.spotify_mode && self.spotify_search.is_some() => {
@@ -2120,6 +2168,13 @@ impl App {
             }
             Modal::None if self.spotify_mode && self.queue_open => Context::SpotifyQueue,
             Modal::None if self.spotify_mode => Context::SpotifyBrowse,
+            Modal::None if self.shown_page() == Page::Playlists && self.playlist_view.is_some() => {
+                Context::PlaylistView
+            }
+            Modal::None if self.shown_page() == Page::Playlists => Context::Playlists,
+            Modal::None if self.shown_page() == Page::Messages => Context::Messages,
+            Modal::None if self.shown_page() == Page::Devices => Context::Devices,
+            Modal::None if self.shown_page() == Page::Radio => Context::Radio,
             Modal::None
                 if self.view == View::Stage && !(self.queue_open && self.focus == Focus::Queue) =>
             {
@@ -2154,59 +2209,14 @@ impl App {
         };
     }
 
-    /// Another modal is about to replace Messages: tidy what it leaves behind.
+    /// The Messages page is about to close: tidy what it leaves behind.
     fn leave_messages(&mut self) {
-        if self.modal == Modal::Messages {
+        if self.page == Page::Messages {
             self.toasts.clear_fresh();
         }
     }
 
-    fn toggle_devices_modal(&mut self) {
-        self.leave_messages();
-        if self.modal == Modal::Devices {
-            self.modal = Modal::None;
-        } else {
-            self.devices_mode = DevicesMode::Switch;
-            self.modal = Modal::Devices;
-        }
-    }
-
-    fn toggle_playlists_modal(&mut self) {
-        self.playlist_view = None;
-        if self.modal == Modal::Playlists {
-            self.modal = Modal::None;
-            self.playlist_prompt = None;
-        } else {
-            self.leave_messages();
-            self.reload_playlists();
-            self.modal = Modal::Playlists;
-        }
-    }
-
-    fn toggle_radio_modal(&mut self) {
-        if self.modal == Modal::Radio {
-            self.modal = Modal::None;
-            self.radio_prompt = None;
-        } else {
-            self.leave_messages();
-            self.playlist_prompt = None;
-            self.reload_stations();
-            self.modal = Modal::Radio;
-        }
-    }
-
-    fn toggle_messages_modal(&mut self) {
-        if self.modal == Modal::Messages {
-            self.close_modal();
-        } else {
-            self.toasts.mark_read();
-            self.message_cursor.first();
-            self.message_h_offset = 0;
-            self.modal = Modal::Messages;
-        }
-    }
-
-    /// Close whatever modal is open, tidying what it leaves behind.
+    /// Close the popup that is open. The page under it stays open.
     fn close_modal(&mut self) {
         self.settings_confirm = None;
         self.spotify_confirm = None;
@@ -2218,21 +2228,24 @@ impl App {
             self.modal = self.help.return_to;
             return;
         }
-        // The default picker goes back to Settings, not to whatever is behind it.
-        if self.modal == Modal::Devices && self.devices_mode == DevicesMode::Default {
-            self.devices_mode = DevicesMode::Switch;
-            self.modal = Modal::Settings;
+        // The default-output chooser goes back to Settings, not to whatever is behind it.
+        if self.modal == Modal::DefaultDevice {
+            self.modal = Modal::None;
             return;
         }
-        self.leave_messages();
         self.modal = Modal::None;
-        self.playlist_prompt = None;
-        self.playlist_view = None;
-        self.radio_prompt = None;
     }
 
-    /// Closes every popup in the stack, Help and the pickers included, and ends at no popup.
+    /// Closes every popup in the stack, Help and the pickers included, and ends at no popup
+    /// and on the Library page.
     pub(crate) fn close_all_modals(&mut self) {
+        self.close_popups();
+        self.leave_messages();
+        self.page = Page::Library;
+    }
+
+    /// Closes every popup in the stack, leaving the open page as it is.
+    pub(crate) fn close_popups(&mut self) {
         // Each close moves one level down the stack; the bound stops a loop if one ever does not.
         for _ in 0..4 {
             if self.modal == Modal::None {
@@ -2242,6 +2255,14 @@ impl App {
         }
         self.modal = Modal::None;
         self.help.return_to = Modal::None;
+    }
+
+    /// Drops a typed slider value and any pending Settings or Spotify question: they were
+    /// about the row shown, and a page or section that takes its place must not get them.
+    pub(crate) fn drop_settings_prompts(&mut self) {
+        self.settings_prompt = None;
+        self.settings_confirm = None;
+        self.spotify_confirm = None;
     }
 
     /// Keys the Messages list owns. Returns false for anything else.
@@ -2273,19 +2294,16 @@ impl App {
 
     fn reload_front(&mut self) {
         match self.modal {
-            Modal::Radio => self.reload_stations(),
-            Modal::Messages | Modal::Update | Modal::Settings => {}
-            Modal::Playlists => {
+            Modal::Update => {}
+            Modal::DefaultDevice => self.reload_devices(),
+            Modal::None if self.shown_page() == Page::Settings => {}
+            Modal::None if self.shown_page() == Page::Radio => self.reload_stations(),
+            Modal::None if self.shown_page() == Page::Playlists => {
                 self.reload_playlists();
                 self.reload_playlist_view();
             }
-            Modal::Devices => {
-                self.devices = load_output_devices();
-                let len = self.device_rows();
-                self.device_cursor.clamp(len);
-                self.toasts
-                    .info(format!("{} devices found", self.devices.len()));
-            }
+            Modal::None if self.shown_page() == Page::Devices => self.reload_devices(),
+            Modal::None if self.shown_page() == Page::Messages => {}
             _ if self.view == View::Stage => {}
             _ => {
                 self.library.reload_albums();
@@ -2294,6 +2312,15 @@ impl App {
                 self.toasts.success("library reloaded");
             }
         }
+    }
+
+    /// Rescan the output devices, for the Devices page and the default-output chooser.
+    fn reload_devices(&mut self) {
+        self.devices = load_output_devices();
+        let len = self.device_rows();
+        self.device_cursor.clamp(len);
+        self.toasts
+            .info(format!("{} devices found", self.devices.len()));
     }
 
     fn on_playlists_key(&mut self, key: KeyEvent) -> bool {
@@ -2715,7 +2742,11 @@ impl App {
 
     /// `h` / `l`: move left or right in the library. Ignored anywhere else.
     fn library_horizontal(&mut self, forward: bool) {
-        if self.view != View::Browse || self.focus != Focus::Library || self.modal != Modal::None {
+        if self.view != View::Browse
+            || self.focus != Focus::Library
+            || self.modal != Modal::None
+            || self.shown_page() != Page::Library
+        {
             return;
         }
         let strip = self.library_strip();
@@ -2724,7 +2755,7 @@ impl App {
 
     /// `J`: select the playing track in the library.
     fn jump_to_playing(&mut self) {
-        if self.modal != Modal::None {
+        if self.modal != Modal::None || self.shown_page() != Page::Library {
             return;
         }
         let path = self.player.state().current_track.and_then(|t| t.path);
@@ -2754,6 +2785,7 @@ impl App {
             || self.focus != Focus::Library
             || !matches!(self.library.mode(), Mode::Browse)
             || self.modal != Modal::None
+            || self.shown_page() != Page::Library
         {
             return false;
         }
@@ -2769,38 +2801,41 @@ impl App {
         }
     }
 
-    fn on_devices_key(&mut self, key: KeyEvent) {
+    /// Keys the Devices page owns: Enter switches the output. Returns false for anything else.
+    fn on_devices_key(&mut self, key: KeyEvent) -> bool {
+        if keymap::action_for(Context::Devices, key) != Some(Action::UseDevice) {
+            return false;
+        }
+        let selected = self
+            .device_cursor
+            .selected(self.device_rows())
+            .and_then(|i| self.devices.get(i))
+            .map(|d| (d.id.clone(), d.name.clone()));
+        if let Some((id, name)) = selected {
+            self.apply(Command::SetDevice(id), Some(format!("output: {name}")));
+        }
+        true
+    }
+
+    /// Enter in Settings' default-output chooser: row 0 is System default, the rest follow the device list.
+    fn on_default_device_key(&mut self, key: KeyEvent) {
         if keymap::action_for(Context::Devices, key) != Some(Action::UseDevice) {
             return;
         }
-        let index = self.device_cursor.selected(self.device_rows());
-        match self.devices_mode {
-            DevicesMode::Switch => {
-                let selected = index
-                    .and_then(|i| self.devices.get(i))
-                    .map(|d| (d.id.clone(), d.name.clone()));
-                if let Some((id, name)) = selected {
-                    self.apply(Command::SetDevice(id), Some(format!("output: {name}")));
-                }
-            }
-            DevicesMode::Default => {
-                // Row 0 is System default; the others follow the device list.
-                let device = match index {
-                    None => return,
-                    Some(0) => None,
-                    Some(i) => match self.devices.get(i - 1) {
-                        Some(d) => Some((d.id.clone(), d.name.clone())),
-                        None => return,
-                    },
-                };
-                self.choose_default_device(device);
-            }
-        }
+        let device = match self.device_cursor.selected(self.device_rows()) {
+            None => return,
+            Some(0) => None,
+            Some(i) => match self.devices.get(i - 1) {
+                Some(d) => Some((d.id.clone(), d.name.clone())),
+                None => return,
+            },
+        };
+        self.choose_default_device(device);
     }
 
-    /// Rows in the Devices list: the devices, plus System default in the default mode.
+    /// Rows in the device list: the devices, plus System default while the default-output chooser is open.
     pub(crate) fn device_rows(&self) -> usize {
-        self.devices.len() + usize::from(self.devices_mode == DevicesMode::Default)
+        self.devices.len() + usize::from(self.modal == Modal::DefaultDevice)
     }
 
     /// Enter in the library: land from search, drill browse, or play a track.
@@ -2892,15 +2927,21 @@ impl App {
         self.spotify_mode && self.modal == Modal::None && self.queue_open
     }
 
+    /// Rows in the list the movement keys reach: a page's or popup's list first. The queue
+    /// and the library move only on the Library page.
     fn list_len(&self) -> usize {
-        if self.modal == Modal::Messages {
-            self.toasts.history_len()
-        } else if self.modal == Modal::Radio {
+        if self.modal == Modal::None && self.shown_page() == Page::Radio {
             self.stations.len()
-        } else if self.modal == Modal::Playlists {
+        } else if self.settings_page_open() {
+            self.settings_rows.len()
+        } else if self.shown_page() == Page::Playlists {
             self.playlists_rows()
-        } else if self.modal == Modal::Devices {
+        } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_rows()
+        } else if self.shown_page() == Page::Messages {
+            self.toasts.history_len()
+        } else if self.shown_page() != Page::Library {
+            0
         } else if self.focus == Focus::Queue && self.queue_open {
             self.player.state().queue.len()
         } else {
@@ -2912,26 +2953,29 @@ impl App {
         if self.spotify_drawer_blocks_moves() {
             return;
         }
-        if self.modal == Modal::Settings {
+        if self.settings_page_open() {
             self.settings_move(delta);
             return;
         }
         let len = self.list_len();
-        if self.modal == Modal::Messages {
+        if self.modal == Modal::None && self.shown_page() == Page::Radio {
+            self.station_cursor.step(delta, len);
+        } else if self.shown_page() == Page::Playlists {
+            self.playlists_cursor_mut().step(delta, len);
+        } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
+            self.device_cursor.step(delta, len);
+        } else if self.shown_page() == Page::Messages {
             self.message_cursor.step(delta, len);
             self.message_h_offset = 0;
-        } else if self.modal == Modal::Radio {
-            self.station_cursor.step(delta, len);
-        } else if self.modal == Modal::Playlists {
-            self.playlists_cursor_mut().step(delta, len);
-        } else if self.modal == Modal::Devices {
-            self.device_cursor.step(delta, len);
-        } else if self.focus == Focus::Queue && self.queue_open {
+        } else if self.shown_page() == Page::Library
+            && self.focus == Focus::Queue
+            && self.queue_open
+        {
             self.queue_cursor.step(delta, len);
             self.queue_h_offset = 0;
-        } else if self.in_spotify_browser() {
+        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
             self.spotify_browser.step(delta);
-        } else if self.view == View::Browse {
+        } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.step(delta, self.library_strip());
         }
     }
@@ -2940,26 +2984,29 @@ impl App {
         if self.spotify_drawer_blocks_moves() {
             return;
         }
-        if self.modal == Modal::Settings {
+        if self.settings_page_open() {
             self.settings_move(delta);
             return;
         }
         let len = self.list_len();
-        if self.modal == Modal::Messages {
+        if self.modal == Modal::None && self.shown_page() == Page::Radio {
+            self.station_cursor.page(delta, len);
+        } else if self.shown_page() == Page::Playlists {
+            self.playlists_cursor_mut().page(delta, len);
+        } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
+            self.device_cursor.page(delta, len);
+        } else if self.shown_page() == Page::Messages {
             self.message_cursor.page(delta, len);
             self.message_h_offset = 0;
-        } else if self.modal == Modal::Radio {
-            self.station_cursor.page(delta, len);
-        } else if self.modal == Modal::Playlists {
-            self.playlists_cursor_mut().page(delta, len);
-        } else if self.modal == Modal::Devices {
-            self.device_cursor.page(delta, len);
-        } else if self.focus == Focus::Queue && self.queue_open {
+        } else if self.shown_page() == Page::Library
+            && self.focus == Focus::Queue
+            && self.queue_open
+        {
             self.queue_cursor.page(delta, len);
             self.queue_h_offset = 0;
-        } else if self.in_spotify_browser() {
+        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
             self.spotify_browser.step(delta);
-        } else if self.view == View::Browse {
+        } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.page(delta, self.library_strip());
         }
     }
@@ -2968,27 +3015,30 @@ impl App {
         if self.spotify_drawer_blocks_moves() {
             return;
         }
-        if self.modal == Modal::Settings {
+        if self.settings_page_open() {
             if !self.settings_on_tab_bar {
                 self.set_settings_cursor(0);
             }
             return;
         }
-        if self.modal == Modal::Messages {
+        if self.modal == Modal::None && self.shown_page() == Page::Radio {
+            self.station_cursor.first();
+        } else if self.shown_page() == Page::Playlists {
+            self.playlists_cursor_mut().first();
+        } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
+            self.device_cursor.first();
+        } else if self.shown_page() == Page::Messages {
             self.message_cursor.first();
             self.message_h_offset = 0;
-        } else if self.modal == Modal::Radio {
-            self.station_cursor.first();
-        } else if self.modal == Modal::Playlists {
-            self.playlists_cursor_mut().first();
-        } else if self.modal == Modal::Devices {
-            self.device_cursor.first();
-        } else if self.focus == Focus::Queue && self.queue_open {
+        } else if self.shown_page() == Page::Library
+            && self.focus == Focus::Queue
+            && self.queue_open
+        {
             self.queue_cursor.first();
             self.queue_h_offset = 0;
-        } else if self.in_spotify_browser() {
+        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
             self.spotify_browser.first();
-        } else if self.view == View::Browse {
+        } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.first(self.library_strip());
         }
     }
@@ -2997,28 +3047,31 @@ impl App {
         if self.spotify_drawer_blocks_moves() {
             return;
         }
-        if self.modal == Modal::Settings {
+        if self.settings_page_open() {
             if !self.settings_on_tab_bar {
                 self.set_settings_cursor(self.settings_rows.len().saturating_sub(1));
             }
             return;
         }
         let len = self.list_len();
-        if self.modal == Modal::Messages {
+        if self.modal == Modal::None && self.shown_page() == Page::Radio {
+            self.station_cursor.last(len);
+        } else if self.shown_page() == Page::Playlists {
+            self.playlists_cursor_mut().last(len);
+        } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
+            self.device_cursor.last(len);
+        } else if self.shown_page() == Page::Messages {
             self.message_cursor.last(len);
             self.message_h_offset = 0;
-        } else if self.modal == Modal::Radio {
-            self.station_cursor.last(len);
-        } else if self.modal == Modal::Playlists {
-            self.playlists_cursor_mut().last(len);
-        } else if self.modal == Modal::Devices {
-            self.device_cursor.last(len);
-        } else if self.focus == Focus::Queue && self.queue_open {
+        } else if self.shown_page() == Page::Library
+            && self.focus == Focus::Queue
+            && self.queue_open
+        {
             self.queue_cursor.last(len);
             self.queue_h_offset = 0;
-        } else if self.in_spotify_browser() {
+        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
             self.spotify_browser.last();
-        } else if self.view == View::Browse {
+        } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.last(self.library_strip());
         }
     }
@@ -3123,10 +3176,14 @@ impl App {
     }
 
     fn pan_titles(&mut self, dir: isize) {
-        if self.modal == Modal::Messages {
+        if self.modal == Modal::None && self.shown_page() == Page::Messages {
             let next = self.message_h_offset as isize + dir;
             // Clamped to the text when drawn.
             self.message_h_offset = next.max(0) as usize;
+            return;
+        }
+        // A page open with nothing over it pans only its own titles, never the library's.
+        if self.modal == Modal::None && self.shown_page() != Page::Library {
             return;
         }
         if self.focus == Focus::Queue && self.queue_open {
