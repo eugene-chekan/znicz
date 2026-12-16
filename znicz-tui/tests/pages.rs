@@ -249,3 +249,55 @@ fn every_page_draws_at_tiny_sizes() {
         }
     }
 }
+
+#[test]
+fn stage_over_the_messages_page_leaves_its_keys_inert() {
+    let mut app = new_app();
+    app.toasts.info("kept");
+    press_char(&mut app, 'M');
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    press_char(&mut app, 'C');
+    assert_eq!(
+        app.toasts.history_len(),
+        1,
+        "C does nothing on the hidden page"
+    );
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Messages);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        column_of(&row_text(&buf, 0), "Messages").is_some(),
+        "the page is drawn again"
+    );
+}
+
+#[test]
+fn stage_over_the_devices_page_does_not_switch_output() {
+    let mut app = new_app();
+    app.devices = vec![znicz_core::AudioDeviceInfo {
+        id: "b".into(),
+        name: "B".into(),
+        is_default: false,
+    }];
+    press_char(&mut app, ',');
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Stage);
+    let before = app.player.state().device_id.clone();
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.player.state().device_id,
+        before,
+        "Enter does not switch output"
+    );
+    assert!(
+        app.toasts
+            .current()
+            .is_none_or(|t| !t.text.contains("output")),
+        "no output toast from the hidden page"
+    );
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Devices);
+}

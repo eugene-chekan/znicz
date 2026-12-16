@@ -222,6 +222,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         let title = if app.in_spotify_mode() {
             spotify::render_browser(frame, list, app)
         } else if matches!(app.page, Page::Messages | Page::Devices) {
+            // Tasks 3 to 5 extend this gate together with `pages::render_page`'s arms.
             pages::render_page(frame, list, app, state)
         } else {
             library::render(frame, list, app)

@@ -28,6 +28,7 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App, state: &PlayerS
         right: None,
         focused: true,
     };
+    // The chooser always has its System default row, so only this page can be empty.
     if app.devices.is_empty() {
         frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), main);
         return title;
