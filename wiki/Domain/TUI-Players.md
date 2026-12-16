@@ -22,9 +22,10 @@ frame reads the state fresh.
 
 ## Album art
 
-The now-playing transport shows an **embedded cover** when the file has one:
-Kitty / Sixel / half-blocks via `ratatui-image`, with a bundled logo when the
-picture is missing (streams, no tags, read error). No Kitty install and no
+The now-playing panel shows an **embedded cover** above its text in the wide
+layout when the file has one: Kitty / Sixel / half-blocks via `ratatui-image`,
+with a bundled logo when the picture is missing (streams, no tags, read error).
+The narrow layout's bar is text only. No Kitty install and no
 `icat`. Config: `[tui]` in `config.toml`. See
 [Phase 5](../Plans/Phase-5-Album-Art.md) and
 [TUI architecture](../Architecture/TUI.md).
@@ -37,21 +38,23 @@ problems specific to this kind of program:
 - **Nowhere to print.** The app owns the screen, so a `println!` or a log line
   either corrupts the display or is never seen. Anything the user needs to know
   has to be drawn as part of the interface. Znicz turns player errors into
-  messages on the transport's last row (with a history on `M`), not onto the
-  hint line.
+  messages on the bar's second row, or at the bottom of the panel in the wide
+  layout (with a history on `M`), not onto the hint line.
 - **Unknown window size.** A terminal can be 200×60 or 40×10, and it changes
   while running. Layouts need an order in which parts are dropped.
 - **Characters, not pixels.** Text has to be truncated to fit, and by character
   rather than byte, or a title like `Łódź nocą` breaks apart.
-- **Limited pointer.** Pointer is select-only (list rows, top-right **X** to
-  close overlays and the queue drawer, clickable footer hints). Most actions
+- **Limited pointer.** Pointer is select-only (list rows, a sidebar that opens
+  the views, top-right **X** to close overlays and the narrow queue drawer,
+  clickable footer hints). Most actions
   still need keys, which is what the help overlay is for.
 
 Conventions worth borrowing from other players: `Space` for pause, `/` to search,
-`j`/`k` to move (from vim and `less`), `]` for the queue drawer, `i` for the
-signal path, `P` for playlists, `?` for help. Left click selects a list row;
-the wheel steps the focused list; footer hint segments run that key action;
-clicks on the transport and cover do nothing.
+`j`/`k` to move (from vim and `less`), `]` for the queue (a drawer, or the
+panel's column in the wide layout), `i` for the signal path, `P` for playlists,
+`?` for help. Left click selects a list row; the wheel steps the focused list;
+footer hint segments run that key action; clicks on the bar, the panel's text
+and the cover do nothing.
 See [TUI architecture](../Architecture/TUI.md).
 
 ## Keys
