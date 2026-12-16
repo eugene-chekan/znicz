@@ -1538,11 +1538,12 @@ impl App {
         }
         // Spotify's transport keys take Space, the arrows, `m` and the rest before the
         // Znicz keys see them, in the browser and in the Stage alike.
-        if self.in_spotify_mode() && self.modal == Modal::None {
-            if let Some(action) = crate::spotify_mode::key_action(key) {
-                self.spotify_transport_key(action);
-                return;
-            }
+        if self.in_spotify_mode()
+            && self.modal == Modal::None
+            && let Some(action) = self.spotify_action(key)
+            && self.spotify_transport_key(action)
+        {
+            return;
         }
         // In Spotify mode, with or without the browser, no other key reaches the
         // Znicz queue or engine: the Spotify queue drawer is read-only.

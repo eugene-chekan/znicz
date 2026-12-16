@@ -277,6 +277,7 @@ const SPACE_HINT: &[Context] = &[
     Context::SpotifyStage,
 ];
 const STAGE_BOTH: &[Context] = &[Context::Stage, Context::SpotifyStage];
+/// `,` is the one key every Spotify context takes: the device list closes with it.
 const SPOTIFY_ALL: &[Context] = &[
     Context::SpotifyBrowse,
     Context::SpotifyStage,
@@ -309,8 +310,8 @@ const GLOBAL: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Shift and Alt Left/Right seek and pan here. Settings and its tab bar take them
-/// as the plain arrows, so they are left out.
+/// Shift Left/Right seek here. Settings and its tab bar take them as the plain
+/// arrows, so they are left out. The Spotify device list does nothing with them.
 const GLOBAL_ARROWS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -325,7 +326,38 @@ const GLOBAL_ARROWS: &[Context] = &[
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
-    Context::SpotifyDevices,
+];
+/// Alt Left/Right pan the titles here. Spotify takes no Alt arrows, so it is left out.
+const PAN_ARROWS: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::SettingsLogin,
+    Context::Stage,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Messages,
+];
+/// Global playback keys (`p`, the volume keys, `m`, `z`) without the Spotify device
+/// list, which takes none of them.
+const GLOBAL_NO_SPOTIFY_DEVICES: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::Settings,
+    Context::SettingsTabs,
+    Context::SettingsLogin,
+    Context::Stage,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Messages,
+    Context::SpotifyBrowse,
+    Context::SpotifyStage,
+    Context::SpotifyQueue,
 ];
 /// Global keys without the Spotify contexts (Spotify has its own `,`, `s`, `]`).
 const NO_SPOTIFY: &[Context] = &[
@@ -344,6 +376,7 @@ const NO_SPOTIFY: &[Context] = &[
 ];
 /// Global keys without the Settings contexts (Tab is the tab bar there). Devices
 /// is out too: its popup blocks Tab's focus moves, so Tab does nothing there.
+/// Spotify takes no Tab: its browser has one column, and its other contexts ignore it.
 const NO_SETTINGS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -353,12 +386,9 @@ const NO_SETTINGS: &[Context] = &[
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
 /// Plain Left/Right seek here. Settings takes them for its rows, and its tab bar for tabs.
+/// The Spotify device list takes neither.
 const NO_SETTINGS_TABS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -373,9 +403,9 @@ const NO_SETTINGS_TABS: &[Context] = &[
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
-/// Global keys without the playlist and radio lists (`e` edits there).
+/// Global keys without the playlist and radio lists (`e` edits there). The
+/// Spotify device list takes no `e`.
 const NO_PLAYLISTS_RADIO: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -389,9 +419,9 @@ const NO_PLAYLISTS_RADIO: &[Context] = &[
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
-/// Global keys without devices and radio (`r` rescans or reloads there).
+/// Global keys without devices and radio (`r` rescans or reloads there). Spotify's
+/// browser reloads with its own `r`; its stage, queue and device list do nothing.
 const NO_DEVICES_RADIO: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -404,9 +434,6 @@ const NO_DEVICES_RADIO: &[Context] = &[
     Context::PlaylistView,
     Context::Messages,
     Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
 /// Global keys without the Spotify browser, queue and devices (`]` is Spotify's queue there).
 /// Spotify's transport takes `]` in its stage, and its device list takes every key.
@@ -447,7 +474,8 @@ const NEXT_DISPATCH: &[Context] = &[
     Context::Messages,
 ];
 /// `j`, `k`, `g`, `G`, Up and Down: the list panes, help (which scrolls with them),
-/// and Settings, where Up on the first row is the tab bar's and is taken first.
+/// Spotify's browser, and Settings, where Up on the first row is the tab bar's and is
+/// taken first. The Spotify device list has its own `j`, `k`, Up and Down entries.
 const NAV_HELP: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -461,6 +489,7 @@ const NAV_HELP: &[Context] = &[
     Context::Settings,
     Context::SettingsLogin,
     Context::Help,
+    Context::SpotifyBrowse,
 ];
 /// Alt-↑ and Alt-↓ move the cursor where the queue and the playlist view do not take them.
 const STEP_ALT: &[Context] = &[
@@ -551,6 +580,7 @@ const MESSAGES_DISPATCH: &[Context] = &[
     Context::SpotifyDevices,
 ];
 /// `h` and `l`: the list panes without the picker and Devices (they ignore them).
+/// Spotify's browser takes them for its own; its queue and device list do nothing with them.
 const NAV_LIST: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -559,11 +589,10 @@ const NAV_LIST: &[Context] = &[
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
 /// Ctrl-d and Ctrl-u page the lists, Settings (its cursor), the Spotify browser,
-/// and help, which scrolls half a page. The Spotify queue drawer blocks paging.
+/// and help, which scrolls half a page. The Spotify queue drawer blocks paging, and
+/// the Spotify device list would page the library behind its popup, so it is left out.
 const NAV_CTRL: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -578,7 +607,6 @@ const NAV_CTRL: &[Context] = &[
     Context::Radio,
     Context::Messages,
     Context::SpotifyBrowse,
-    Context::SpotifyDevices,
     Context::Help,
 ];
 
@@ -602,12 +630,12 @@ pub const TABLE: &[Entry] = &[
     ent(GLOBAL, ch('i'), Action::ToggleStage, None, None),
     ent(&[Context::Library, Context::LibraryTree, Context::Queue, Context::Stage], ch('O'), Action::ToggleSpotifyMode, None, None),
     ent(&[Context::Messages], ch('M'), Action::OpenMessages, None, None),
-    ent(GLOBAL, ch('='), Action::VolumeUp, None, None),
-    ent(GLOBAL, ch('-'), Action::VolumeDown, None, None),
-    ent(GLOBAL, ch('_'), Action::VolumeDown, None, None),
+    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('='), Action::VolumeUp, None, None),
+    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('-'), Action::VolumeDown, None, None),
+    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('_'), Action::VolumeDown, None, None),
     ent(NO_SETTINGS_TABS, key(KeyCode::Left), Action::SeekBackward5, None, None),
     ent(GLOBAL_ARROWS, with(KeyCode::Left, KeyModifiers::SHIFT), Action::SeekBackward30, None, None),
-    ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
+    ent(PAN_ARROWS, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
     ent(NAV_HELP, ch('G'), Action::Last, None, None),
     ent(NAV_HELP, key(KeyCode::Home), Action::First, None, None),
     ent(NAV_HELP, key(KeyCode::End), Action::Last, None, None),
@@ -639,7 +667,7 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch(']'), Action::ToggleQueue, Some("] queue"), None),
     ent(NO_SPOTIFY, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
     ent(STAGE_BOTH, ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),
-    ent(GLOBAL, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
+    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
     ent(LIB, ch('P'), Action::OpenPlaylists, Some("P playlists"), row(PLAYBACK_G, "P", "playlists")),
     ent(LIB, ch('R'), Action::OpenRadio, Some("R radio"), row(PLAYBACK_G, "R", "radio")),
     ent(LIB, ch('A'), Action::AddAllToQueue, None, row(LIBRARY_G, "A", "add everything listed")),
@@ -655,17 +683,17 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(LIBRARY_G, "Esc", "drop marks, or back one browse level")),
     ent(NO_SETTINGS_TABS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
     ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
-    ent(GLOBAL, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
-    ent(GLOBAL, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
+    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
+    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
     ent(NO_PLAYLISTS_RADIO, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
     ent(NO_DEVICES_RADIO, ch('r'), Action::ReloadList, None, row(PLAYBACK_G, "r", "reload list")),
-    ent(GLOBAL, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
+    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
     ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
     ent(NO_SETTINGS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next column, or library ↔ queue")),
     ent(NO_SETTINGS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous column / queue focus")),
     // Some terminals send BackTab without the Shift flag.
     ent(NO_SETTINGS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
-    ent(GLOBAL_ARROWS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
+    ent(PAN_ARROWS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
     ent(STAGE_BOTH, ch('v'), Action::ToggleStage, Some("v browse"), row(PLAYBACK_G, "v / i", "now playing (stage)")),
     // Same key and action as the Playback `]` row; split so this hint sits after `v`.
     ent(&[Context::Stage], ch(']'), Action::ToggleQueue, Some("] queue"), None),
@@ -831,22 +859,36 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, Some("Enter play"), None),
     ent(&[Context::SpotifyBrowse], ch('a'), Action::SpotifyQueueAdd, Some("a add"), row(SPOTIFY_G, "a", "add the track to Spotify's queue")),
     ent(&[Context::SpotifyBrowse], ch(']'), Action::SpotifyQueueToggle, Some("] queue"), row(SPOTIFY_G, "]", "Spotify's queue: open / close")),
+    // Dispatch-only: the stage and the queue drawer add the highlighted track too.
+    ent(&[Context::SpotifyStage, Context::SpotifyQueue], ch('a'), Action::SpotifyQueueAdd, None, None),
     ent(&[Context::SpotifyBrowse], key(KeyCode::PageDown), Action::SpotifyPageDown, None, row(SPOTIFY_G, "PgDn / PgUp", "page down / up")),
-    ent(SPOTIFY_ALL, key(KeyCode::Char(' ')), Action::PlayPause, None, row(SPOTIFY_G, "Space", "pause / resume")),
-    ent(SPOTIFY_ALL, ch('n'), Action::NextTrack, None, row(SPOTIFY_G, "n / p", "next / previous track")),
-    ent(SPOTIFY_ALL, key(KeyCode::Right), Action::SeekForward5, None, row(SPOTIFY_G, "← / →", "seek 5s back / forward")),
-    ent(SPOTIFY_ALL, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(SPOTIFY_G, "Shift-← / Shift-→", "seek 30s back / forward")),
-    ent(SPOTIFY_ALL, ch('+'), Action::VolumeUp, None, row(SPOTIFY_G, "+ / -", "volume up / down 1%")),
-    ent(SPOTIFY_ALL, ch('m'), Action::Mute, None, row(SPOTIFY_G, "m", "mute / restore (50% if none was saved)")),
-    ent(SPOTIFY_ALL, ch('e'), Action::CycleRepeat, None, row(SPOTIFY_G, "e", "repeat: off, all, one")),
-    ent(SPOTIFY_ALL, ch('z'), Action::ToggleShuffle, None, row(SPOTIFY_G, "z", "shuffle")),
-    ent(SPOTIFY_NO_DEVICES, ch(','), Action::SpotifyDevices, None, row(SPOTIFY_G, ",", "Spotify Connect devices")),
-    ent(SPOTIFY_ALL, ch('s'), Action::SpotifyStopRefused, None, row(SPOTIFY_G, "s", "no stop in Spotify: a toast; Space pauses")),
-    // Stands for `A / L / F / U / J`; only A is in the table.
-    ent(SPOTIFY_ALL, ch('A'), Action::LibraryOnlyRefused, None, row(SPOTIFY_G, "A / L / F / U / J", "not in Spotify mode: a toast")),
+    // Dispatch-only: PgUp pages up; its help row is the PgDn one above.
+    ent(&[Context::SpotifyBrowse], key(KeyCode::PageUp), Action::SpotifyPageUp, None, None),
+    ent(SPOTIFY_NO_DEVICES, key(KeyCode::Char(' ')), Action::PlayPause, None, row(SPOTIFY_G, "Space", "pause / resume")),
+    ent(SPOTIFY_NO_DEVICES, ch('n'), Action::NextTrack, None, row(SPOTIFY_G, "n / p", "next / previous track")),
+    ent(SPOTIFY_NO_DEVICES, key(KeyCode::Right), Action::SeekForward5, None, row(SPOTIFY_G, "← / →", "seek 5s back / forward")),
+    ent(SPOTIFY_NO_DEVICES, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(SPOTIFY_G, "Shift-← / Shift-→", "seek 30s back / forward")),
+    ent(SPOTIFY_NO_DEVICES, ch('+'), Action::VolumeUp, None, row(SPOTIFY_G, "+ / -", "volume up / down 1%")),
+    ent(SPOTIFY_NO_DEVICES, ch('m'), Action::Mute, None, row(SPOTIFY_G, "m", "mute / restore (50% if none was saved)")),
+    ent(SPOTIFY_NO_DEVICES, ch('e'), Action::CycleRepeat, None, row(SPOTIFY_G, "e", "repeat: off, all, one")),
+    ent(SPOTIFY_NO_DEVICES, ch('z'), Action::ToggleShuffle, None, row(SPOTIFY_G, "z", "shuffle")),
+    ent(SPOTIFY_ALL, ch(','), Action::SpotifyDevices, None, row(SPOTIFY_G, ",", "Spotify Connect devices")),
+    ent(SPOTIFY_NO_DEVICES, ch('s'), Action::SpotifyStopRefused, None, row(SPOTIFY_G, "s", "no stop in Spotify: a toast; Space pauses")),
+    // Stands for `A / L / F / U / J`; only A carries the help row, and the others are dispatch-only.
+    ent(SPOTIFY_NO_DEVICES, ch('A'), Action::LibraryOnlyRefused, None, row(SPOTIFY_G, "A / L / F / U / J", "not in Spotify mode: a toast")),
+    ent(SPOTIFY_NO_DEVICES, ch('L'), Action::LibraryOnlyRefused, None, None),
+    ent(SPOTIFY_NO_DEVICES, ch('F'), Action::LibraryOnlyRefused, None, None),
+    ent(SPOTIFY_NO_DEVICES, ch('U'), Action::LibraryOnlyRefused, None, None),
+    ent(SPOTIFY_NO_DEVICES, ch('J'), Action::LibraryOnlyRefused, None, None),
+    ent(&[Context::SpotifyStage], ch(']'), Action::SpotifyQueueToggle, None, None),
     ent(&[Context::SpotifyQueue], ch(']'), Action::SpotifyQueueToggle, Some("] close"), None),
     ent(&[Context::SpotifyBrowse, Context::SpotifyStage], ch('v'), Action::ToggleStage, None, row(SPOTIFY_G, "v / i", "now playing (stage) / browse")),
     ent(SPOTIFY_NO_DEVICES, ch('O'), Action::SpotifyLeave, Some("O znicz"), row(SPOTIFY_G, "O", "leave Spotify mode")),
+    // Dispatch-only: the device list's own moves; their help rows are the `j / ↓` and `k / ↑` ones below.
+    ent(&[Context::SpotifyDevices], ch('j'), Action::MoveDown, None, None),
+    ent(&[Context::SpotifyDevices], ch('k'), Action::MoveUp, None, None),
+    ent(&[Context::SpotifyDevices], key(KeyCode::Down), Action::MoveDown, None, None),
+    ent(&[Context::SpotifyDevices], key(KeyCode::Up), Action::MoveUp, None, None),
     // Navigation, shared by the list panes
     ent(NAV_HELP, ch('j'), Action::MoveDown, None, row(NAV_G, "j / ↓", "down")),
     ent(NAV_HELP, ch('k'), Action::MoveUp, None, row(NAV_G, "k / ↑", "up")),
@@ -1302,10 +1344,7 @@ mod tests {
             action_for(Context::Prompt, press(KeyCode::Esc)),
             Some(Action::Cancel)
         );
-        assert_eq!(
-            action_for(Context::Prompt, press(KeyCode::Char('n'))),
-            None
-        );
+        assert_eq!(action_for(Context::Prompt, press(KeyCode::Char('n'))), None);
     }
 
     #[test]
@@ -1689,5 +1728,354 @@ mod tests {
             action_for(Context::SettingsTabs, press(KeyCode::Char('6'))),
             Some(Action::GoToTab(6))
         );
+    }
+
+    fn ctrl(c: char) -> KeyEvent {
+        KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
+    }
+
+    const SPOTIFY_PLAYING: [Context; 3] = [
+        Context::SpotifyBrowse,
+        Context::SpotifyStage,
+        Context::SpotifyQueue,
+    ];
+
+    #[test]
+    fn spotify_browse_keys() {
+        let c = Context::SpotifyBrowse;
+        assert_eq!(
+            action_for(c, press(KeyCode::Enter)),
+            Some(Action::SpotifyActivate)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('l'))),
+            Some(Action::SpotifyOpen)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('h'))),
+            Some(Action::SpotifyBack)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('a'))),
+            Some(Action::SpotifyQueueAdd)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('s'))),
+            Some(Action::SpotifyStopRefused)
+        );
+        assert_eq!(
+            action_for(c, shift(KeyCode::Char('A'))),
+            Some(Action::LibraryOnlyRefused)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('O'))),
+            Some(Action::SpotifyLeave)
+        );
+    }
+
+    #[test]
+    fn spotify_transport_keys_are_the_shared_ones() {
+        assert_eq!(
+            action_for(Context::SpotifyBrowse, press(KeyCode::Char(' '))),
+            Some(Action::PlayPause)
+        );
+        assert_eq!(
+            action_for(Context::SpotifyBrowse, press(KeyCode::Char('m'))),
+            Some(Action::Mute)
+        );
+    }
+
+    #[test]
+    fn spotify_search_takes_text() {
+        assert_eq!(
+            action_for(Context::SpotifySearch, press(KeyCode::Char('s'))),
+            None
+        );
+        assert_eq!(
+            action_for(Context::SpotifySearch, press(KeyCode::Enter)),
+            Some(Action::Confirm)
+        );
+    }
+
+    #[test]
+    fn spotify_space_and_arrows_are_spotifys_and_alt_arrows_are_not() {
+        let c = Context::SpotifyBrowse;
+        assert_eq!(
+            action_for(c, press(KeyCode::Char(' '))),
+            Some(Action::PlayPause)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Right)),
+            Some(Action::SeekForward5)
+        );
+        assert_eq!(
+            action_for(c, shift(KeyCode::Left)),
+            Some(Action::SeekBackward30)
+        );
+        assert_eq!(action_for(c, alt(KeyCode::Right)), None);
+        assert_eq!(
+            action_for(c, press(KeyCode::Down)),
+            Some(Action::MoveDown),
+            "navigation is the browser's"
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Enter)),
+            Some(Action::SpotifyActivate),
+            "Enter is the browser's"
+        );
+    }
+
+    #[test]
+    fn spotify_library_only_keys_are_named_and_p_stays_the_playlists_modal() {
+        assert_eq!(
+            action_for(Context::SpotifyBrowse, press(KeyCode::Char('A'))),
+            Some(Action::LibraryOnlyRefused)
+        );
+        assert_eq!(
+            action_for(Context::SpotifyBrowse, press(KeyCode::Char('P'))),
+            Some(Action::OpenPlaylists),
+            "P stays the playlists modal"
+        );
+    }
+
+    #[test]
+    fn spotify_letter_and_symbol_keys_map_to_their_actions() {
+        let c = Context::SpotifyBrowse;
+        assert_eq!(
+            action_for(c, ctrl('d')),
+            Some(Action::HalfPageDown),
+            "Ctrl is the browser's paging"
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('+'))),
+            Some(Action::VolumeUp)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('='))),
+            Some(Action::VolumeUp)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('_'))),
+            Some(Action::VolumeDown)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('e'))),
+            Some(Action::CycleRepeat)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char(']'))),
+            Some(Action::SpotifyQueueToggle)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('s'))),
+            Some(Action::SpotifyStopRefused)
+        );
+    }
+
+    #[test]
+    fn spotify_browser_moves_and_pages_with_the_list_keys() {
+        let c = Context::SpotifyBrowse;
+        for (code, action) in [
+            (KeyCode::Char('j'), Action::MoveDown),
+            (KeyCode::Down, Action::MoveDown),
+            (KeyCode::Char('k'), Action::MoveUp),
+            (KeyCode::Up, Action::MoveUp),
+            (KeyCode::Char('g'), Action::First),
+            (KeyCode::Home, Action::First),
+            (KeyCode::Char('G'), Action::Last),
+            (KeyCode::End, Action::Last),
+            (KeyCode::PageDown, Action::SpotifyPageDown),
+            (KeyCode::PageUp, Action::SpotifyPageUp),
+            (KeyCode::Char('l'), Action::SpotifyOpen),
+            (KeyCode::Char('r'), Action::ReloadList),
+            (KeyCode::Char('/'), Action::SpotifySearch),
+        ] {
+            assert_eq!(action_for(c, press(code)), Some(action), "{code:?}");
+        }
+        assert_eq!(
+            action_for(c, press(KeyCode::Tab)),
+            None,
+            "Tab has nowhere to go"
+        );
+        assert_eq!(action_for(c, press(KeyCode::BackTab)), None);
+    }
+
+    #[test]
+    fn spotify_stage_and_queue_add_the_track_and_toggle_the_drawer() {
+        for c in [Context::SpotifyStage, Context::SpotifyQueue] {
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('a'))),
+                Some(Action::SpotifyQueueAdd),
+                "{c:?}"
+            );
+        }
+        assert_eq!(
+            action_for(Context::SpotifyStage, press(KeyCode::Char(']'))),
+            Some(Action::SpotifyQueueToggle)
+        );
+        assert_eq!(
+            action_for(Context::SpotifyQueue, press(KeyCode::Char(']'))),
+            Some(Action::SpotifyQueueToggle)
+        );
+    }
+
+    #[test]
+    fn spotify_library_only_keys_refuse_in_every_playing_context() {
+        for c in SPOTIFY_PLAYING {
+            for letter in ['A', 'L', 'F', 'U', 'J'] {
+                assert_eq!(
+                    action_for(c, press(KeyCode::Char(letter))),
+                    Some(Action::LibraryOnlyRefused),
+                    "{c:?} {letter}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn spotify_transport_keys_act_in_browse_stage_and_queue_but_not_the_devices_list() {
+        for c in SPOTIFY_PLAYING {
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('n'))),
+                Some(Action::NextTrack),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('p'))),
+                Some(Action::PreviousTrack),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('z'))),
+                Some(Action::ToggleShuffle),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('m'))),
+                Some(Action::Mute),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Char(','))),
+                Some(Action::SpotifyDevices),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Left)),
+                Some(Action::SeekBackward5),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Right)),
+                Some(Action::SeekForward5),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, shift(KeyCode::Left)),
+                Some(Action::SeekBackward30),
+                "{c:?}"
+            );
+            assert_eq!(
+                action_for(c, shift(KeyCode::Right)),
+                Some(Action::SeekForward30),
+                "{c:?}"
+            );
+        }
+        let devices = Context::SpotifyDevices;
+        for code in [
+            KeyCode::Char(' '),
+            KeyCode::Char('n'),
+            KeyCode::Char('p'),
+            KeyCode::Char('+'),
+            KeyCode::Char('='),
+            KeyCode::Char('-'),
+            KeyCode::Char('_'),
+            KeyCode::Char('m'),
+            KeyCode::Char('e'),
+            KeyCode::Char('z'),
+            KeyCode::Char('s'),
+            KeyCode::Char('a'),
+            KeyCode::Char('A'),
+            KeyCode::Char('L'),
+            KeyCode::Char(']'),
+            KeyCode::Char('r'),
+            KeyCode::Char('/'),
+            KeyCode::Char('g'),
+            KeyCode::Char('G'),
+            KeyCode::Char('h'),
+            KeyCode::Char('l'),
+            KeyCode::Left,
+            KeyCode::Right,
+            KeyCode::Tab,
+            KeyCode::PageDown,
+            KeyCode::PageUp,
+        ] {
+            assert_eq!(
+                action_for(devices, press(code)),
+                None,
+                "{code:?} in the device list"
+            );
+        }
+        assert_eq!(action_for(devices, shift(KeyCode::Right)), None);
+        assert_eq!(action_for(devices, shift(KeyCode::Left)), None);
+    }
+
+    #[test]
+    fn spotify_devices_list_moves_picks_and_closes_with_its_own_keys() {
+        let c = Context::SpotifyDevices;
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('j'))),
+            Some(Action::MoveDown)
+        );
+        assert_eq!(action_for(c, press(KeyCode::Down)), Some(Action::MoveDown));
+        assert_eq!(
+            action_for(c, press(KeyCode::Char('k'))),
+            Some(Action::MoveUp)
+        );
+        assert_eq!(action_for(c, press(KeyCode::Up)), Some(Action::MoveUp));
+        assert_eq!(
+            action_for(c, press(KeyCode::Enter)),
+            Some(Action::UseDevice)
+        );
+        assert_eq!(
+            action_for(c, press(KeyCode::Char(','))),
+            Some(Action::SpotifyDevices)
+        );
+        assert_eq!(action_for(c, press(KeyCode::Esc)), Some(Action::Close));
+    }
+
+    #[test]
+    fn the_devices_list_does_not_page_the_library_behind_it() {
+        assert_eq!(action_for(Context::SpotifyDevices, ctrl('d')), None);
+        assert_eq!(action_for(Context::SpotifyDevices, ctrl('u')), None);
+    }
+
+    #[test]
+    fn spotify_alt_arrows_are_inert() {
+        for c in SPOTIFY_PLAYING {
+            assert_eq!(action_for(c, alt(KeyCode::Left)), None, "{c:?} Alt-Left");
+            assert_eq!(action_for(c, alt(KeyCode::Right)), None, "{c:?} Alt-Right");
+        }
+    }
+
+    #[test]
+    fn spotify_contexts_take_no_tab_keys() {
+        for c in [
+            Context::SpotifyBrowse,
+            Context::SpotifyStage,
+            Context::SpotifyQueue,
+            Context::SpotifyDevices,
+        ] {
+            assert_eq!(action_for(c, press(KeyCode::Tab)), None, "{c:?}");
+            assert_eq!(action_for(c, shift(KeyCode::BackTab)), None, "{c:?}");
+        }
+    }
+
+    #[test]
+    fn spotify_stage_and_queue_do_nothing_on_r_or_slash() {
+        for c in [Context::SpotifyStage, Context::SpotifyQueue] {
+            assert_eq!(action_for(c, press(KeyCode::Char('r'))), None, "{c:?}");
+            assert_eq!(action_for(c, press(KeyCode::Char('/'))), None, "{c:?}");
+        }
     }
 }
