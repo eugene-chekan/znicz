@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.22.0 - 2026-12-15
+## 0.22.0 - 2026-12-16
 
 - Internal: the keys come from one table, which drives key handling, the
   footer hints and the help screen. No new keys; the hints and the help are
@@ -16,10 +16,10 @@
     help filter, Ctrl-Enter is typed text.
   - Station form: Ctrl or Alt with Tab, ↑, ↓, Enter or Esc does nothing.
     Shift-Tab still moves back a field.
-  - Spotify mode: Shift or Alt with ↑, ↓, Enter, g, G, Home, End, PageUp or
-    PageDown does nothing in the browser and the device list. Alt-h, Alt-l and
-    Alt-r do nothing in the browser. Shift or Alt with Enter or Esc does nothing
-    in the search box. Shift-←/→ still seek 30s.
+  - Spotify mode: Shift or Alt with ↑, ↓, Enter, Home, End, PageUp or PageDown
+    does nothing in the browser and the device list. Alt-g and Alt-G do nothing
+    there, and Alt-h, Alt-l and Alt-r do nothing in the browser. Shift or Alt
+    with Enter or Esc does nothing in the search box. Shift-←/→ still seek 30s.
 - Keys no longer act on a list hidden behind a popup. With the queue focused
   and the Radio or Playlists popup open, C, o and Del do not touch the hidden
   queue. In the Spotify device list, Ctrl-d and Ctrl-u do not page the library

@@ -904,6 +904,8 @@ pub const TABLE: &[Entry] = &[
 /// A `(context, key)` pair here is allowed to have more than one action in that
 /// context, or to mean something other than the shared action of its key. Every
 /// entry needs a comment saying why its two meanings agree or never meet.
+/// Entries are keyed on `KeyCode` alone, so `(Settings, Left)` also covers
+/// Shift-← and Alt-← in that context.
 pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[
     // Settings: Space and ←/→ change the value or switch the tab; playback is not bound here.
     (Context::Settings, KeyCode::Char(' ')),
