@@ -1417,13 +1417,13 @@ impl App {
     pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
         match entry {
             SidebarEntry::Library => {
-                self.close_modal();
+                self.close_all_modals();
                 if self.in_spotify_mode() {
                     self.leave_spotify_mode();
                 }
             }
             SidebarEntry::Spotify => {
-                self.close_modal();
+                self.close_all_modals();
                 if views::sidebar::spotify_logged_in(self) {
                     self.toggle_spotify_mode();
                 } else {
@@ -1432,23 +1432,23 @@ impl App {
                 }
             }
             SidebarEntry::Playlists => {
-                self.close_modal();
+                self.close_all_modals();
                 self.toggle_playlists_modal();
             }
             SidebarEntry::Radio => {
-                self.close_modal();
+                self.close_all_modals();
                 self.toggle_radio_modal();
             }
             SidebarEntry::Devices => {
-                self.close_modal();
+                self.close_all_modals();
                 self.toggle_devices_modal();
             }
             SidebarEntry::Messages => {
-                self.close_modal();
+                self.close_all_modals();
                 self.toggle_messages_modal();
             }
             SidebarEntry::Settings => {
-                self.close_modal();
+                self.close_all_modals();
                 self.toggle_settings_modal();
             }
         }
@@ -2164,6 +2164,19 @@ impl App {
         self.playlist_prompt = None;
         self.playlist_view = None;
         self.radio_prompt = None;
+    }
+
+    /// Closes every popup in the stack, Help and the pickers included, and ends at no popup.
+    pub(crate) fn close_all_modals(&mut self) {
+        // Each close moves one level down the stack; the bound stops a loop if one ever does not.
+        for _ in 0..4 {
+            if self.modal == Modal::None {
+                break;
+            }
+            self.close_modal();
+        }
+        self.modal = Modal::None;
+        self.help.return_to = Modal::None;
     }
 
     /// Keys the Messages list owns. Returns false for anything else.

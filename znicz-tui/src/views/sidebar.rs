@@ -25,7 +25,7 @@ pub enum SidebarEntry {
 /// The entries in display order, each with its label and its count when one is known.
 /// The divider row between Spotify and Devices is not an entry.
 pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)> {
-    let tracks: u32 = app.library.artists().iter().map(|a| a.track_count).sum();
+    let tracks = app.library.track_total();
     let alerts = app
         .toasts
         .unread_alerts()
@@ -177,5 +177,50 @@ mod tests {
         app.open_sidebar_entry(SidebarEntry::Spotify);
         app.open_sidebar_entry(SidebarEntry::Library);
         assert!(!app.in_spotify_mode());
+    }
+
+    /// A Help popup opened from Settings: the stack is Settings, then Help.
+    fn help_over_settings(app: &mut App) {
+        app.modal = Modal::Settings;
+        app.help.return_to = Modal::Settings;
+        app.modal = Modal::Help;
+    }
+
+    #[test]
+    fn a_library_click_with_help_over_settings_closes_everything() {
+        let mut app = app();
+        help_over_settings(&mut app);
+        app.open_sidebar_entry(SidebarEntry::Library);
+        assert_eq!(app.modal, Modal::None);
+    }
+
+    #[test]
+    fn a_settings_click_with_help_over_settings_opens_settings() {
+        let mut app = app();
+        help_over_settings(&mut app);
+        app.open_sidebar_entry(SidebarEntry::Settings);
+        assert_eq!(app.modal, Modal::Settings);
+    }
+
+    /// The default-output picker opened from Settings: it returns to Settings when closed.
+    fn default_devices_over_settings(app: &mut App) {
+        app.modal = Modal::Devices;
+        app.devices_mode = crate::app::DevicesMode::Default;
+    }
+
+    #[test]
+    fn a_settings_click_with_the_default_device_picker_open_opens_settings() {
+        let mut app = app();
+        default_devices_over_settings(&mut app);
+        app.open_sidebar_entry(SidebarEntry::Settings);
+        assert_eq!(app.modal, Modal::Settings);
+    }
+
+    #[test]
+    fn a_library_click_with_the_default_device_picker_open_closes_everything() {
+        let mut app = app();
+        default_devices_over_settings(&mut app);
+        app.open_sidebar_entry(SidebarEntry::Library);
+        assert_eq!(app.modal, Modal::None);
     }
 }

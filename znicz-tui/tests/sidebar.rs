@@ -152,3 +152,54 @@ fn the_sidebar_is_not_drawn_below_70_columns() {
     draw(&mut app, 70, 20);
     assert_eq!(app.hits.sidebar.len(), 7);
 }
+
+#[test]
+fn a_sidebar_click_outside_an_open_popup_opens_its_entry() {
+    let mut app = new_app();
+    app.modal = Modal::Settings;
+    draw(&mut app, 80, 24);
+    let overlay = app.hits.overlay.expect("settings popup is drawn");
+    let (rect, _) = app
+        .hits
+        .sidebar
+        .iter()
+        .find(|(rect, _)| !overlay.contains(ratatui::layout::Position::new(rect.x + 1, rect.y)))
+        .copied()
+        .expect("some sidebar row lies outside the popup");
+
+    app.on_mouse(left_click(rect.x + 1, rect.y));
+
+    let (_, entry) = app
+        .hits
+        .sidebar
+        .iter()
+        .find(|(r, _)| *r == rect)
+        .copied()
+        .expect("the row is still drawn");
+    assert_ne!(app.modal, Modal::Settings, "the click opened {entry:?}");
+}
+
+#[test]
+fn a_click_inside_an_open_popup_over_the_sidebar_columns_goes_to_the_popup() {
+    let mut app = new_app();
+    app.modal = Modal::Settings;
+    draw(&mut app, 80, 24);
+    let overlay = app.hits.overlay.expect("settings popup is drawn");
+    // The popup's left edge sits inside the sidebar's columns at 80x24.
+    assert!(overlay.x < 19, "the popup reaches the sidebar: {overlay:?}");
+    let (rect, entry) = app
+        .hits
+        .sidebar
+        .iter()
+        .find(|(rect, _)| overlay.contains(ratatui::layout::Position::new(overlay.x, rect.y)))
+        .copied()
+        .expect("a sidebar row lies under the popup");
+
+    app.on_mouse(left_click(overlay.x, rect.y));
+
+    assert_eq!(
+        app.modal,
+        Modal::Settings,
+        "{entry:?} opened over the popup"
+    );
+}

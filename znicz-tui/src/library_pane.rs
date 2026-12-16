@@ -159,6 +159,8 @@ pub struct LibraryPane {
     library: Option<Library>,
     mode: Mode,
     artists: Vec<ArtistSummary>,
+    /// The sum of every artist's track count, kept in step with `artists`.
+    track_total: u32,
     albums: Vec<AlbumSummary>,
     tracks: Vec<Track>,
     search_hits: Vec<SearchHit>,
@@ -192,6 +194,7 @@ impl LibraryPane {
             library,
             mode: Mode::Browse,
             artists: Vec::new(),
+            track_total: 0,
             albums: Vec::new(),
             tracks: Vec::new(),
             search_hits: Vec::new(),
@@ -250,6 +253,17 @@ impl LibraryPane {
 
     pub fn artists(&self) -> &[ArtistSummary] {
         &self.artists
+    }
+
+    /// The library's track count, summed over the full artist list (never a search or page).
+    pub fn track_total(&self) -> u32 {
+        self.track_total
+    }
+
+    /// Replaces the artist list, and the track total that goes with it.
+    fn set_artists(&mut self, artists: Vec<ArtistSummary>) {
+        self.track_total = artists.iter().map(|a| a.track_count).sum();
+        self.artists = artists;
     }
 
     pub fn albums(&self) -> &[AlbumSummary] {
@@ -1458,7 +1472,7 @@ impl LibraryPane {
         };
 
         if !artists.is_empty() {
-            self.artists = artists;
+            self.set_artists(artists);
             self.search_hits.clear();
             self.mode = Mode::Browse;
             self.notice = None;
@@ -1471,6 +1485,7 @@ impl LibraryPane {
         }
 
         self.artists.clear();
+        self.track_total = 0;
         self.albums.clear();
         self.search_hits.clear();
         self.tree_albums_by_artist.clear();
@@ -1594,10 +1609,10 @@ impl LibraryPane {
 
     /// Seed album rows for integration tests (paging albums level).
     pub fn inject_albums_for_test(&mut self, albums: Vec<AlbumSummary>) {
-        self.artists = vec![ArtistSummary {
+        self.set_artists(vec![ArtistSummary {
             name: "Test Artist".into(),
             track_count: albums.iter().map(|a| a.track_count).sum(),
-        }];
+        }]);
         self.albums = albums;
         self.tracks.clear();
         self.search_hits.clear();
@@ -1612,10 +1627,10 @@ impl LibraryPane {
 
     /// Seed track rows for integration tests (paging tracks level).
     pub fn inject_tracks_for_test(&mut self, tracks: Vec<Track>) {
-        self.artists = vec![ArtistSummary {
+        self.set_artists(vec![ArtistSummary {
             name: "Test Artist".into(),
             track_count: tracks.len() as u32,
-        }];
+        }]);
         self.albums = vec![AlbumSummary {
             album: "test".into(),
             album_artist: Some("Test Artist".into()),
@@ -1643,7 +1658,7 @@ impl LibraryPane {
 
     /// Seed artists for browse tests.
     pub fn inject_artists_for_test(&mut self, artists: Vec<ArtistSummary>) {
-        self.artists = artists;
+        self.set_artists(artists);
         self.albums.clear();
         self.tracks.clear();
         self.search_hits.clear();
@@ -2462,5 +2477,24 @@ mod label_tests {
         let tracks = [track("a", None, None, None), track("b", None, None, None)];
         let numbering = Numbering::for_tracks(&tracks);
         assert_eq!(numbering.prefix(&tracks[0]), "");
+    }
+
+    #[test]
+    fn the_track_total_is_the_sum_over_every_artist_after_a_load() {
+        let mut pane = LibraryPane::new(None);
+        assert_eq!(pane.track_total(), 0);
+        pane.inject_artists_for_test(vec![
+            ArtistSummary {
+                name: "Miles".into(),
+                track_count: 4,
+            },
+            ArtistSummary {
+                name: "Portishead".into(),
+                track_count: 3,
+            },
+        ]);
+        assert_eq!(pane.track_total(), 7);
+        pane.inject_artists_for_test(Vec::new());
+        assert_eq!(pane.track_total(), 0);
     }
 }
