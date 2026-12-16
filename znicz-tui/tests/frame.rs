@@ -773,11 +773,12 @@ fn a_lone_version_in_the_frame_edge_keeps_a_gap_from_the_hints_while_a_popup_is_
         !bottom.contains("close─"),
         "a blank after the hints: {bottom:?}"
     );
+    let v = env!("CARGO_PKG_VERSION");
     assert!(
-        !bottom.contains("─v0.24.0"),
+        !bottom.contains(&format!("─v{v}")),
         "a gap before the version: {bottom:?}"
     );
-    assert!(bottom.ends_with("v0.24.0 ─╯"), "{bottom:?}");
+    assert!(bottom.ends_with(&format!("v{v} ─╯")), "{bottom:?}");
 }
 
 #[test]

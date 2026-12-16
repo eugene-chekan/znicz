@@ -347,7 +347,7 @@ listed in `CLASH_ALLOW_LIST` in the same file, each with its reason.
 A few guards still check raw keys in the handlers instead of the table: the
 playlist view's n/e/c/o swallow, Update's Esc-only steps, Settings' Tab wrapping
 and pending confirmations, Spotify's kept-global keys (`spotify_mode::keeps_global`),
-and the Esc gate. Step 4 of the redesign moves them into the table.
+and the Esc gate. They are not in the key table yet.
 
 Arrows seek (`→` / `←` 5 s, `Shift-→` / `Shift-←` 30 s). `h` / `l` move left
 and right in the library and never play anything:
@@ -567,7 +567,7 @@ how to use it. The strip is two rows when the page is at least 8 rows tall, else
 | `←` / `→` (`h` / `l`) on the section list | Previous / next section; stops at the first and last |
 | `↓` (`j`) or `Enter` on the section list | Move focus into the rows of the shown section |
 | Click a section in the sidebar | Show that section; focus stays where it was |
-| `Tab` / `Shift-Tab` (login panel open) | Do not switch tabs. The panel keeps `c`, `Enter` and `Esc`, and the other keys fall through; a click on a section closes the panel and cancels its login, as leaving the Spotify section does |
+| `Tab` / `Shift-Tab` (login panel open) | Do not switch sections. The panel keeps `c`, `Enter` and `Esc`, and the other keys fall through; a click on a section closes the panel and cancels its login, as leaving the Spotify section does |
 | `↑` / `↓` (`j` / `k`), `g` / `G`, `Ctrl-d` / `Ctrl-u` | Move between rows; `↓` stops at the last row, and `↑` on the first row goes to the section list |
 | `Enter` / `Space` | Change the highlighted row: a switch flips, a choice steps forward and wraps; a slider opens its typed-value prompt |
 | `←` / `→` (`h` / `l`) | Step a choice or a slider back or forward and stop at the ends; turn a switch off or on |
@@ -592,7 +592,7 @@ the crossfade, milliseconds for the fades), or with a unit: `3.5s`, `3500ms`,
 `150 ms`. `Enter` saves, `Esc` cancels. A value that is not a number, or out of
 range, keeps the prompt open and the strip says why (`must be 0–12 s`). While
 the prompt is open the keys type into it (`←` / `→`, Home / End, Backspace,
-Delete); tabs and rows do not move, `Ctrl-d` / `Ctrl-u` do nothing, and the
+Delete); sections and rows do not move, `Ctrl-d` / `Ctrl-u` do nothing, and the
 footer shows `Enter save · Esc cancel`.
 
 A change saves to `[audio.fade]` and reaches the player at once. A new crossfade
@@ -646,7 +646,7 @@ either then says `Set a client ID first, in the Client ID row.` Redirect port
 and Open browser stay editable without one.
 
 When Spotify is unavailable, the Account row says `Spotify is unavailable: …`
-and ends with `(switch tab to retry)`.
+and ends with `(switch section to retry)`.
 
 **Client ID.** Setting the first ID saves at once, when neither the screen nor
 `config.toml` has one. Changing or clearing an ID that is already set always
@@ -681,7 +681,7 @@ file path, the row goes back to its old value, nothing is written, and nothing
 is sent. An empty client ID would log the user out.
 
 **Broken file at start.** If `config.toml` did not parse at start, the TUI runs
-on the defaults. Showing the Spotify tab reads `[spotify]` from the file again,
+on the defaults. Showing the Spotify section reads `[spotify]` from the file again,
 and once the file parses, the Client ID, Redirect port, Open browser and
 Playback device rows and Account show it. The first time that happens in a run,
 a toast says `config.toml is fixed; restart Znicz to load all settings`. The
@@ -699,9 +699,9 @@ sent to.` The keys are:
 | `Enter` | Open the paste prompt in the strip. `Enter` in the prompt sends the address you were redirected to. A wrong address keeps the prompt open with the reason |
 | `Esc` | In the paste prompt, back to the panel. In the panel, cancel the login |
 
-Other keys are not the panel's. `S` or `?` still closes Settings and drops the
-panel, and the pending login is cancelled in the player, as `Esc` does, so the
-Account row does not stay on Logging in. When the login ends, the panel closes
+Other keys are not the panel's. `S` closes Settings, and `?` opens Help over it.
+Either way the panel is dropped and the pending login is cancelled in the player,
+as `Esc` does, so the Account row does not stay on Logging in. When the login ends, the panel closes
 by itself. A success toasts `Logged in as …`, and a failure toasts the
 reason. A cancelled login closes quietly. A `BeginLogin` reply that arrives after
 Settings has closed cancels that login, so nothing is left pending.
@@ -726,11 +726,11 @@ are two lanes, each with its own connection to the player (its own
 `IpcClient`): the **browse lane** (Settings calls, logins, devices, browse and
 the queue) and the **transport lane** (play, pause, next, previous, seek,
 volume, repeat, shuffle, queue add and transfer). A slow search never holds up
-Pause. The status is read every 500 ms while the Spotify tab, a login panel or
+Pause. The status is read every 500 ms while the Spotify section, a login panel or
 Spotify mode shows it, and every 3 s otherwise when a client ID is set. When the
 player has no Spotify service, or is too old, the status reads stop and the
-Account row says why, until the Spotify tab is shown again or `O` is pressed.
-Devices are read when the tab opens, when a login finishes and when `,` opens
+Account row says why, until the Spotify section is shown again or `O` is pressed.
+Devices are read when the section opens, when a login finishes and when `,` opens
 the device list in Spotify mode. The worker threads end when the TUI closes.
 
 ### Stage
@@ -1057,7 +1057,7 @@ row.
 | --- | --- |
 | The player's own message (for example `needs Spotify Premium`, or no active device) | The message as a toast |
 | No answer in time, on a change | `Spotify did not answer: the change may still happen; the next status read shows the truth`. The status is read again at once |
-| An old player, or a player without Spotify | The message as a toast. Status reads stop until the Spotify tab is shown or `O` is pressed |
+| An old player, or a player without Spotify | The message as a toast. Status reads stop until the Spotify section is shown or `O` is pressed |
 | The request could not be sent (its lane is not running) | `Spotify is not connected in this session` |
 | A queue read (the drawer's, every 3 s) fails | The reason, in place of the drawer's rows, until a read succeeds. A network error keeps reading; an old player or a player without Spotify stops the reads, as above |
 | A browse list is `unavailable` | The notice in the list (above) |
@@ -1180,7 +1180,7 @@ top of the player.
 | `app/spotify_mode.rs` | Spotify mode in `App`: `O`, transport keys, mute, queue drawer, device list, leaving the mode |
 | `app/spotify_browse_ui.rs` | Spotify mode in `App`: browser keys, loading, replies, search prompt, mouse rows |
 | `osc52.rs` | The OSC 52 clipboard sequence that `c` writes in the login panel |
-| `app/spotify_ui.rs` | Spotify tab and login panel: status poll, the lane each request takes, worker replies, login, logout, copy, browser |
+| `app/spotify_ui.rs` | Spotify section and login panel: status poll, the lane each request takes, worker replies, login, logout, copy, browser |
 | `app/settings_ui/spotify.rs` | Spotify rows of Settings: the `[spotify]` section as the file holds it, client ID, port and playback device saves, what each sends to the player |
 | `help_state.rs` | help context, scroll, and filter text |
 | `footer_hits.rs` | footer hint placement and click targets |

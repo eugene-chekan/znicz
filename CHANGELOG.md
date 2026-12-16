@@ -16,8 +16,8 @@
   a page moves focus to the main area.
 - On a page the queue is left as it was behind the popups: `]`, Tab and BackTab
   do nothing there, and opening a page closes the narrow queue drawer, which does
-  not come back on Esc. The queue is reached from the Library; step 4 brings the
-  focus cycle to pages. Keys otherwise unchanged.
+  not come back on Esc. The queue is reached from the Library for now. Keys
+  otherwise unchanged.
 - Opening a page from Stage shows the page in Browse. Pressing `P`, `R`, `M` or
   `S` in Spotify mode leaves Spotify mode.
 - A page open under Stage or Spotify mode stays open but hidden: its keys and
