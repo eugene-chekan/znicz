@@ -333,3 +333,50 @@ fn tab_away_from_the_panel_queue_in_wide_reconciles_queue_open() {
         "the library kept its three columns"
     );
 }
+
+#[test]
+fn tab_in_wide_leaves_the_library_alone_until_the_queue_is_open() {
+    let mut app = library_app();
+    app.tui.library_layout = znicz_tui::LibraryLayout::Tree;
+    draw(&mut app, 120, 40);
+    press(&mut app, crossterm::event::KeyCode::Tab);
+    draw(&mut app, 120, 40);
+    assert_eq!(
+        app.focus,
+        Focus::Library,
+        "Tab does not reach the closed queue"
+    );
+    assert!(!app.queue_open);
+
+    press(&mut app, crossterm::event::KeyCode::Char(']'));
+    assert_eq!(app.focus, Focus::Queue);
+    press(&mut app, crossterm::event::KeyCode::Tab);
+    draw(&mut app, 120, 40);
+    assert_eq!(app.focus, Focus::Library);
+    assert!(
+        !app.queue_open,
+        "Tab away from the panel queue clears queue_open"
+    );
+}
+
+#[test]
+fn the_latest_message_is_right_aligned_on_the_last_panel_queue_row() {
+    let mut app = library_app();
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    app.toasts.info("hello");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    // The last body row of the frame is 38: the bottom edge is row 39.
+    let row = row_text(&buf, 38);
+    let start = column_of(&buf, 38, "hello").expect("the message on the last queue row");
+    let end = start + "hello".chars().count() as u16 - 1;
+    assert_eq!(
+        end, 118,
+        "the text ends at the panel's last column: {row:?}"
+    );
+    assert!(start >= 81, "the message stays inside the panel");
+    assert_eq!(
+        buf[(119, 38)].symbol(),
+        "│",
+        "the frame border is untouched"
+    );
+}

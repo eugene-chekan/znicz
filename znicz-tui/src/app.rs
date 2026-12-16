@@ -36,6 +36,7 @@ use crate::meta::{Entry, MetaCache};
 use crate::settings::{Row, SettingsValues, Tab};
 use crate::toast::Toasts;
 use crate::tui_config::{CoverProtocol, TuiConfig};
+use crate::views::queue;
 use crate::views::sidebar::SidebarEntry;
 
 mod marking;
@@ -368,6 +369,8 @@ pub struct App {
     pub help: HelpState,
     pub list_width: u16,
     pub list_height: u16,
+    /// The queue's stats, kept while the queue and the tags are unchanged.
+    pub(crate) queue_stats: queue::StatsCache,
     /// The shape the last frame was drawn in; `None` before the first frame.
     pub(crate) frame_shape: Option<layout::FrameShape>,
     pub title_slot: usize,
@@ -827,6 +830,7 @@ impl App {
             help: HelpState::default(),
             list_width: 100,
             list_height: 0,
+            queue_stats: Default::default(),
             frame_shape: None,
             title_slot: 0,
             queue_h_offset: 0,
@@ -1994,17 +1998,26 @@ impl App {
             self.library.cycle_column(forward);
         } else if self.view == View::Stage {
             // Stage has no library to move to.
-        } else if self.frame_shape == Some(layout::FrameShape::Wide) {
-            // The panel's queue is always shown, so Tab moves focus between it and the library.
-            self.swap_focus();
-            self.mirror_wide_focus();
         } else if !self.queue_open {
             // `]` opens the drawer; Tab only moves focus
-        } else if layout::is_sheet(self.list_width, true) {
-            // no-op in sheet mode
+        } else if self.frame_shape != Some(layout::FrameShape::Wide)
+            && layout::is_sheet(self.list_width, true)
+        {
+            // no-op in sheet mode; the wide panel is never a sheet, so Tab leaves its queue
         } else {
             self.swap_focus();
+            self.mirror_wide_focus();
         }
+    }
+
+    /// The queue's stats for `state`, from the cache while the queue revision and the
+    /// tags are the same as when they were computed.
+    pub(crate) fn queue_stats(&mut self, state: &PlayerState) -> queue::QueueStats {
+        let key = (state.queue.revision(), self.meta.generation());
+        let mut cache = std::mem::take(&mut self.queue_stats);
+        let stats = cache.get(key, || queue::stats(self, &state.queue));
+        self.queue_stats = cache;
+        stats
     }
 
     /// Applies the frame shape's rules to `queue_open`, before the frame is drawn.
@@ -3805,6 +3818,48 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect()
+    }
+
+    #[test]
+    fn queue_stats_are_computed_once_while_the_queue_and_the_tags_are_unchanged() {
+        let mut app = App::with_library(test_player(), None);
+        // Tags stored up front, so the tag worker never changes the generation mid-test.
+        let tags = |title: &str| crate::meta::Entry {
+            title: title.into(),
+            artist: None,
+            album: None,
+            duration: None,
+        };
+        app.meta.insert(PathBuf::from("/music/a.flac"), tags("A"));
+        app.meta.insert(PathBuf::from("/music/b.flac"), tags("B"));
+        let mut state = app.state();
+        state
+            .queue
+            .items_mut()
+            .push(QueueItem::file("/music/a.flac"));
+
+        // Two frames with the same queue and no new tags: one computation.
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+        for _ in 0..2 {
+            terminal
+                .draw(|frame| views::render(frame, &mut app, &state))
+                .unwrap();
+        }
+        assert_eq!(app.queue_stats.computed, 1);
+
+        // A changed queue (a new revision) is computed again.
+        state
+            .queue
+            .items_mut()
+            .push(QueueItem::file("/music/b.flac"));
+        app.queue_stats(&state);
+        assert_eq!(app.queue_stats.computed, 2);
+
+        // Tags arriving (a stored entry) change the generation, so they are computed again.
+        app.meta.insert(PathBuf::from("/music/c.flac"), tags("C"));
+        app.queue_stats(&state);
+        assert_eq!(app.queue_stats.computed, 3);
     }
 
     /// The screen as one string per row, for checking what a frame shows.

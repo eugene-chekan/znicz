@@ -192,7 +192,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             if app.in_spotify_mode() {
                 spotify::render_queue(frame, rect, app);
             } else {
-                let stats = queue::stats(app, &state.queue);
+                let stats = app.queue_stats(state);
                 app.queue_title_slot =
                     queue::title_slot(&stats, state.queue.len(), crate::views::inner_width(rect));
                 app.clamp_queue_pan(state);

@@ -20,24 +20,25 @@ pub fn render(frame: &mut Frame, layout: &FrameLayout, app: &mut App, state: &Pl
         now_playing::render_now_playing_block(frame, area, app, &model);
     }
 
-    let spotify_mode = app.in_spotify_mode();
-    let stats = queue::stats(app, &state.queue);
-    if let Some(row) = layout.panel_title {
-        let title = if spotify_mode {
-            "Spotify queue".to_string()
-        } else {
-            queue_title(state.queue.len(), &stats)
-        };
-        chrome::divider_title(frame.buffer_mut(), row, &title, focused);
+    // Spotify mode shows Spotify's queue, which has no stats to compute.
+    if app.in_spotify_mode() {
+        if let Some(row) = layout.panel_title {
+            chrome::divider_title(frame.buffer_mut(), row, "Spotify queue", focused);
+        }
+        if let Some(area) = layout.panel_queue {
+            spotify::render_queue(frame, area, app);
+        }
+        return;
     }
 
+    let stats = app.queue_stats(state);
+    if let Some(row) = layout.panel_title {
+        let title = queue_title(state.queue.len(), &stats);
+        chrome::divider_title(frame.buffer_mut(), row, &title, focused);
+    }
     let Some(area) = layout.panel_queue else {
         return;
     };
-    if spotify_mode {
-        spotify::render_queue(frame, area, app);
-        return;
-    }
     app.queue_title_slot = queue::title_slot(&stats, state.queue.len(), usize::from(area.width));
     app.clamp_queue_pan(state);
     queue::render_body(frame, area, app, state, focused);
@@ -65,7 +66,8 @@ fn queue_title(len: usize, stats: &queue::QueueStats) -> String {
     }
 }
 
-/// The latest message, on the last row of the queue, only while one is live.
+/// The latest message, right-aligned on the last row of the queue, only while one is
+/// live. It takes only the columns its text needs; the queue row to its left stays.
 fn draw_message(frame: &mut Frame, area: Rect, app: &App) {
     let scanning = app.library_status.scanning.clone();
     let spotify = now_playing::spotify_message(app);
@@ -73,19 +75,34 @@ fn draw_message(frame: &mut Frame, area: Rect, app: &App) {
         || scanning.is_some()
         || spotify.is_some()
         || app.toasts.unread_alerts().is_some();
-    if !live || area.height == 0 {
+    if !live || area.height == 0 || area.width == 0 {
         return;
     }
+    // The message line is laid out over the full width; its own padding is spaces at
+    // either end, so the text is the part between the first and last visible cell.
     let line = now_playing::message_line(
         &app.toasts,
         scanning.as_ref(),
         spotify.as_deref(),
         usize::from(area.width),
     );
+    let text: Vec<char> = line.spans.iter().flat_map(|s| s.content.chars()).collect();
+    let lead = text.iter().take_while(|c| c.is_whitespace()).count();
+    let used = text
+        .iter()
+        .rposition(|c| !c.is_whitespace())
+        .map_or(0, |last| last + 1);
+    if used <= lead {
+        return;
+    }
+    let width = (used - lead) as u16;
     let row = Rect {
+        x: area.right() - width,
         y: area.bottom() - 1,
+        width,
         height: 1,
-        ..area
     };
-    frame.render_widget(Paragraph::new(line), row);
+    // Scrolling left by `lead` shows exactly the message's columns of the full line.
+    let scroll = u16::try_from(lead).unwrap_or(u16::MAX);
+    frame.render_widget(Paragraph::new(line).scroll((0, scroll)), row);
 }

@@ -142,13 +142,6 @@ fn render_rows(frame: &mut Frame, inner: Rect, app: &mut App, state: &PlayerStat
             .filter(|s| window.contains(s))
             .map(|s| s - window.start),
     );
-    // The visible rows are the list's first rows, so the selection is relative to the window.
-    let mut list_state = ListState::default();
-    list_state.select(
-        selected
-            .filter(|s| window.contains(s))
-            .map(|s| s - window.start),
-    );
     let list = List::new(items).highlight_style(views::highlight(focused));
     frame.render_stateful_widget(list, inner, &mut list_state);
 
@@ -174,6 +167,34 @@ pub(crate) fn item_title(meta: &MetaCache, item: &znicz_core::QueueItem) -> Stri
                 .unwrap_or("?")
                 .to_string(),
         },
+    }
+}
+
+/// The last `QueueStats`, with the key it was computed under: the queue's revision
+/// and the tag cache's generation. Both change only when the answer can change.
+#[derive(Debug, Default)]
+pub(crate) struct StatsCache {
+    cached: Option<((u64, u64), QueueStats)>,
+    /// How many times the stats were recomputed (not served from the cache).
+    pub(crate) computed: u32,
+}
+
+impl StatsCache {
+    /// The stats for `key`, computed with `compute` only when `key` changed.
+    pub(crate) fn get(
+        &mut self,
+        key: (u64, u64),
+        compute: impl FnOnce() -> QueueStats,
+    ) -> QueueStats {
+        if let Some((cached, stats)) = self.cached
+            && cached == key
+        {
+            return stats;
+        }
+        let stats = compute();
+        self.cached = Some((key, stats));
+        self.computed += 1;
+        stats
     }
 }
 
