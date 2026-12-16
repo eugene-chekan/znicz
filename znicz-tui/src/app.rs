@@ -1318,6 +1318,10 @@ impl App {
             }
             // The open Spotify drawer is read-only: the wheel moves nothing.
             Modal::None if self.spotify_drawer_blocks_moves() => {}
+            Modal::None if self.queue_takes_moves() => {
+                let len = self.player.state().queue.len();
+                self.queue_cursor.step(delta, len);
+            }
             Modal::None if self.in_spotify_browser() => self.spotify_browser.step(delta),
             Modal::None if self.shown_page() == Page::Settings => self.settings_move(delta),
             Modal::None if self.shown_page() == Page::Radio => {
@@ -1341,12 +1345,7 @@ impl App {
                 Focus::Library if self.view == View::Browse => {
                     self.library.step(delta, self.library_strip())
                 }
-                Focus::Library | Focus::Sidebar => {}
-                Focus::Queue if self.queue_open => {
-                    let len = self.player.state().queue.len();
-                    self.queue_cursor.step(delta, len);
-                }
-                Focus::Queue => {}
+                Focus::Library | Focus::Sidebar | Focus::Queue => {}
             },
         }
     }
@@ -1447,14 +1446,22 @@ impl App {
             return;
         }
 
-        // A page takes the clicks in the main area: its rows, and nothing else. The
-        // queue is not reachable from a page, so a queue row or the drawer's toggle does nothing.
+        // A page takes the clicks in the main area: its rows. A queue row still counts, since
+        // the queue is reachable from every page; anything else in the main area does nothing.
         if self.shown_page() != Page::Library && !self.in_spotify_mode() {
             if let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row)) {
                 self.focus = Focus::Library;
                 self.on_page_row_click(index);
+                return;
             }
-            return;
+            if self
+                .hits
+                .queue
+                .and_then(|hit| hit.row_at(column, row))
+                .is_none()
+            {
+                return;
+            }
         }
 
         // The browser's rows select and take focus, as a library click does; Enter or
@@ -1731,13 +1738,12 @@ impl App {
             return;
         }
 
-        // Settings has no list keys of its own; the rest of the keymap stays out.
-        if self.settings_page_open() {
+        // Settings and the other pages have no library keys: the library's keys stay out
+        // while the main area shows a page. The queue's keys work from any page.
+        if self.focus == Focus::Library && self.settings_page_open() {
             return;
         }
-
-        // A page takes no queue or library key: `]`, Tab and BackTab are inert there.
-        if self.shown_page() != Page::Library {
+        if self.focus == Focus::Library && self.shown_page() != Page::Library {
             return;
         }
 
@@ -2007,9 +2013,8 @@ impl App {
             }
             Action::OpenMessages => self.toggle_page(Page::Messages),
 
-            // A page takes no queue or focus key: `]`, Tab and BackTab do nothing on it.
-            Action::ToggleQueue
-                if self.modal.blocks_list_focus() || self.shown_page() != Page::Library => {}
+            // `]` opens or closes the queue on any page; a popup takes the key first.
+            Action::ToggleQueue if self.modal.blocks_list_focus() => {}
             Action::ToggleQueue => {
                 if self.queue_open {
                     self.close_queue();
@@ -2018,10 +2023,11 @@ impl App {
                 }
             }
 
-            // Tab and Shift-Tab move focus between the sidebar and the main area. Behind a
-            // popup they do nothing; Stage has no sidebar, so the cycle does nothing there.
+            // Tab and Shift-Tab move focus round the areas. Behind a popup they do nothing;
+            // Stage has no areas, so the cycle does nothing there.
             Action::FocusNext | Action::FocusPrevious if self.modal.blocks_list_focus() => {}
-            Action::FocusNext | Action::FocusPrevious => self.cycle_focus(),
+            Action::FocusNext => self.cycle_focus(true),
+            Action::FocusPrevious => self.cycle_focus(false),
 
             // Space plays or pauses; in a tree it expands or collapses a parent first.
             Action::PlayPause => {
@@ -2066,27 +2072,36 @@ impl App {
         true
     }
 
-    /// Tab and Shift-Tab: the sidebar and the main area take turns. While the queue
-    /// drawer is open, Tab swaps it with the main area, as it did before the queue
-    /// joins the cycle.
-    fn cycle_focus(&mut self) {
+    /// Tab (`forward`) and Shift-Tab move focus round the areas: sidebar → main → queue
+    /// → sidebar. The queue is a stop only where it can be seen: the wide panel, or the
+    /// narrow drawer while it is open. Otherwise the cycle is sidebar → main → sidebar.
+    /// Stage has no areas, so the cycle does nothing there.
+    fn cycle_focus(&mut self, forward: bool) {
         if self.view == View::Stage {
             return;
         }
-        if self.queue_open && self.focus != Focus::Sidebar {
-            if self.frame_shape != Some(layout::FrameShape::Wide)
-                && layout::is_sheet(self.list_width, true)
-            {
-                // no-op in sheet mode; the wide panel is never a sheet, so Tab leaves its queue
-                return;
-            }
-            self.swap_focus();
-            self.mirror_wide_focus();
-            return;
+        // Spotify's queue is read-only and reached with `]`, not by Tab (D13).
+        let queue_is_a_stop = !self.in_spotify_mode()
+            && (self.frame_shape == Some(layout::FrameShape::Wide) || self.queue_open);
+        let order: &[Focus] = if queue_is_a_stop {
+            &[Focus::Sidebar, Focus::Library, Focus::Queue]
+        } else {
+            &[Focus::Sidebar, Focus::Library]
+        };
+        let here = order.iter().position(|f| *f == self.focus).unwrap_or(0);
+        let next = if forward {
+            (here + 1) % order.len()
+        } else {
+            (here + order.len() - 1) % order.len()
+        };
+        match order[next] {
+            Focus::Sidebar => self.focus_sidebar(),
+            area => self.focus = area,
         }
-        match self.focus {
-            Focus::Sidebar => self.focus = Focus::Library,
-            Focus::Library | Focus::Queue => self.focus_sidebar(),
+        // In the wide shape the panel's queue is open exactly while it has focus.
+        self.mirror_wide_focus();
+        if self.focus == Focus::Queue {
+            self.queue_open = true;
         }
     }
 
@@ -2181,6 +2196,10 @@ impl App {
             Modal::None if self.focus == Focus::Sidebar && self.view == View::Browse => {
                 Context::Sidebar
             }
+            // The queue's keys hold on any page, as they do on the library.
+            Modal::None if self.focus == Focus::Queue && self.queue_open && !self.spotify_mode => {
+                Context::Queue
+            }
             Modal::None if self.settings_page_open() => Context::Settings,
             Modal::PlaylistPicker if self.picker_naming() => Context::Prompt,
             Modal::PlaylistPicker => Context::PlaylistPicker,
@@ -2224,13 +2243,6 @@ impl App {
 
     fn title_slot(&self) -> usize {
         self.title_slot
-    }
-
-    fn swap_focus(&mut self) {
-        self.focus = match self.focus {
-            Focus::Library => Focus::Queue,
-            Focus::Queue | Focus::Sidebar => Focus::Library,
-        };
     }
 
     /// The Messages page is about to close: tidy what it leaves behind.
@@ -2951,6 +2963,12 @@ impl App {
         self.spotify_mode && self.modal == Modal::None && self.queue_open
     }
 
+    /// The queue takes the cursor keys and the wheel while it has focus and is shown,
+    /// on any page as on the library.
+    fn queue_takes_moves(&self) -> bool {
+        self.modal == Modal::None && self.focus == Focus::Queue && self.queue_open
+    }
+
     /// Rows in the list the movement keys reach: a page's or popup's list first. The queue
     /// and the library move only on the Library page.
     fn list_len(&self) -> usize {
@@ -2975,6 +2993,12 @@ impl App {
 
     fn step(&mut self, delta: isize) {
         if self.spotify_drawer_blocks_moves() {
+            return;
+        }
+        if self.queue_takes_moves() {
+            let len = self.player.state().queue.len();
+            self.queue_cursor.step(delta, len);
+            self.queue_h_offset = 0;
             return;
         }
         if self.settings_page_open() {
@@ -3006,6 +3030,12 @@ impl App {
 
     fn page(&mut self, delta: isize) {
         if self.spotify_drawer_blocks_moves() {
+            return;
+        }
+        if self.queue_takes_moves() {
+            let len = self.player.state().queue.len();
+            self.queue_cursor.page(delta, len);
+            self.queue_h_offset = 0;
             return;
         }
         if self.settings_page_open() {
@@ -3196,6 +3226,10 @@ impl App {
     }
 
     fn pan_titles(&mut self, dir: isize) {
+        if self.queue_takes_moves() {
+            self.pan_queue(dir);
+            return;
+        }
         if self.modal == Modal::None && self.shown_page() == Page::Messages {
             let next = self.message_h_offset as isize + dir;
             // Clamped to the text when drawn.

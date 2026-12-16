@@ -118,18 +118,33 @@ fn tab_does_not_open_the_drawer_while_searching() {
 }
 
 #[test]
-fn tab_swaps_focus_while_the_drawer_is_open() {
+fn tab_cycles_through_the_drawer_queue_with_the_drawer_open() {
     let mut app = new_app();
     open_queue(&mut app);
     assert_eq!(app.focus, Focus::Queue);
 
     press(&mut app, KeyCode::Tab);
     assert!(app.queue_open, "Tab should not close the drawer");
+    assert_eq!(app.focus, Focus::Sidebar, "Tab goes on to the sidebar");
+
+    press(&mut app, KeyCode::Tab);
+    assert!(app.queue_open);
     assert_eq!(app.focus, Focus::Library);
 
-    press(&mut app, KeyCode::BackTab);
+    press(&mut app, KeyCode::Tab);
     assert!(app.queue_open);
-    assert_eq!(app.focus, Focus::Queue, "BackTab should swap back");
+    assert_eq!(
+        app.focus,
+        Focus::Queue,
+        "the third stop is the drawer's queue"
+    );
+
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(
+        app.focus,
+        Focus::Library,
+        "BackTab runs the cycle backwards"
+    );
 }
 
 #[test]
@@ -1465,23 +1480,39 @@ fn another_modal_replacing_messages_ends_the_viewing() {
 }
 
 #[test]
-fn tab_moves_focus_behind_a_page_and_bracket_does_nothing() {
-    for modal_key in ['M', ',', 'P', 'R'] {
+fn tab_and_bracket_work_behind_a_page() {
+    // Devices has no `]` entry (its help has none), so only Tab reaches the queue there.
+    for page_key in ['M', 'P', 'R'] {
         let mut app = new_app();
-        press_char(&mut app, modal_key);
+        press_char(&mut app, page_key);
         let page = app.page;
         assert_ne!(page, Page::Library);
         press(&mut app, KeyCode::Char(']'));
-        assert!(!app.queue_open, "] behind {page:?}");
-        assert_eq!(app.focus, Focus::Library, "] behind {page:?}");
+        assert!(app.queue_open, "] opens the drawer on {page:?}");
+        assert_eq!(app.focus, Focus::Queue, "] focuses the queue on {page:?}");
         assert_eq!(app.page, page);
+        press(&mut app, KeyCode::Char(']'));
+        assert!(!app.queue_open, "] closes the drawer on {page:?}");
+        assert_eq!(
+            app.focus,
+            Focus::Library,
+            "] returns to the main area on {page:?}"
+        );
         press(&mut app, KeyCode::Tab);
-        assert!(!app.queue_open, "Tab behind {page:?}");
-        assert_eq!(app.focus, Focus::Sidebar, "Tab behind {page:?}");
-        assert_eq!(app.page, page);
+        assert_eq!(app.focus, Focus::Sidebar, "Tab {page:?}");
         press(&mut app, KeyCode::BackTab);
-        assert_eq!(app.focus, Focus::Library, "BackTab behind {page:?}");
+        assert_eq!(app.focus, Focus::Library, "BackTab {page:?}");
+        assert_eq!(app.page, page);
     }
+    let mut app = new_app();
+    press_char(&mut app, ',');
+    assert_eq!(app.page, Page::Devices);
+    press(&mut app, KeyCode::Char(']'));
+    assert!(!app.queue_open, "] does nothing on Devices");
+    assert_eq!(app.focus, Focus::Library);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Sidebar, "Tab still moves on Devices");
+    assert_eq!(app.page, Page::Devices);
 }
 
 #[test]
@@ -1588,6 +1619,7 @@ fn alt_arrows_move_a_list_overlay_cursor_like_plain_arrows() {
     queue(&mut app, 3);
     open_queue(&mut app);
     app.page = Page::Playlists;
+    app.focus = Focus::Library; // the list takes the arrows when the main area has the focus
     app.playlists = vec!["a".into(), "b".into(), "c".into()];
     press_alt(&mut app, KeyCode::Down);
     assert_eq!(app.playlist_cursor.selected(3), Some(1));

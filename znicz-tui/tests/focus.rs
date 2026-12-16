@@ -3,11 +3,14 @@
 //! sections are sidebar entries rather than digits.
 
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::Terminal;
+use ratatui::backend::TestBackend;
 use znicz_core::{AudioConfig, PlayerHandle, spawn_player};
 use znicz_tui::app::Page;
 use znicz_tui::keys::Context;
+use znicz_tui::library_pane::ColumnFocus;
 use znicz_tui::settings::Tab;
-use znicz_tui::{App, Focus};
+use znicz_tui::{App, Focus, views};
 
 fn player() -> PlayerHandle {
     let (player, _thread) = spawn_player(AudioConfig::default());
@@ -25,6 +28,51 @@ fn press(app: &mut App, code: KeyCode) {
 
 fn press_char(app: &mut App, c: char) {
     press(app, KeyCode::Char(c));
+}
+
+/// An app drawn once at `width` × `height`, so its frame shape is known.
+fn app_drawn_at(width: u16, height: u16) -> App {
+    let mut app = new_app();
+    let state = app.state();
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+    terminal
+        .draw(|frame| views::render(frame, &mut app, &state))
+        .expect("draw");
+    app
+}
+
+/// Show Playlists the way a user does: Shift-Tab to the sidebar, `j` onto it, Enter back to the rows.
+fn open_playlists(app: &mut App) {
+    press(app, KeyCode::BackTab);
+    press_char(app, 'j');
+    press(app, KeyCode::Enter);
+    assert_eq!(app.page, Page::Playlists);
+}
+
+/// Three library tracks in two albums, the same fixture as `tests/keys.rs`.
+fn app_with_library_rows() -> App {
+    let mut library = znicz_library::Library::open_in_memory().expect("open library");
+    for (path, title, artist, album) in [
+        ("/music/a1.flac", "So What", "Miles", "Kind of Blue"),
+        (
+            "/music/a2.flac",
+            "Freddie Freeloader",
+            "Miles",
+            "Kind of Blue",
+        ),
+        ("/music/b1.flac", "Roads", "Portishead", "Dummy"),
+    ] {
+        library
+            .upsert_track_for_test(
+                std::path::Path::new(path),
+                title,
+                Some(artist.into()),
+                Some(album.into()),
+                None,
+            )
+            .expect("insert track");
+    }
+    App::with_library(player(), Some(library))
 }
 
 #[test]
@@ -154,4 +202,67 @@ fn page_keys_on_the_sidebar_leave_the_settings_cursor_alone() {
 
 fn press_ctrl(app: &mut App, c: char) {
     app.on_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+}
+
+#[test]
+fn tab_cycle_skips_the_queue_when_the_narrow_drawer_is_closed() {
+    let mut app = new_app(); // no draw: the shape is narrow
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Sidebar);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Library);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Sidebar);
+    assert!(!app.queue_open);
+}
+
+#[test]
+fn tab_cycle_visits_the_queue_when_the_narrow_drawer_is_open() {
+    let mut app = new_app();
+    press_char(&mut app, ']'); // drawer open, queue focused
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Sidebar);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Library);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Queue);
+}
+
+#[test]
+fn tab_in_the_wide_shape_goes_from_main_to_the_panel_queue() {
+    let mut app = app_drawn_at(120, 40);
+    press(&mut app, KeyCode::Tab); // main → queue (the panel)
+    assert_eq!(app.focus, Focus::Queue);
+    press(&mut app, KeyCode::Tab); // queue → sidebar
+    assert_eq!(app.focus, Focus::Sidebar);
+    press(&mut app, KeyCode::Tab); // sidebar → main
+    assert_eq!(app.focus, Focus::Library);
+}
+
+#[test]
+fn bracket_on_a_page_opens_the_drawer_in_narrow_and_focuses_the_panel_in_wide() {
+    let mut narrow = new_app();
+    open_playlists(&mut narrow);
+    press_char(&mut narrow, ']');
+    assert!(narrow.queue_open, "narrow: the drawer opens over the page");
+    assert_eq!(narrow.focus, Focus::Queue);
+    assert_eq!(narrow.page, Page::Playlists);
+
+    let mut wide = app_drawn_at(120, 40);
+    open_playlists(&mut wide);
+    press_char(&mut wide, ']');
+    assert!(wide.queue_open, "wide: the panel shows the queue");
+    assert_eq!(wide.focus, Focus::Queue);
+    assert_eq!(wide.page, Page::Playlists);
+}
+
+#[test]
+fn tab_does_not_cycle_library_columns() {
+    // h and l move columns; Tab leaves the column where it is and changes area.
+    let mut app = app_with_library_rows();
+    press_char(&mut app, 'l');
+    assert_eq!(app.library.column_focus(), ColumnFocus::Albums);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.library.column_focus(), ColumnFocus::Albums);
+    assert_eq!(app.focus, Focus::Sidebar);
 }

@@ -660,7 +660,6 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(LIBRARY_G, "Enter", "open / expand, or play track")),
     // Space plays or pauses; in a tree it expands or collapses a parent first.
     ent(TREE, ch(' '), Action::PlayPause, None, row(LIBRARY_G, "Space / o", "expand or collapse (tree)")),
-    ent(LIB, key(KeyCode::Tab), Action::FocusNext, None, row(LIBRARY_G, "Tab / Shift-Tab", "next / previous column")),
     ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(LIBRARY_G, "a", "add marked tracks, or the selection")),
     ent(TREE, ch('o'), Action::Expand, Some("o expand"), None),
     // Same key and action as the Playback `]` row; split so this hint sits before `P` in the footer.
@@ -689,8 +688,8 @@ pub const TABLE: &[Entry] = &[
     ent(NO_DEVICES_RADIO, ch('r'), Action::ReloadList, None, row(PLAYBACK_G, "r", "reload list")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
     ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
-    ent(TAB_FOCUS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next column, or library ↔ queue")),
-    ent(TAB_FOCUS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous column / queue focus")),
+    ent(TAB_FOCUS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next area: sidebar, main, queue")),
+    ent(TAB_FOCUS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous area")),
     // Some terminals send BackTab without the Shift flag.
     ent(TAB_FOCUS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
     ent(PAN_ARROWS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),

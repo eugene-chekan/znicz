@@ -855,8 +855,9 @@ fn library_fixture() -> (App, tempfile::TempDir) {
 }
 
 #[test]
-fn bracket_does_nothing_on_a_page_and_tab_moves_focus_to_the_sidebar() {
+fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
     for (width, height) in [(120, 40), (80, 24)] {
+        let wide = width >= 120;
         for (page_key, page) in [
             ('P', Page::Playlists),
             ('R', Page::Radio),
@@ -868,13 +869,19 @@ fn bracket_does_nothing_on_a_page_and_tab_moves_focus_to_the_sidebar() {
             press_char(&mut app, page_key);
             draw(&mut app, width, height);
             let at = format!("on {page:?} at {width}x{height}");
-            press(&mut app, KeyCode::Char(']'));
-            assert!(!app.queue_open, "] {at} opens no queue");
-            assert_eq!(app.focus, Focus::Library, "] {at} keeps the focus");
-            assert_eq!(app.page, page, "] {at} keeps the page");
+            // Devices has no `]` entry, so only Tab reaches the queue there.
+            if page != Page::Devices {
+                press(&mut app, KeyCode::Char(']'));
+                assert!(app.queue_open, "] {at} opens the queue");
+                assert_eq!(app.focus, Focus::Queue, "] {at} focuses the queue");
+                assert_eq!(app.page, page, "] {at} keeps the page");
+                press(&mut app, KeyCode::Char(']'));
+                assert!(!app.queue_open, "] {at} closes the queue");
+                assert_eq!(app.focus, Focus::Library, "] {at} returns to the main area");
+            }
             press(&mut app, KeyCode::Tab);
-            assert!(!app.queue_open, "Tab {at} opens no queue");
-            assert_eq!(app.focus, Focus::Sidebar, "Tab {at} moves to the sidebar");
+            let next = if wide { Focus::Queue } else { Focus::Sidebar };
+            assert_eq!(app.focus, next, "Tab {at}");
             assert_eq!(app.page, page, "Tab {at} keeps the page");
             press(&mut app, KeyCode::BackTab);
             assert_eq!(
@@ -883,48 +890,48 @@ fn bracket_does_nothing_on_a_page_and_tab_moves_focus_to_the_sidebar() {
                 "BackTab {at} returns to the page"
             );
         }
-        // Settings has the same keys: Tab and BackTab move focus, and `]` is inert.
+        // Settings has the same keys: `]` opens the queue and Tab moves focus.
         let (mut app, _dir) = fixture();
         draw(&mut app, width, height);
         press_char(&mut app, 'S');
         draw(&mut app, width, height);
         press(&mut app, KeyCode::Char(']'));
         assert!(
-            !app.queue_open,
-            "] opens no queue on Settings at {width}x{height}"
+            app.queue_open,
+            "] opens the queue on Settings at {width}x{height}"
         );
-        assert_eq!(app.focus, Focus::Library);
+        assert_eq!(app.focus, Focus::Queue);
         assert_eq!(app.page, Page::Settings);
+        press(&mut app, KeyCode::Char(']'));
+        assert_eq!(app.focus, Focus::Library);
         press(&mut app, KeyCode::Tab);
-        assert_eq!(app.focus, Focus::Sidebar);
+        assert_eq!(app.focus, if wide { Focus::Queue } else { Focus::Sidebar });
         assert_eq!(app.page, Page::Settings);
     }
 }
 
 #[test]
-fn queue_keys_do_nothing_on_a_page() {
-    for page_key in ['P', 'R', ',', 'M'] {
+fn queue_keys_act_on_the_queue_from_a_page() {
+    for page_key in ['P', 'R', 'M'] {
         let (mut app, _dir) = fixture();
         queue_three(&mut app);
         press_char(&mut app, page_key);
         let page = app.page;
-        let cursor = app.queue_cursor.selected(3);
-        for key in [KeyCode::Char('C'), KeyCode::Char('j'), KeyCode::Delete] {
-            press(&mut app, key);
-        }
-        let at = format!("{page:?}");
-        assert_eq!(app.state().queue.len(), 3, "{at}: the queue keeps its rows");
+        press_char(&mut app, ']');
+        assert_eq!(app.focus, Focus::Queue, "{page:?}: ] focuses the queue");
+        press(&mut app, KeyCode::Down);
+        press(&mut app, KeyCode::Delete);
         assert_eq!(
-            app.queue_cursor.selected(3),
-            cursor,
-            "{at}: the queue cursor stays"
+            app.state().queue.len(),
+            2,
+            "{page:?}: Del removes the selected row"
         );
-        assert_eq!(app.page, page, "{at}: the page stays");
+        assert_eq!(app.page, page, "{page:?}: the page stays");
     }
 }
 
 #[test]
-fn a_click_on_a_queue_row_does_nothing_on_a_page() {
+fn a_click_on_a_queue_row_focuses_it_on_a_page() {
     let (mut app, dir) = fixture();
     save_stations(
         &dir.path().join("stations.toml"),
@@ -936,11 +943,15 @@ fn a_click_on_a_queue_row_does_nothing_on_a_page() {
     draw(&mut app, 120, 40);
     let queue = app.hits.queue.expect("the panel shows the queue");
     let station_before = app.station_cursor.selected(3);
-    let cursor_before = app.queue_cursor.selected(3);
-    app.on_mouse(click(queue.inner.x + 1, queue.inner.y + 1));
-    assert_eq!(app.queue_cursor.selected(3), cursor_before);
-    assert_eq!(app.focus, Focus::Library);
+    app.on_mouse(click(queue.inner.x + 1, queue.inner.y + 2));
+    assert_eq!(
+        app.focus,
+        Focus::Queue,
+        "a queue row click focuses the queue"
+    );
+    assert_eq!(app.queue_cursor.selected(3), Some(2));
     assert_eq!(app.station_cursor.selected(3), station_before);
+    assert_eq!(app.page, Page::Radio);
 }
 
 #[test]

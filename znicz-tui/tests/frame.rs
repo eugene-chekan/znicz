@@ -350,13 +350,13 @@ fn a_long_title_in_the_panel_is_cut_at_the_panel_edge() {
 }
 
 #[test]
-fn tab_away_from_the_panel_queue_in_wide_reconciles_queue_open() {
+fn tab_away_from_the_panel_queue_in_wide_goes_to_the_sidebar() {
     let mut app = library_app();
     draw(&mut app, 120, 40);
     press(&mut app, crossterm::event::KeyCode::Char(']'));
     press(&mut app, crossterm::event::KeyCode::Tab);
     let buf = draw(&mut app, 120, 40);
-    assert_eq!(app.focus, Focus::Library);
+    assert_eq!(app.focus, Focus::Sidebar);
     assert!(!app.queue_open);
     assert!(
         column_of(&buf, 1, "Artists").is_some_and(|x| (20..80).contains(&x)),
@@ -365,7 +365,7 @@ fn tab_away_from_the_panel_queue_in_wide_reconciles_queue_open() {
 }
 
 #[test]
-fn tab_in_wide_moves_to_the_sidebar_and_never_reaches_the_closed_queue() {
+fn tab_in_wide_moves_focus_to_the_panel_queue() {
     let mut app = library_app();
     app.tui.library_layout = znicz_tui::LibraryLayout::Tree;
     draw(&mut app, 120, 40);
@@ -373,20 +373,23 @@ fn tab_in_wide_moves_to_the_sidebar_and_never_reaches_the_closed_queue() {
     draw(&mut app, 120, 40);
     assert_eq!(
         app.focus,
-        Focus::Sidebar,
-        "Tab reaches the sidebar, not the closed queue"
+        Focus::Queue,
+        "Tab from main reaches the panel's queue"
     );
-    assert!(!app.queue_open);
+    assert!(app.queue_open);
 
-    press(&mut app, crossterm::event::KeyCode::Char(']'));
-    assert_eq!(app.focus, Focus::Queue);
+    press(&mut app, crossterm::event::KeyCode::Tab);
+    draw(&mut app, 120, 40);
+    assert_eq!(app.focus, Focus::Sidebar);
+    assert!(
+        !app.queue_open,
+        "leaving the panel's queue closes it in wide"
+    );
+
     press(&mut app, crossterm::event::KeyCode::Tab);
     draw(&mut app, 120, 40);
     assert_eq!(app.focus, Focus::Library);
-    assert!(
-        !app.queue_open,
-        "Tab away from the panel queue clears queue_open"
-    );
+    assert!(!app.queue_open);
 }
 
 #[test]

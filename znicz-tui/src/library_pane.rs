@@ -303,15 +303,6 @@ impl LibraryPane {
         self.h_offset = 0;
     }
 
-    pub fn cycle_column(&mut self, forward: bool) {
-        self.column_focus = if forward {
-            self.column_focus.next()
-        } else {
-            self.column_focus.prev()
-        };
-        self.h_offset = 0;
-    }
-
     /// Number of rows on the focused list for the active layout.
     pub fn len(&self, strip_inner: usize) -> usize {
         match self.mode {
