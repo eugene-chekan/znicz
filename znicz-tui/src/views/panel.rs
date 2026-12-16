@@ -22,7 +22,6 @@ pub fn render(
     state: &PlayerState,
     cover: Option<(Rect, Option<&CoverKey>)>,
 ) {
-    let focused = app.focus == Focus::Queue;
     if let Some(area) = layout.panel_now_playing {
         let text = match cover {
             Some((cover_area, key)) => {
@@ -39,29 +38,38 @@ pub fn render(
         now_playing::render_now_playing_block(frame, text, app, &model);
     }
 
-    // Spotify mode shows Spotify's queue, which has no stats to compute.
-    if app.in_spotify_mode() {
-        if let Some(row) = layout.panel_title {
-            chrome::divider_title(frame.buffer_mut(), row, "Spotify queue", focused);
-        }
-        if let Some(area) = layout.panel_queue {
-            spotify::render_queue(frame, area, app);
-        }
-        return;
-    }
-
-    let stats = app.queue_stats(state);
-    if let Some(row) = layout.panel_title {
-        let title = queue_title(state.queue.len(), &stats);
-        chrome::divider_title(frame.buffer_mut(), row, &title, focused);
-    }
-    let Some(area) = layout.panel_queue else {
+    let (Some(title_row), Some(queue_rect)) = (layout.panel_title, layout.panel_queue) else {
         return;
     };
-    app.queue_title_slot = queue::title_slot(&stats, state.queue.len(), usize::from(area.width));
+    render_queue_column(frame, title_row, queue_rect, app, state);
+    if !app.in_spotify_mode() {
+        draw_message(frame, queue_rect, app);
+    }
+}
+
+/// The queue column: its `Queue · N · total` divider on `title_row`, then the queue's rows
+/// in `queue_rect`. Spotify mode shows Spotify's queue under `Spotify queue`, which has no
+/// stats to compute. Shared by the wide Browse panel and the Stage queue column.
+pub(crate) fn render_queue_column(
+    frame: &mut Frame,
+    title_row: Rect,
+    queue_rect: Rect,
+    app: &mut App,
+    state: &PlayerState,
+) {
+    let focused = app.focus == Focus::Queue;
+    if app.in_spotify_mode() {
+        chrome::divider_title(frame.buffer_mut(), title_row, "Spotify queue", focused);
+        spotify::render_queue(frame, queue_rect, app);
+        return;
+    }
+    let stats = app.queue_stats(state);
+    let title = queue_title(state.queue.len(), &stats);
+    chrome::divider_title(frame.buffer_mut(), title_row, &title, focused);
+    app.queue_title_slot =
+        queue::title_slot(&stats, state.queue.len(), usize::from(queue_rect.width));
     app.clamp_queue_pan(state);
-    queue::render_body(frame, area, app, state, focused);
-    draw_message(frame, area, app);
+    queue::render_body(frame, queue_rect, app, state, focused);
 }
 
 /// The transport the panel and the narrow bar show: Spotify's in Spotify mode, else Znicz's.

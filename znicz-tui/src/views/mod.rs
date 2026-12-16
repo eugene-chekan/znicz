@@ -151,19 +151,37 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     let cover_on_screen: bool;
     let main_title = if stage {
         // Stage keeps the cover it showed before a queue or a modal covered it.
-        let stage_cover = stage::stage_layout_for(list, app, app.shown_tui()).cover;
-        let covered = app.modal != Modal::None
-            || match crate::layout::drawer(list, app.queue_open) {
+        let stage_cover =
+            stage::stage_layout_for(stage::stage_body(list), app, app.shown_tui()).cover;
+        // The queue covers the cover only as a narrow drawer; the wide column sits beside it.
+        let queue_rect = if layout.shape == crate::layout::FrameShape::Narrow {
+            match crate::layout::drawer(list, app.queue_open) {
                 crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect) => {
-                    stage_cover.is_some_and(|cover| cover.intersects(rect))
+                    Some(rect)
                 }
-                crate::layout::Drawer::Closed => false,
-            };
+                crate::layout::Drawer::Closed => None,
+            }
+        } else {
+            layout.panel
+        };
+        let covered = app.modal != Modal::None
+            || queue_rect.is_some_and(|rect| stage_cover.is_some_and(|c| c.intersects(rect)));
         app.stage_frozen = frozen_after(covered, app.stage_frozen, app.tui);
         cover_on_screen = stage_cover.is_some();
         let model = stage::model_for(app, state);
         stage::render(frame, list, app, &model);
+        if let (Some(title_row), Some(queue_rect)) = (layout.panel_title, layout.panel_queue) {
+            panel::render_queue_column(frame, title_row, queue_rect, app, state);
+        }
         if let Some(message_row) = layout.message_row {
+            // The queue column's divider runs through the message row, so the text stops short of it.
+            let message_row = match layout.panel {
+                Some(panel) => Rect {
+                    width: panel.x.saturating_sub(message_row.x),
+                    ..message_row
+                },
+                None => message_row,
+            };
             let scanning = app.library_status.scanning.clone();
             frame.render_widget(
                 Paragraph::new(now_playing::message_line(
@@ -212,9 +230,9 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     }
     app.cover_on_screen_last_frame = cover_on_screen;
 
-    // The drawer is drawn over the main area in the narrow shape; Stage keeps its own queue
-    // drawer at every width.
-    let drawer_here = stage || layout.shape == crate::layout::FrameShape::Narrow;
+    // The drawer is drawn over the main area (or the Stage area) in the narrow shape only;
+    // the wide shape's queue is a column.
+    let drawer_here = layout.shape == crate::layout::FrameShape::Narrow;
     match crate::layout::drawer(list, app.queue_open) {
         crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect)
             if drawer_here =>
@@ -314,6 +332,14 @@ fn draw_dividers(buf: &mut Buffer, area: Rect, layout: &crate::layout::FrameLayo
             let glyph = junction_glyph(&chrome, true, false, true, true);
             buf.set_string(x, rows.bottom(), glyph, style);
         }
+    }
+    // Stage's queue column runs down through the message row and closes on the bottom edge.
+    if layout.stage.is_some()
+        && let (Some(panel), Some(message_row)) = (layout.panel, layout.message_row)
+    {
+        buf.set_string(panel.x, message_row.y, set.vertical, style);
+        let glyph = junction_glyph(&chrome, true, false, true, true);
+        buf.set_string(panel.x, layout.bottom_edge.y, glyph, style);
     }
 }
 

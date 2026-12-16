@@ -124,6 +124,7 @@ fn stage_draws_at_every_size() {
     for &(w, h) in &[
         (80u16, 24u16),
         (120, 40),
+        (48, 14),
         (60, 18),
         (40, 12),
         (30, 8),
@@ -241,4 +242,64 @@ fn clicking_the_right_edge_on_stage_does_not_open_the_queue() {
         modifiers: KeyModifiers::NONE,
     });
     assert!(!app.queue_open);
+}
+
+fn queued_and_playing(app: &mut App, names: &[&str]) -> PlayerState {
+    use znicz_core::{Command, QueueItem};
+    let items: Vec<QueueItem> = names
+        .iter()
+        .map(|name| QueueItem::file(format!("/music/{name}.flac")))
+        .collect();
+    app.player
+        .send_blocking(Command::QueueAdd(items))
+        .expect("queue add");
+    let mut state = app.state();
+    let playing = playing();
+    state.status = playing.status;
+    state.current_track = playing.current_track;
+    state.output = playing.output;
+    state.device_name = playing.device_name;
+    state
+}
+
+fn column_of(screen: &str, y: usize, text: &str) -> Option<usize> {
+    let row = screen.lines().nth(y)?;
+    let byte = row.find(text)?;
+    Some(row[..byte].chars().count())
+}
+
+#[test]
+fn stage_at_120x40_has_no_sidebar_and_no_main_area() {
+    let mut app = app_with_library_rows();
+    press(&mut app, 'v');
+    let screen = draw_with(&mut app, &playing(), 120, 40);
+    assert!(!screen.contains("Library"), "{screen}");
+    assert!(!screen.contains("znicz"), "{screen}");
+    let title = column_of(&screen, 1, "Now playing").expect("the Stage title");
+    assert!(title >= 1, "{screen}");
+}
+
+#[test]
+fn stage_with_the_queue_shows_it_in_the_right_part() {
+    let mut app = app();
+    press(&mut app, 'v');
+    press(&mut app, ']');
+    let state = queued_and_playing(&mut app, &["q1", "q2", "q3", "q4"]);
+    let screen = draw_with(&mut app, &state, 120, 40);
+    let queue = column_of(&screen, 1, "Queue · 4").expect("the queue title in row 1");
+    assert!(queue >= 81, "the queue is in the right part, at {queue}");
+    let details = column_of(&screen, 2, "Sour Times").expect("the Stage title");
+    assert!(details < 80, "the Stage details stay left, at {details}");
+}
+
+#[test]
+fn stage_at_48x14_is_the_panel_with_a_message_row() {
+    let mut app = app();
+    app.toasts.info("saved the queue");
+    press(&mut app, 'v');
+    let screen = draw_with(&mut app, &playing(), 48, 14);
+    let message = screen.lines().nth(12).expect("row 12");
+    assert!(message.contains("saved the queue"), "{screen}");
+    let footer = screen.lines().nth(13).expect("row 13");
+    assert!(footer.contains("Space pause"), "{screen}");
 }

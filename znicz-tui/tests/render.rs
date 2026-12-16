@@ -122,15 +122,17 @@ fn the_cover_slot_is_fully_painted_when_nothing_is_playing() {
         .draw(|frame| views::render(frame, &mut app, &state))
         .expect("draw");
     let buf = terminal.backend().buffer();
+    // Stage's area is the body above the message row (1,1,78,21); its cover sits under the
+    // `Now playing` title row, so the cover's area is the rest of it.
     let cover = znicz_tui::layout::stage_layout(
-        ratatui::layout::Rect::new(0, 0, 80, 22),
+        ratatui::layout::Rect::new(1, 2, 78, 20),
         10,
         20,
         true,
         znicz_tui::CoverSize::P100,
     )
     .cover
-    .expect("a cover at 80x22");
+    .expect("a cover in the Stage body");
     let mut painted = 0u16;
     for y in cover.y..cover.y + cover.height {
         for x in cover.x..cover.x + cover.width {

@@ -1171,12 +1171,11 @@ impl App {
         }
     }
 
-    /// Whether a queue drawer is drawn over the view this frame: Stage's queue at any width,
-    /// the narrow shape's drawer over the main area. In the wide Browse shape the queue is
-    /// the panel, which covers nothing, so focusing it is not an overlay closing.
+    /// Whether a queue drawer is drawn over the view this frame: the narrow shape's drawer,
+    /// over the main area or Stage. In the wide shape the queue is a column (the panel, or
+    /// Stage's right column), which covers nothing, so focusing it is not an overlay closing.
     pub(crate) fn queue_drawer_drawn(&self) -> bool {
-        self.queue_open
-            && (self.view == View::Stage || self.frame_shape != Some(layout::FrameShape::Wide))
+        self.queue_open && self.frame_shape != Some(layout::FrameShape::Wide)
     }
 
     fn run_loop(&mut self, terminal: &mut ratatui::DefaultTerminal) -> color_eyre::Result<()> {
@@ -3417,7 +3416,10 @@ mod tests {
         app.view = View::Browse;
         assert!(!app.overlays().drawer, "the wide panel is not a drawer");
         app.view = View::Stage;
-        assert!(app.overlays().drawer, "Stage draws its queue drawer");
+        assert!(
+            !app.overlays().drawer,
+            "Stage's wide queue is a column, not a drawer"
+        );
         app.view = View::Browse;
         app.frame_shape = Some(layout::FrameShape::Narrow);
         assert!(

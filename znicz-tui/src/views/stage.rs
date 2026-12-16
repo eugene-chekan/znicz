@@ -11,20 +11,36 @@ use ratatui_image::picker::Picker;
 use ratatui_image::{Resize, StatefulImage};
 use znicz_core::{PlaybackStatus, PlayerState, RepeatMode, TrackInfo};
 
-use crate::app::{App, repeat_label};
+use crate::app::{App, Focus, repeat_label};
 use crate::cover::{CoverKey, CoverReady};
 use crate::format;
 use crate::stage_model::{SeekModel, StageModel, Tone, VolumeModel};
 use crate::theme;
 use crate::tui_config::{CoverProtocol, IconSet};
+use crate::views::chrome;
 
 /// Column where signal values start (`  file    …`).
 const LABEL: usize = 10;
 
+/// Stage's area under its `Now playing` title row.
+pub(crate) fn stage_body(area: Rect) -> Rect {
+    let title_h = area.height.min(1);
+    Rect {
+        y: area.y + title_h,
+        height: area.height - title_h,
+        ..area
+    }
+}
+
+/// Draws the Stage in `area`: the `Now playing` title row, then the cover and details below it.
 pub fn render(frame: &mut Frame, area: Rect, app: &mut App, model: &StageModel) {
     if area.width == 0 || area.height == 0 {
         return;
     }
+    let focused = !(app.queue_open && app.focus == Focus::Queue);
+    let title_row = Rect { height: 1, ..area };
+    chrome::divider_title(frame.buffer_mut(), title_row, "Now playing", focused);
+    let area = stage_body(area);
     let layout = stage_layout_for(area, app, app.shown_tui());
     if let Some(cover) = layout.cover {
         render_cover(frame, cover, app, model.cover.as_ref());
@@ -772,70 +788,70 @@ pub(crate) mod tests {
     }
 
     const GOLDEN_WIDE_FILE: &[&str] = &[
-        "                                                  Sour Times                                        ",
-        "                      ▄▄▄                         Portishead                                        ",
-        "                      ▄▄▄▄▄                       Dummy · 1994 · track 3                            ",
-        "                      ▄▄ ▄▄▄▄                                                                       ",
-        "                    ▄▄▄    ▄▄▄                    ▶ ━━━━━━━━━━━━──────────────────────── 1:23 / 4:11",
-        "                   ▄▄▄      ▄▄▄                   ◢ ███████▁▁▁  70%                                 ",
-        "                  ▄▄▄ ▀▀▀▀▀  ▄▄                                                                     ",
-        "                 ▄▄▄  ▄  ▀▀▀▀ ▄▄                  Signal                                            ",
-        "            ▄▄▄▄▄▄▀     ▄▄▄▄▄ ▀▄▄▄▄▄▄               file    FLAC 96 kHz 24-bit 2882 kbps stereo     ",
-        "           ▄▄▀▀▀▀▀▀▀  ▄▄▄▄   ▀▀▀▀▀▀▀▄▄              device  Topping E30 II · 48 kHz stereo f32      ",
-        "           ▀▀▀▄▄▄▄▄▄▀▀▀▀▀▀▀▀▀▄▄▄▄▄▄▀▀▀              path    ▲ resampled                             ",
-        "           ▀▀▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▀▀                      file 96 kHz stereo → device 48 kHz ster…",
-        "           ▀▀▄ ▄▄▄▄▄▄▄▄▄▀▄▄▄▄▄▄▄▄▄ ▄▀▀                                                              ",
-        "            ▀▄▄▄▄▄     ▄▄▄     ▄▄▄▄▄▀                                                               ",
-        "            ▀▄▀▀                 ▀▀▄▀                                                               ",
-        "            ▀▀▄▀                 ▀▄▀▀                                                               ",
-        "             ▀▄▀▀               ▀▀▄▀▀                                                               ",
-        "             ▀▄▀▀               ▀▀▄▀                                                                ",
-        "             ▀▀▄▀▀             ▀▀▄▀▀                                                                ",
-        "             ▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀                                                                ",
-        "              ▀▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▀                                                                 ",
-        "              ▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀▀                                                                 ",
-        "                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                   ",
+        "─ Now playing ──────────────────────────────────────────────────────────────────────────────────────",
+        "                                                Sour Times                                          ",
+        "                     ▄▄▄                        Portishead                                          ",
+        "                     ▄▄▄▄▄                      Dummy · 1994 · track 3                              ",
+        "                    ▄▄▄ ▄▄▄▄                                                                        ",
+        "                   ▄▄▄    ▄▄▄                   ▶ ━━━━━━━━━━━━╾───────────────────────── 1:23 / 4:11",
+        "                  ▄▄▄▀▀▀   ▄▄▄                  ◢ ███████▁▁▁  70%                                   ",
+        "                 ▄▄▄ ▀▀▀▀▀▀ ▄▄                                                                      ",
+        "                ▄▄▄  ▄  ▀▀▀▀ ▄▄                 Signal                                              ",
+        "           ▄▄▄▄▄▄▀   ▄▄▄▄▄▄  ▀▄▄▄▄▄▄              file    FLAC 96 kHz 24-bit 2882 kbps stereo       ",
+        "          ▄▄▄▄▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▄▄▄▄             device  Topping E30 II · 48 kHz stereo f32        ",
+        "          ▀▀▀▀▀▀▀▀▄▄▄▄▄▄▄▄▄▄▄▀▀▀▀▀▀▀▀             path    ▲ resampled                               ",
+        "           ▀▄▄    ▄▄▀▀▀▀▀▀▀▄▄▄   ▄▄▀                      file 96 kHz stereo → device 48 kHz stereo ",
+        "           ▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀                                                                ",
+        "           ▀▀▄▀       ▄▄▄       ▀▄▀▀                                                                ",
+        "            ▀▄▀▀               ▀▀▄▀                                                                 ",
+        "            ▀▄▀▀               ▀▀▄▀                                                                 ",
+        "            ▀▀▄▀               ▀▄▀▀                                                                 ",
+        "            ▀▀▄▀               ▀▄▀▀                                                                 ",
+        "             ▀▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▀                                                                  ",
+        "             ▀▀▀▀▀▀▀▄▄▄▄▄▄▄▀▀▀▀▀▀▀                                                                  ",
+        "             ▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀▀                                                                  ",
+        "               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                    ",
         "                                                                                                    ",
     ];
     const GOLDEN_WIDE_BIT_PERFECT: &[&str] = &[
-        "                                                  Sour Times                                        ",
-        "                      ▄▄▄                         Portishead                                        ",
-        "                      ▄▄▄▄▄                       Dummy · 1994 · track 3                            ",
-        "                      ▄▄ ▄▄▄▄                                                                       ",
-        "                    ▄▄▄    ▄▄▄                    ▶ ━━━━━━━━━━━━──────────────────────── 1:23 / 4:11",
-        "                   ▄▄▄      ▄▄▄                   ◢ ███████▁▁▁  70%                                 ",
-        "                  ▄▄▄ ▀▀▀▀▀  ▄▄                                                                     ",
-        "                 ▄▄▄  ▄  ▀▀▀▀ ▄▄                  Signal                                            ",
-        "            ▄▄▄▄▄▄▀     ▄▄▄▄▄ ▀▄▄▄▄▄▄               file    FLAC 96 kHz 24-bit 2882 kbps stereo     ",
-        "           ▄▄▀▀▀▀▀▀▀  ▄▄▄▄   ▀▀▀▀▀▀▀▄▄              device  Topping E30 II · 96 kHz stereo f32      ",
-        "           ▀▀▀▄▄▄▄▄▄▀▀▀▀▀▀▀▀▀▄▄▄▄▄▄▀▀▀              path    ● bit perfect                           ",
-        "           ▀▀▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▀▀                      the device took the file's own rate and…",
-        "           ▀▀▄ ▄▄▄▄▄▄▄▄▄▀▄▄▄▄▄▄▄▄▄ ▄▀▀                                                              ",
-        "            ▀▄▄▄▄▄     ▄▄▄     ▄▄▄▄▄▀                                                               ",
-        "            ▀▄▀▀                 ▀▀▄▀                                                               ",
-        "            ▀▀▄▀                 ▀▄▀▀                                                               ",
-        "             ▀▄▀▀               ▀▀▄▀▀                                                               ",
-        "             ▀▄▀▀               ▀▀▄▀                                                                ",
-        "             ▀▀▄▀▀             ▀▀▄▀▀                                                                ",
-        "             ▀▀▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▀▀                                                                ",
-        "              ▀▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▀                                                                 ",
-        "              ▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀▀                                                                 ",
-        "                ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                   ",
+        "─ Now playing ──────────────────────────────────────────────────────────────────────────────────────",
+        "                                                Sour Times                                          ",
+        "                     ▄▄▄                        Portishead                                          ",
+        "                     ▄▄▄▄▄                      Dummy · 1994 · track 3                              ",
+        "                    ▄▄▄ ▄▄▄▄                                                                        ",
+        "                   ▄▄▄    ▄▄▄                   ▶ ━━━━━━━━━━━━╾───────────────────────── 1:23 / 4:11",
+        "                  ▄▄▄▀▀▀   ▄▄▄                  ◢ ███████▁▁▁  70%                                   ",
+        "                 ▄▄▄ ▀▀▀▀▀▀ ▄▄                                                                      ",
+        "                ▄▄▄  ▄  ▀▀▀▀ ▄▄                 Signal                                              ",
+        "           ▄▄▄▄▄▄▀   ▄▄▄▄▄▄  ▀▄▄▄▄▄▄              file    FLAC 96 kHz 24-bit 2882 kbps stereo       ",
+        "          ▄▄▄▄▄▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▄▄▄▄▄             device  Topping E30 II · 96 kHz stereo f32        ",
+        "          ▀▀▀▀▀▀▀▀▄▄▄▄▄▄▄▄▄▄▄▀▀▀▀▀▀▀▀             path    ● bit perfect                             ",
+        "           ▀▄▄    ▄▄▀▀▀▀▀▀▀▄▄▄   ▄▄▀                      the device took the file's own rate and c…",
+        "           ▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀                                                                ",
+        "           ▀▀▄▀       ▄▄▄       ▀▄▀▀                                                                ",
+        "            ▀▄▀▀               ▀▀▄▀                                                                 ",
+        "            ▀▄▀▀               ▀▀▄▀                                                                 ",
+        "            ▀▀▄▀               ▀▄▀▀                                                                 ",
+        "            ▀▀▄▀               ▀▄▀▀                                                                 ",
+        "             ▀▄▄▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▄▄▀                                                                  ",
+        "             ▀▀▀▀▀▀▀▄▄▄▄▄▄▄▀▀▀▀▀▀▀                                                                  ",
+        "             ▀▀▀▄▄▄▄▄▄▄▄▄▄▄▄▄▄▄▀▀▀                                                                  ",
+        "               ▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀                                                                    ",
         "                                                                                                    ",
     ];
     const GOLDEN_NARROW_FILE: &[&str] = &[
-        "           ▄▄                                   ",
-        "           ▄▄▄▄                                 ",
-        "         ▄▄▄▀▄▄▄                                ",
-        "        ▄▄▄▀▀▀▀▄▄                               ",
-        "     ▄▄▄▀▀▀▄▄▄▄▀▀▄▄▄                            ",
-        "     ▀▀▀▀▀▀▄▄▄▀▀▀▀▀▀                            ",
-        "      ▀▄▄▄▄▄▄▄▄▄▄▄▀▀                            ",
-        "      ▀▀▀   ▄   ▀▀▀                             ",
-        "      ▀▀▀       ▀▀▀                             ",
-        "      ▀▄▀▀▀▀▀▀▀▀▀▄▀                             ",
-        "       ▀▄▄▀▀▀▀▀▄▄▀                              ",
-        "        ▀▀▀▀▀▀▀▀▀                               ",
+        "─ Now playing ──────────────────────────────────",
+        "          ▄▄▄                                   ",
+        "         ▄▄▄▄▄                                  ",
+        "        ▄▄▄▀▄▄▄                                 ",
+        "      ▄▄▄▄▀▀▀▀▄▄▄                               ",
+        "     ▄▄ ▀▀▀▄▀▀▀▄▄▄                              ",
+        "     ▀▄▀▄▄▀▀▀▄▄▀▄▀                              ",
+        "     ▀▄▄▄▄▄▄▄▄▄▄▄▀                              ",
+        "     ▀▀▀       ▀▀▀                              ",
+        "      ▀▀▀▀▀▀▀▀▀▀▀                               ",
+        "      ▀▀▀▀▀▀▀▀▀▀▀                               ",
+        "       ▀▀▀▀▀▀▀▀▀                                ",
         "                                                ",
         " Sour Times                                     ",
         " Portishead                                     ",
@@ -850,6 +866,7 @@ pub(crate) mod tests {
         "   path    ▲ resampled                          ",
     ];
     const GOLDEN_NO_COVER: &[&str] = &[
+        "─ Now playing ──────────────────────────────────────────────────────────────────────────────────────",
         "                                                                                                    ",
         "          Sour Times                                                                                ",
         "          Portishead                                                                                ",
@@ -873,9 +890,9 @@ pub(crate) mod tests {
         "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
-        "                                                                                                    ",
     ];
     const GOLDEN_STREAM: &[&str] = &[
+        "─ Now playing ──────────────────────────────────────────────────────────────────────────────────────",
         "                                                                                                    ",
         "          Artist - Song                                                                             ",
         "          Jazz Radio                                                                                ",
@@ -899,14 +916,13 @@ pub(crate) mod tests {
         "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
-        "                                                                                                    ",
     ];
     const GOLDEN_NOTHING_PLAYING: &[&str] = &[
+        "─ Now playing ──────────────────────────────────────────────────────────────────────────────────────",
         "                                                                                                    ",
         "          Nothing playing                                                                           ",
         "                                                                                                    ",
         "          Enter a track in Browse (v) to start                                                      ",
-        "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
@@ -1025,6 +1041,7 @@ pub(crate) mod tests {
     }
 
     const GOLDEN_SPOTIFY_WIDE: &[&str] = &[
+        "─ Now playing ──────────────────────────────────────────────────────────────────────────────────────",
         "                                                                                                    ",
         "          So What                                                                                   ",
         "          Miles Davis                                                                               ",
@@ -1048,9 +1065,9 @@ pub(crate) mod tests {
         "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
-        "                                                                                                    ",
     ];
     const GOLDEN_SPOTIFY_NARROW: &[&str] = &[
+        "─ Now playing ──────────────────────────────────",
         "                                                ",
         " So What                                        ",
         " Miles Davis                                    ",
@@ -1074,14 +1091,13 @@ pub(crate) mod tests {
         "                                                ",
         "                                                ",
         "                                                ",
-        "                                                ",
     ];
     const GOLDEN_SPOTIFY_NOTHING: &[&str] = &[
+        "─ Now playing ──────────────────────────────────────────────────────────────────────────────────────",
         "                                                                                                    ",
         "          Nothing playing on Spotify                                                                ",
         "                                                                                                    ",
         "          / search · O znicz                                                                        ",
-        "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
