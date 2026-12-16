@@ -385,10 +385,13 @@ pub struct App {
     /// The queue revision `queue_marks` were made at; a new revision clears them.
     pub(crate) queue_marks_revision: u64,
     pub hits: HitMap,
-    /// The cover settings the Stage shows while an overlay covers the cover:
-    /// changes (Settings, a new stream cover) wait until it closes, because a
+    /// The cover settings the Stage and the wide panel show while an overlay covers the
+    /// cover: changes (Settings, a new stream cover) wait until it closes, because a
     /// cover drawn again would paint over the overlay.
     pub(crate) stage_frozen: Option<TuiConfig>,
+    /// Whether the last frame drew a cover (Stage's, or the wide panel's), so a closing
+    /// overlay knows an image needs a full repaint.
+    pub(crate) cover_on_screen_last_frame: bool,
     pub devices: Vec<AudioDeviceInfo>,
     pub device_cursor: Cursor,
     /// Whether the Devices modal switches the output or picks the default.
@@ -842,6 +845,7 @@ impl App {
             queue_marks_revision: 0,
             hits: HitMap::default(),
             stage_frozen: None,
+            cover_on_screen_last_frame: false,
             devices: load_output_devices(),
             device_cursor: Cursor::new(),
             devices_mode: DevicesMode::Switch,
@@ -1210,7 +1214,11 @@ impl App {
                     }
                 }
                 let overlays_after = self.overlays();
-                if needs_full_redraw(self.view, overlays_before, overlays_after) {
+                if needs_full_redraw(
+                    self.cover_on_screen_last_frame,
+                    overlays_before,
+                    overlays_after,
+                ) {
                     if cover_needs_retransmit(self.picker.as_ref().map(|p| p.protocol_type())) {
                         self.cover_draw_key = None;
                     }
@@ -3233,12 +3241,12 @@ pub(crate) struct Overlays {
     pub(crate) drawer: bool,
 }
 
-/// Kitty and Sixel images bypass ratatui's cell diff, so on Stage any overlay
-/// that goes away leaves its cells painted over the cover until a full repaint.
-pub(crate) fn needs_full_redraw(view: View, before: Overlays, after: Overlays) -> bool {
+/// Kitty and Sixel images bypass ratatui's cell diff, so on a frame with a cover any
+/// overlay that goes away leaves its cells painted over the cover until a full repaint.
+pub(crate) fn needs_full_redraw(cover_on_screen: bool, before: Overlays, after: Overlays) -> bool {
     let modal_closed = before.modal && !after.modal;
     let drawer_closed = before.drawer && !after.drawer;
-    view == View::Stage && (modal_closed || drawer_closed)
+    cover_on_screen && (modal_closed || drawer_closed)
 }
 
 /// After a full clear, Sixel and iTerm2 covers are re-sent from the encoded
@@ -3336,20 +3344,20 @@ mod tests {
             modal: true,
             drawer: true,
         };
-        assert!(needs_full_redraw(View::Stage, modal, none));
-        assert!(needs_full_redraw(View::Stage, drawer, none));
+        assert!(needs_full_redraw(true, modal, none));
+        assert!(needs_full_redraw(true, drawer, none));
         assert!(
-            needs_full_redraw(View::Stage, both, drawer),
+            needs_full_redraw(true, both, drawer),
             "modal closes, drawer stays"
         );
         assert!(
-            needs_full_redraw(View::Stage, both, modal),
+            needs_full_redraw(true, both, modal),
             "drawer closes, modal stays"
         );
-        assert!(!needs_full_redraw(View::Browse, both, none));
-        assert!(!needs_full_redraw(View::Stage, none, both));
-        assert!(!needs_full_redraw(View::Stage, both, both));
-        assert!(!needs_full_redraw(View::Stage, drawer, both));
+        assert!(!needs_full_redraw(false, both, none), "no cover on screen");
+        assert!(!needs_full_redraw(true, none, both));
+        assert!(!needs_full_redraw(true, both, both));
+        assert!(!needs_full_redraw(true, drawer, both));
     }
 
     #[test]

@@ -250,6 +250,19 @@ pub fn panel_cover_rows(panel_inner_width: u16, body_height: u16, font_w: u16, f
     rows.min(u32::from(body_height / 2)) as u16
 }
 
+/// The cover's cells at the top of the wide panel's now-playing rect: every row above the
+/// text, as wide as those rows are tall (in cells), never wider than the rect.
+pub fn panel_cover_area(now_playing: Rect, font_w: u16, font_h: u16) -> Rect {
+    let rows = now_playing.height.saturating_sub(PANEL_TEXT_ROWS);
+    let cols = u32::from(rows) * u32::from(font_h) / u32::from(font_w.max(1));
+    Rect {
+        x: now_playing.x,
+        y: now_playing.y,
+        width: cols.min(u32::from(now_playing.width)) as u16,
+        height: rows,
+    }
+}
+
 /// Stage needs this much room for the side-by-side layout.
 pub const STAGE_WIDE_MIN_W: u16 = 70;
 pub const STAGE_WIDE_MIN_H: u16 = 14;

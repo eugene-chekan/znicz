@@ -339,6 +339,15 @@ pub(crate) fn spotify_cover_ready(app: &mut App, url: &str) -> CoverReady {
     keep_previous(&mut app.last_stream_cover, SPOTIFY_COVER_SLOT, ready)
 }
 
+/// The font size covers are fitted to (halfblocks' default until a protocol is picked).
+pub(crate) fn cover_font(app: &mut App) -> (u16, u16) {
+    let font = app
+        .picker
+        .get_or_insert_with(Picker::halfblocks)
+        .font_size();
+    (font.width, font.height)
+}
+
 /// The Stage layout for the given cover settings.
 pub(crate) fn stage_layout_for(
     area: Rect,

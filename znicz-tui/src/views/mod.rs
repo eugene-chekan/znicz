@@ -28,6 +28,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use znicz_core::PlayerState;
 
+use crate::TuiConfig;
 use crate::app::{App, Modal};
 use crate::format;
 use crate::hit::HitMap;
@@ -53,14 +54,42 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     let stage = app.view == crate::app::View::Stage;
     // The shape's rules fix `queue_open` before the layout that depends on it.
     app.apply_shape(crate::layout::shape_for(area));
+    // The wide panel shows the cover above its text in Browse, when covers are on.
+    let panel_shows_cover = !stage
+        && crate::layout::shape_for(area) == crate::layout::FrameShape::Wide
+        && app.shown_tui().show_cover;
+    let panel_key = if panel_shows_cover {
+        stage::model_for(app, state).cover
+    } else {
+        None
+    };
+    let cover_rows = if panel_shows_cover {
+        let (font_w, font_h) = stage::cover_font(app);
+        crate::layout::panel_cover_rows(
+            (crate::layout::PANEL_WIDTH - 1).max(1),
+            area.height.saturating_sub(2),
+            font_w,
+            font_h,
+        )
+    } else {
+        0
+    };
     let layout = crate::layout::frame_layout(
         area,
         FrameInput {
             stage,
             queue_open: app.queue_open,
-            cover_rows: 0,
+            cover_rows,
         },
     );
+    let panel_cover_rect = match layout.panel_now_playing {
+        Some(now) if panel_shows_cover => {
+            let (font_w, font_h) = stage::cover_font(app);
+            let rect = crate::layout::panel_cover_area(now, font_w, font_h);
+            (rect.width > 0 && rect.height > 0).then_some(rect)
+        }
+        _ => None,
+    };
 
     // The list region: the main area in Browse, the Stage area in Stage.
     let list = if stage {
@@ -119,22 +148,19 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         sidebar::render(frame, inner, app);
     }
 
+    let cover_on_screen: bool;
     let main_title = if stage {
         // Stage keeps the cover it showed before a queue or a modal covered it.
+        let stage_cover = stage::stage_layout_for(list, app, app.shown_tui()).cover;
         let covered = app.modal != Modal::None
             || match crate::layout::drawer(list, app.queue_open) {
                 crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect) => {
-                    stage::stage_layout_for(list, app, app.shown_tui())
-                        .cover
-                        .is_some_and(|cover| cover.intersects(rect))
+                    stage_cover.is_some_and(|cover| cover.intersects(rect))
                 }
                 crate::layout::Drawer::Closed => false,
             };
-        app.stage_frozen = match (covered, app.stage_frozen) {
-            (true, Some(frozen)) => Some(frozen),
-            (true, None) => Some(app.tui),
-            (false, _) => None,
-        };
+        app.stage_frozen = frozen_after(covered, app.stage_frozen, app.tui);
+        cover_on_screen = stage_cover.is_some();
         let model = stage::model_for(app, state);
         stage::render(frame, list, app, &model);
         if let Some(message_row) = layout.message_row {
@@ -151,7 +177,11 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         }
         None
     } else {
-        app.stage_frozen = None;
+        // A modal covers the whole interior, so it covers the panel's cover as well.
+        let covered = app.modal != Modal::None
+            && panel_cover_rect.is_some_and(|cover| cover.intersects(modal_region));
+        app.stage_frozen = frozen_after(covered, app.stage_frozen, app.tui);
+        cover_on_screen = panel_cover_rect.is_some();
         app.title_slot = library::title_slot(
             &app.library,
             crate::layout::strip_inner(list, app.drawer_over_main()),
@@ -172,13 +202,15 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             now_playing::render_bar(frame, bar, app, &transport, bar.height >= 2);
         }
         if layout.shape == crate::layout::FrameShape::Wide {
-            panel::render(frame, &layout, app, state);
+            let cover = panel_cover_rect.map(|rect| (rect, panel_key.as_ref()));
+            panel::render(frame, &layout, app, state, cover);
         }
         Some(title)
     };
     if let Some(title) = main_title {
         draw_main_title(frame.buffer_mut(), layout.top_edge, list, &title);
     }
+    app.cover_on_screen_last_frame = cover_on_screen;
 
     // The drawer is drawn over the main area in the narrow shape; Stage keeps its own queue
     // drawer at every width.
@@ -215,6 +247,16 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         Modal::Settings => settings::render(frame, modal_region, app),
         Modal::SpotifyDevices => spotify::render_devices(frame, modal_region, app),
         Modal::None => {}
+    }
+}
+
+/// The freeze state for the next frame: a cover under an overlay keeps the settings it was
+/// drawn with (`App::stage_frozen`); otherwise nothing is frozen.
+fn frozen_after(covered: bool, frozen: Option<TuiConfig>, tui: TuiConfig) -> Option<TuiConfig> {
+    match (covered, frozen) {
+        (true, Some(frozen)) => Some(frozen),
+        (true, None) => Some(tui),
+        (false, _) => None,
     }
 }
 
@@ -400,6 +442,36 @@ pub(crate) fn title_width(area: Rect) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn draw_at_120x40(app: &mut App) {
+        let state = app.state();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).expect("terminal");
+        terminal
+            .draw(|frame| render(frame, app, &state))
+            .expect("draw");
+    }
+
+    #[test]
+    fn a_popup_over_the_panel_cover_freezes_it_until_it_closes() {
+        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
+        let mut app = App::new(player);
+        app.tui.show_cover = true;
+        draw_at_120x40(&mut app);
+        assert!(app.cover_on_screen_last_frame, "the panel draws its cover");
+        assert_eq!(app.stage_frozen, None);
+
+        app.modal = Modal::Help;
+        draw_at_120x40(&mut app);
+        assert!(
+            app.stage_frozen.is_some(),
+            "the popup covers the panel cover"
+        );
+
+        app.modal = Modal::None;
+        draw_at_120x40(&mut app);
+        assert_eq!(app.stage_frozen, None, "closing thaws the cover");
+    }
 
     #[test]
     fn a_short_breadcrumb_is_joined_whole() {

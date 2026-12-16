@@ -7,17 +7,36 @@ use ratatui::widgets::Paragraph;
 use znicz_core::PlayerState;
 
 use crate::app::{App, Focus};
+use crate::cover::CoverKey;
 use crate::format;
 use crate::layout::FrameLayout;
 use crate::stage_model::TransportModel;
-use crate::views::{chrome, now_playing, queue, spotify};
+use crate::views::{chrome, now_playing, queue, spotify, stage};
 
-/// Draws the panel's parts that `layout` gives room to.
-pub fn render(frame: &mut Frame, layout: &FrameLayout, app: &mut App, state: &PlayerState) {
+/// Draws the panel's parts that `layout` gives room to. `cover` is the rect the cover is
+/// drawn in, at the top of the now-playing rect, and the cover to draw there (`None` is the logo).
+pub fn render(
+    frame: &mut Frame,
+    layout: &FrameLayout,
+    app: &mut App,
+    state: &PlayerState,
+    cover: Option<(Rect, Option<&CoverKey>)>,
+) {
     let focused = app.focus == Focus::Queue;
     if let Some(area) = layout.panel_now_playing {
+        let text = match cover {
+            Some((cover_area, key)) => {
+                stage::render_cover(frame, cover_area, app, key);
+                Rect {
+                    y: area.y + cover_area.height,
+                    height: area.height.saturating_sub(cover_area.height),
+                    ..area
+                }
+            }
+            None => area,
+        };
         let model = transport_model(app, state);
-        now_playing::render_now_playing_block(frame, area, app, &model);
+        now_playing::render_now_playing_block(frame, text, app, &model);
     }
 
     // Spotify mode shows Spotify's queue, which has no stats to compute.

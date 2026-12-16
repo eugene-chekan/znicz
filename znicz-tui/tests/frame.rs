@@ -237,11 +237,13 @@ fn the_wide_panel_shows_the_now_playing_text_and_the_whole_queue() {
     let mut app = library_app();
     let state = queued_and_playing(&mut app, &["q1", "q2", "q3", "q4"], "So What");
     let buf = draw_state(&mut app, &state, 120, 40);
-    let title = column_of(&buf, 1, "So What").expect("the title on row 1");
+    // Under the cover (19 rows) and the five text rows, the queue divider comes next.
+    let top = 1 + panel_cover_rows_at_120x40();
+    let title = column_of(&buf, top, "So What").expect("the title under the cover");
     assert!(title >= 81, "the title sits in the panel, at {title}");
-    let divider = column_of(&buf, 6, "Queue · 4").expect("the queue divider on row 6");
+    let divider = column_of(&buf, top + 5, "Queue · 4").expect("the queue divider");
     assert!(divider >= 81, "the divider sits in the panel, at {divider}");
-    for (row, name) in (7..).zip(["q1", "q2", "q3", "q4"]) {
+    for (row, name) in (top + 6..).zip(["q1", "q2", "q3", "q4"]) {
         assert!(
             column_of(&buf, row, name).is_some_and(|x| x >= 81),
             "{name} in the panel's queue on row {row}: {:?}",
@@ -311,9 +313,15 @@ fn a_long_title_in_the_panel_is_cut_at_the_panel_edge() {
     let title = "x".repeat(200);
     let state = queued_and_playing(&mut app, &["q1"], &title);
     let buf = draw_state(&mut app, &state, 120, 40);
-    assert_eq!(buf[(119, 1)].symbol(), "│", "the frame's right border");
+    // The title is the first text row, under the cover.
+    let title_row = 1 + panel_cover_rows_at_120x40();
     assert_eq!(
-        buf[(118, 1)].symbol(),
+        buf[(119, title_row)].symbol(),
+        "│",
+        "the frame's right border"
+    );
+    assert_eq!(
+        buf[(118, title_row)].symbol(),
         "…",
         "the cut title ends in the panel's last column"
     );
@@ -456,4 +464,78 @@ fn the_sidebar_leaves_a_blank_cell_after_the_border_and_before_the_divider() {
     assert_eq!(buf[(18, row)].symbol(), " ", "{:?}", row_text(&buf, row));
     assert_eq!(buf[(17, row)].symbol(), "3", "{:?}", row_text(&buf, row));
     assert_eq!(buf[(19, row)].symbol(), "│", "{:?}", row_text(&buf, row));
+}
+
+/// The wide panel's cover rows: the cover is square at the panel's inner width, 10x20 cells.
+fn panel_cover_rows_at_120x40() -> u16 {
+    znicz_tui::layout::panel_cover_rows(38, 38, 10, 20)
+}
+
+/// Whether a cell has anything drawn in it: a symbol other than blank, or a background.
+fn painted(buf: &Buffer, x: u16, y: u16) -> bool {
+    let cell = &buf[(x, y)];
+    cell.symbol() != " " || cell.bg != ratatui::style::Color::Reset
+}
+
+#[test]
+fn the_wide_browse_panel_draws_the_cover_when_show_cover_is_on() {
+    let mut app = library_app();
+    app.tui.show_cover = true;
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    let rows = panel_cover_rows_at_120x40();
+    assert_eq!(rows, 19, "half the 38-row body, the square at 38 columns");
+    // The cover fills the panel's top rows, so the text starts below it.
+    let title_row = 1 + rows;
+    assert!(
+        column_of(&buf, title_row, "So What").is_some_and(|x| x >= 81),
+        "the title moves below the cover to row {title_row}: {:?}",
+        row_text(&buf, title_row)
+    );
+    let painted_cover = (1..title_row)
+        .flat_map(|y| (81..119).map(move |x| (x, y)))
+        .filter(|&(x, y)| painted(&buf, x, y))
+        .count();
+    assert_eq!(
+        painted_cover,
+        (rows as usize) * 38,
+        "every cell of the square cover is painted"
+    );
+}
+
+#[test]
+fn show_cover_off_keeps_the_panel_text_only() {
+    let mut app = library_app();
+    app.tui.show_cover = false;
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert!(
+        column_of(&buf, 1, "So What").is_some_and(|x| x >= 81),
+        "the title stays on the panel's first row: {:?}",
+        row_text(&buf, 1)
+    );
+    assert!(
+        column_of(&buf, 6, "Queue · 2").is_some_and(|x| x >= 81),
+        "the queue divider stays on row 6: {:?}",
+        row_text(&buf, 6)
+    );
+}
+
+#[test]
+fn the_narrow_browse_has_no_cover() {
+    let mut app = library_app();
+    app.tui.show_cover = true;
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let with_cover_on = draw_state(&mut app, &state, 80, 24);
+
+    let mut app = library_app();
+    app.tui.show_cover = false;
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let with_cover_off = draw_state(&mut app, &state, 80, 24);
+
+    assert_eq!(
+        all_text(&with_cover_on),
+        all_text(&with_cover_off),
+        "80 columns has no panel, so show_cover changes nothing"
+    );
 }
