@@ -224,7 +224,7 @@ fn every_view_draws_at_every_size() {
 
     for &(width, height) in SIZES {
         let mut app = App::with_library(player(), None);
-        app.modal = Modal::Radio;
+        app.page = Page::Radio;
         app.stations = vec![znicz_core::Station {
             name: "Example FM".into(),
             url: "https://example.com/stream".into(),
@@ -633,7 +633,7 @@ fn the_focused_view_is_the_one_shown() {
     assert!(screen.contains("Playlists"), "{screen}");
     assert!(screen.contains("evening"), "{screen}");
 
-    app.modal = Modal::Radio;
+    app.page = Page::Radio;
     app.stations = vec![znicz_core::Station {
         name: "Example FM".into(),
         url: "https://example.com/stream".into(),
@@ -648,7 +648,7 @@ fn the_focused_view_is_the_one_shown() {
 #[test]
 fn the_radio_add_prompt_draws_the_caret_in_the_middle() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Radio;
+    app.page = Page::Radio;
     let mut edit = LineEdit::from_text("Example");
     edit.home();
     edit.right();
@@ -802,12 +802,7 @@ fn below_list(screen: &str, list_height: u16) -> Vec<String> {
 
 #[test]
 fn no_modal_covers_the_transport_or_footer() {
-    let modals = [
-        Modal::Help,
-        Modal::DefaultDevice,
-        Modal::Radio,
-        Modal::Settings,
-    ];
+    let modals = [Modal::Help, Modal::DefaultDevice, Modal::Settings];
     for &(width, height) in &[(80u16, 24u16), (120, 40), (60, 18), (40, 12)] {
         let mut app = App::with_library(player(), None);
         let plain = draw(&mut app, width, height);
@@ -826,7 +821,7 @@ fn no_modal_covers_the_transport_or_footer() {
                 "{modal:?} at {width}x{height} covered the transport:\n{screen}"
             );
         }
-        for page in [Page::Playlists, Page::Devices, Page::Messages] {
+        for page in [Page::Playlists, Page::Radio, Page::Devices, Page::Messages] {
             app.page = page;
             let screen = draw(&mut app, width, height);
             let rows = below_list(&screen, app.list_height + 1);

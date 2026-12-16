@@ -148,7 +148,7 @@ fn main() {
         height,
     );
 
-    app.modal = Modal::Radio;
+    app.page = Page::Radio;
     app.stations = vec![znicz_core::Station {
         name: "Example FM".into(),
         url: "https://example.com/stream".into(),

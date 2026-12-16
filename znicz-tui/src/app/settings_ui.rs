@@ -812,9 +812,8 @@ pub(crate) mod tests {
         let mut app = settings_app(&dir);
         app.folder_prompt_from_settings = true;
         app.page = Page::Radio;
-        app.modal = Modal::Radio;
         app.folder_prompt_closed();
-        assert_eq!(app.modal, Modal::Radio);
+        assert_eq!(app.modal, Modal::None);
         assert_eq!(app.page, Page::Radio);
     }
 

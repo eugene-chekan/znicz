@@ -59,7 +59,7 @@ fn c_and_del_leave_the_queue_alone_behind_radio() {
     queue(&mut app, 3);
     open_queue(&mut app);
     press_char(&mut app, 'R');
-    assert_eq!(app.modal, Modal::Radio);
+    assert_eq!(app.page, Page::Radio);
 
     press_char(&mut app, 'C');
     assert_eq!(

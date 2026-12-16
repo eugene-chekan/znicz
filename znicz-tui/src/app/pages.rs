@@ -18,11 +18,12 @@ pub enum Page {
 }
 
 /// The legacy `Modal` a page opens with while the old popups still draw. Playlists,
-/// Messages and Devices have none; Radio and Settings keep theirs until their tasks remove them.
+/// Radio, Messages and Devices have none; Settings keeps its until its task removes it.
 fn bridged_modal(page: Page) -> Modal {
     match page {
-        Page::Library | Page::Playlists | Page::Devices | Page::Messages => Modal::None,
-        Page::Radio => Modal::Radio,
+        Page::Library | Page::Playlists | Page::Radio | Page::Devices | Page::Messages => {
+            Modal::None
+        }
         Page::Settings => Modal::Settings,
     }
 }
@@ -80,14 +81,15 @@ impl App {
         self.modal = bridged_modal(page);
     }
 
-    /// The page's own rows took a click: Playlists moves its cursor to the row, Messages
-    /// moves its message cursor, Devices moves its device cursor.
+    /// The page's own rows took a click: Playlists moves its cursor to the row, Radio moves
+    /// its station cursor, Messages moves its message cursor, Devices moves its device cursor.
     pub(crate) fn on_page_row_click(&mut self, index: usize) {
         match self.page {
             Page::Playlists => {
                 let len = self.playlists_rows();
                 self.playlists_cursor_mut().set(index, len);
             }
+            Page::Radio => self.station_cursor.set(index, self.stations.len()),
             Page::Messages => {
                 self.message_cursor.set(index, self.toasts.history_len());
                 self.message_h_offset = 0;
@@ -96,7 +98,7 @@ impl App {
                 let len = self.device_rows();
                 self.device_cursor.set(index, len);
             }
-            Page::Library | Page::Radio | Page::Settings => {}
+            Page::Library | Page::Settings => {}
         }
     }
 
@@ -181,16 +183,17 @@ mod tests {
     #[test]
     fn help_over_a_bridged_page_ignores_p_and_esc_returns_to_the_page() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('S'));
         press(&mut app, KeyCode::Char('?'));
         assert_eq!(app.modal, Modal::Help);
         // Help binds no page key: P does nothing while Help is open.
         press(&mut app, KeyCode::Char('P'));
         assert_eq!(app.modal, Modal::Help);
-        assert_eq!(app.page, Page::Playlists);
+        assert_eq!(app.page, Page::Settings);
+        // Help returns to the bridged Settings popup, which is still the page's modal.
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::None);
-        assert_eq!(app.page, Page::Playlists);
+        assert_eq!(app.modal, Modal::Settings);
+        assert_eq!(app.page, Page::Settings);
     }
 
     #[test]

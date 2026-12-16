@@ -1,97 +1,31 @@
-//! Saved radio stations: pick one to play, or add, edit, copy, and delete.
+//! Saved radio stations, as a page in the main area: pick one to play, or add, edit,
+//! copy, and delete. The station form and the copy prompt are popups over the page.
 
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, Paragraph};
 
-use crate::app::{App, Modal, RadioPrompt, StationField};
+use crate::app::{App, RadioPrompt, StationField};
 use crate::format;
 use crate::hit::ListHit;
 use crate::theme;
-use crate::views;
+use crate::views::{self, MainTitle};
 
-pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
-    render(frame, popup, app);
-}
-
-pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
-    let focused = app.modal == Modal::Radio;
-    let form_rows = match &app.radio_prompt {
-        Some(RadioPrompt::Form { .. }) => 3,
-        Some(RadioPrompt::Copy(_)) => 1,
-        None => 0,
+/// Draws the Radio page in `main` and returns its title, `Radio` with the station count.
+pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let title = MainTitle {
+        text: "Radio".to_string(),
+        right: Some(format!("{} stations", app.stations.len())),
+        focused: true,
     };
-    let hint = if form_rows > 0 {
-        if form_rows == 3 {
-            "Tab field · ← → move · Enter confirm · Esc cancel"
-        } else {
-            "← → move · Enter confirm · Esc cancel"
-        }
-    } else {
-        "Enter play · a add · n new · e edit · c copy · d delete · Esc close"
-    };
-    let inner = views::draw_popup(frame, area, "Radio", hint);
-
-    let (prompt_area, list_area) = if form_rows > 0 {
-        let parts = Layout::default()
-            .direction(Direction::Vertical)
-            .constraints([Constraint::Length(form_rows), Constraint::Min(1)])
-            .split(inner);
-        (Some(parts[0]), parts[1])
-    } else {
-        (None, inner)
-    };
-
-    if let (Some(rect), Some(prompt)) = (prompt_area, &app.radio_prompt) {
-        match prompt {
-            RadioPrompt::Form {
-                name,
-                url,
-                art,
-                field,
-                ..
-            } => {
-                let rows = Layout::default()
-                    .direction(Direction::Vertical)
-                    .constraints([
-                        Constraint::Length(1),
-                        Constraint::Length(1),
-                        Constraint::Length(1),
-                    ])
-                    .split(rect);
-                let name_line = if *field == StationField::Name {
-                    views::prompt_line("name: ", name)
-                } else {
-                    views::prompt_line_idle("name: ", name.as_str())
-                };
-                let url_line = if *field == StationField::Url {
-                    views::prompt_line("url: ", url)
-                } else {
-                    views::prompt_line_idle("url: ", url.as_str())
-                };
-                let art_line = if *field == StationField::Art {
-                    views::prompt_line("art: ", art)
-                } else {
-                    views::prompt_line_idle("art: ", art.as_str())
-                };
-                frame.render_widget(Paragraph::new(name_line), rows[0]);
-                frame.render_widget(Paragraph::new(url_line), rows[1]);
-                frame.render_widget(Paragraph::new(art_line), rows[2]);
-            }
-            RadioPrompt::Copy(edit) => {
-                frame.render_widget(Paragraph::new(views::prompt_line("copy: ", edit)), rect);
-            }
-        }
-    }
-
     if app.stations.is_empty() {
         let hint = views::placeholder("(empty)  —  n to add a station");
-        frame.render_widget(Paragraph::new(hint), list_area);
-        return;
+        frame.render_widget(Paragraph::new(hint), main);
+        return title;
     }
 
-    let width = list_area.width as usize;
+    let width = main.width as usize;
     let items: Vec<ListItem> = app
         .stations
         .iter()
@@ -101,14 +35,76 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
         })
         .collect();
 
-    let list = List::new(items).highlight_style(views::highlight(focused));
-
+    let list = List::new(items).highlight_style(views::highlight(true));
     app.station_list_state
         .select(app.station_cursor.selected(app.stations.len()));
-    frame.render_stateful_widget(list, list_area, &mut app.station_list_state);
-    app.hits.overlay_list = Some(ListHit {
-        inner: list_area,
+    frame.render_stateful_widget(list, main, &mut app.station_list_state);
+    app.hits.page_list = Some(ListHit {
+        inner: main,
         offset: app.station_list_state.offset(),
         len: app.stations.len(),
     });
+    title
+}
+
+/// The station form as a popup over the Radio page: three fields, with the one being
+/// typed in carrying the caret. Sets the overlay and its close control.
+pub fn render_form_popup(frame: &mut Frame, main: Rect, app: &mut App) {
+    let Some(RadioPrompt::Form {
+        name,
+        url,
+        art,
+        field,
+        original,
+    }) = &app.radio_prompt
+    else {
+        return;
+    };
+    let title = if original.is_some() {
+        "Edit station"
+    } else {
+        "New station"
+    };
+    let popup = crate::layout::popup_rect(main);
+    let inner = views::draw_popup(frame, popup, title, "Tab field · Enter save · Esc cancel");
+    let rows = Layout::default()
+        .direction(Direction::Vertical)
+        .constraints([
+            Constraint::Length(1),
+            Constraint::Length(1),
+            Constraint::Length(1),
+        ])
+        .split(inner);
+    let name_line = if *field == StationField::Name {
+        views::prompt_line("name: ", name)
+    } else {
+        views::prompt_line_idle("name: ", name.as_str())
+    };
+    let url_line = if *field == StationField::Url {
+        views::prompt_line("url: ", url)
+    } else {
+        views::prompt_line_idle("url: ", url.as_str())
+    };
+    let art_line = if *field == StationField::Art {
+        views::prompt_line("art: ", art)
+    } else {
+        views::prompt_line_idle("art: ", art.as_str())
+    };
+    frame.render_widget(Paragraph::new(name_line), rows[0]);
+    frame.render_widget(Paragraph::new(url_line), rows[1]);
+    frame.render_widget(Paragraph::new(art_line), rows[2]);
+    app.hits.overlay = Some(popup);
+    app.hits.close = views::close_button_rect(popup);
+}
+
+/// The copy prompt as a popup over the Radio page. Sets the overlay and its close control.
+pub fn render_copy_popup(frame: &mut Frame, main: Rect, app: &mut App) {
+    let Some(RadioPrompt::Copy(edit)) = &app.radio_prompt else {
+        return;
+    };
+    let popup = crate::layout::popup_rect(main);
+    let inner = views::draw_popup(frame, popup, "copy station", "Enter confirm · Esc cancel");
+    frame.render_widget(Paragraph::new(views::prompt_line("copy: ", edit)), inner);
+    app.hits.overlay = Some(popup);
+    app.hits.close = views::close_button_rect(popup);
 }

@@ -221,8 +221,11 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
 
         let title = if app.in_spotify_mode() {
             spotify::render_browser(frame, list, app)
-        } else if matches!(app.page, Page::Playlists | Page::Messages | Page::Devices) {
-            // Tasks 4 and 5 extend this gate together with `pages::render_page`'s arms.
+        } else if matches!(
+            app.page,
+            Page::Playlists | Page::Radio | Page::Messages | Page::Devices
+        ) {
+            // Task 5 extends this gate together with `pages::render_page`'s arms.
             pages::render_page(frame, list, app, state)
         } else {
             library::render(frame, list, app)
@@ -287,13 +290,16 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     if app.shown_page() == Page::Playlists && app.playlist_prompt.is_some() {
         playlists::render_prompt_popup(frame, list, app);
     }
+    if app.shown_page() == Page::Radio {
+        radio::render_form_popup(frame, list, app);
+        radio::render_copy_popup(frame, list, app);
+    }
     match (app.modal, popup) {
         (Modal::Help, Some(popup)) => help::render(frame, popup, app),
         (Modal::DefaultDevice, Some(popup)) => {
             devices::render_default_popup(frame, popup, app, state)
         }
         (Modal::PlaylistPicker, Some(popup)) => playlist_picker::render_modal(frame, popup, app),
-        (Modal::Radio, Some(popup)) => radio::render_modal(frame, popup, app),
         (Modal::Update, Some(popup)) => update::render_modal(frame, popup, app),
         (Modal::Settings, Some(popup)) => settings::render(frame, popup, app),
         (Modal::SpotifyDevices, Some(popup)) => spotify::render_devices(frame, popup, app),
@@ -316,7 +322,7 @@ pub(crate) fn modal_area(modal: Modal, region: Rect) -> Option<Rect> {
             region,
             crate::layout::TAB_BAR_WIDTH,
         )),
-        Modal::DefaultDevice | Modal::PlaylistPicker | Modal::Radio | Modal::Update => {
+        Modal::DefaultDevice | Modal::PlaylistPicker | Modal::Update => {
             Some(crate::layout::popup_rect(region))
         }
     }

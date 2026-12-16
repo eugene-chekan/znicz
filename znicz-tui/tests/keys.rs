@@ -719,7 +719,7 @@ fn station_fixture() -> (App, tempfile::TempDir, PathBuf) {
 fn capital_r_toggles_the_radio_modal() {
     let mut app = new_app();
     press_char(&mut app, 'R');
-    assert_eq!(app.modal, Modal::Radio);
+    assert_eq!(app.page, Page::Radio);
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
 }
