@@ -26,6 +26,7 @@ use crate::cover::CoverCache;
 use crate::cursor::Cursor;
 use crate::help_state::{HELP_PAGE, HelpState};
 use crate::hit::HitMap;
+use crate::keymap::{self, Action};
 use crate::keys::Context;
 use crate::layout;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, Item, LibraryPane, Mode};
@@ -647,14 +648,14 @@ impl App {
     }
 
     fn on_folder_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::Cancel) => {
                 self.folder_prompt = None;
                 self.first_run_dismissed = true;
                 self.folder_prompt_closed();
             }
-            KeyCode::Enter => self.submit_folder(),
-            KeyCode::Tab => self.complete_folder(),
+            Some(Action::Confirm) => self.submit_folder(),
+            Some(Action::CompleteFolder) => self.complete_folder(),
             _ => {
                 if let Some(edit) = self.folder_prompt.as_mut() {
                     edit.on_key(key);
@@ -1519,11 +1520,12 @@ impl App {
         }
 
         if key.modifiers.contains(KeyModifiers::CONTROL) {
-            self.on_control_key(key.code);
+            self.on_control_key(key);
             return;
         }
 
-        if key.code == KeyCode::Esc {
+        // Esc goes to `on_esc` wherever the table takes it; `on_esc` picks the effect.
+        if key.code == KeyCode::Esc && keymap::action_for(self.context(), key).is_some() {
             self.on_esc();
             return;
         }
@@ -1536,11 +1538,12 @@ impl App {
         }
         // Spotify's transport keys take Space, the arrows, `m` and the rest before the
         // Znicz keys see them, in the browser and in the Stage alike.
-        if self.in_spotify_mode() && self.modal == Modal::None {
-            if let Some(action) = crate::spotify_mode::key_action(key) {
-                self.spotify_transport_key(action);
-                return;
-            }
+        if self.in_spotify_mode()
+            && self.modal == Modal::None
+            && let Some(action) = self.spotify_action(key)
+            && self.spotify_transport_key(action)
+        {
+            return;
         }
         // In Spotify mode, with or without the browser, no other key reaches the
         // Znicz queue or engine: the Spotify queue drawer is read-only.
@@ -1684,18 +1687,20 @@ impl App {
 
     /// Keys while help is open: scroll, filter, close. Everything else is inert.
     fn on_help_key(&mut self, key: KeyEvent) {
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        // Ctrl-c quits here even while the filter is typed; the filter's own
+        // entries are only Enter and Esc.
+        if keymap::action_for(Context::Help, key) == Some(Action::Quit) {
             self.should_quit = true;
             return;
         }
         if self.help.editing {
-            match key.code {
-                KeyCode::Esc => {
+            match keymap::action_for(Context::HelpFilter, key) {
+                Some(Action::ClearFilter) => {
                     self.help.query = LineEdit::new();
                     self.help.editing = false;
                     self.help.scroll = 0;
                 }
-                KeyCode::Enter => self.help.editing = false,
+                Some(Action::KeepFilter) => self.help.editing = false,
                 _ => {
                     if self.help.query.on_key(key) {
                         self.help.scroll = 0;
@@ -1706,33 +1711,34 @@ impl App {
         }
 
         if key.modifiers.contains(KeyModifiers::CONTROL) {
-            match key.code {
-                KeyCode::Char('c') => self.should_quit = true,
-                KeyCode::Char('d') => self.help.scroll_by(HELP_PAGE),
-                KeyCode::Char('u') => self.help.scroll_by(-HELP_PAGE),
+            match keymap::action_for(Context::Help, key) {
+                Some(Action::HalfPageDown) => self.help.scroll_by(HELP_PAGE),
+                Some(Action::HalfPageUp) => self.help.scroll_by(-HELP_PAGE),
                 _ => {}
             }
             return;
         }
 
-        match key.code {
-            KeyCode::Esc | KeyCode::Char('?') | KeyCode::Char('q') => self.close_modal(),
-            KeyCode::Char('/') => self.help.editing = true,
-            KeyCode::Char('j') | KeyCode::Down => self.help.scroll_by(1),
-            KeyCode::Char('k') | KeyCode::Up => self.help.scroll_by(-1),
-            KeyCode::PageDown => self.help.scroll_by(HELP_PAGE),
-            KeyCode::PageUp => self.help.scroll_by(-HELP_PAGE),
-            KeyCode::Char('g') | KeyCode::Home => self.help.scroll = 0,
+        match keymap::action_for(Context::Help, key) {
+            Some(Action::CloseHelp) => self.close_modal(),
+            Some(Action::FilterHelp) => self.help.editing = true,
+            Some(Action::MoveDown) => self.help.scroll_by(1),
+            Some(Action::MoveUp) => self.help.scroll_by(-1),
+            Some(Action::PageDown) => self.help.scroll_by(HELP_PAGE),
+            Some(Action::PageUp) => self.help.scroll_by(-HELP_PAGE),
             // Clamped to the last page when help is drawn.
-            KeyCode::Char('G') | KeyCode::End => self.help.scroll = usize::MAX,
-            KeyCode::Char('u') => self.update_or_check(),
+            Some(Action::First) => self.help.scroll = 0,
+            Some(Action::Last) => self.help.scroll = usize::MAX,
+            Some(Action::CheckUpdates) => self.update_or_check(),
             _ => {}
         }
     }
 
-    /// Keys while the Update modal is open.
+    /// Keys while the Update modal is open. Each step decides what Enter and
+    /// Esc do; the table says only which keys the modal takes.
     fn on_update_key(&mut self, key: KeyEvent) {
-        if key.modifiers.contains(KeyModifiers::CONTROL) && key.code == KeyCode::Char('c') {
+        let action = keymap::action_for(Context::Update, key);
+        if action == Some(Action::Quit) {
             // Quitting mid-install could leave a half-written copy; the install ends on its own.
             if self.update_step != UpdateStep::Installing {
                 self.should_quit = true;
@@ -1741,8 +1747,8 @@ impl App {
         }
         match self.update_step {
             UpdateStep::Installing => {}
-            UpdateStep::Done => match key.code {
-                KeyCode::Enter => {
+            UpdateStep::Done => match action {
+                Some(Action::Confirm) => {
                     let state = self.player.state();
                     if restart_asks_about_player(state.status, state.queue.len()) {
                         self.update_step = UpdateStep::PlayerPlaying;
@@ -1750,14 +1756,15 @@ impl App {
                         self.leave_for_restart(None, true);
                     }
                 }
-                KeyCode::Esc => {
+                // Only Esc closes here: `q` is inert in this step.
+                Some(Action::Close) if key.code == KeyCode::Esc => {
                     self.update = None;
                     self.close_modal();
                 }
                 _ => {}
             },
-            UpdateStep::PlayerPlaying => match key.code {
-                KeyCode::Enter => {
+            UpdateStep::PlayerPlaying => match action {
+                Some(Action::Confirm) => {
                     let state = self.player.state();
                     let seconds = match state.queue.get(state.queue_position) {
                         Some(QueueItem::File { .. }) => state.position.as_secs(),
@@ -1769,24 +1776,29 @@ impl App {
                     };
                     self.leave_for_restart(Some(resume), true);
                 }
-                KeyCode::Esc => self.leave_for_restart(None, false),
+                // Only Esc leaves without resuming here: `q` is inert in this step.
+                Some(Action::Close) if key.code == KeyCode::Esc => {
+                    self.leave_for_restart(None, false);
+                }
                 _ => {}
             },
             UpdateStep::Offer | UpdateStep::NotInstallable | UpdateStep::Failed(_) => {
-                let scroll = match key.code {
-                    KeyCode::Char('j') | KeyCode::Down => Some(1),
-                    KeyCode::Char('k') | KeyCode::Up => Some(-1),
-                    KeyCode::PageDown => Some(HELP_PAGE),
-                    KeyCode::PageUp => Some(-HELP_PAGE),
+                let scroll = match action {
+                    Some(Action::MoveDown) => Some(1),
+                    Some(Action::MoveUp) => Some(-1),
+                    Some(Action::PageDown) => Some(HELP_PAGE),
+                    Some(Action::PageUp) => Some(-HELP_PAGE),
                     _ => None,
                 };
                 if let Some(delta) = scroll {
                     self.update_scroll = self.update_scroll.saturating_add_signed(delta);
                     return;
                 }
-                match key.code {
-                    KeyCode::Enter if self.update_step == UpdateStep::Offer => self.start_install(),
-                    KeyCode::Enter | KeyCode::Esc | KeyCode::Char('q') => self.close_modal(),
+                match action {
+                    Some(Action::Confirm) if self.update_step == UpdateStep::Offer => {
+                        self.start_install();
+                    }
+                    Some(Action::Confirm | Action::Close) => self.close_modal(),
                     _ => {}
                 }
             }
@@ -1794,12 +1806,12 @@ impl App {
     }
 
     fn on_search_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::SearchCancel) => {
                 self.library.cancel_search();
                 self.toasts.info("search cancelled");
             }
-            KeyCode::Enter => {
+            Some(Action::SearchSubmit) => {
                 let message = self.library.submit_search();
                 self.toasts.info(message);
             }
@@ -1811,11 +1823,11 @@ impl App {
         }
     }
 
-    fn on_control_key(&mut self, code: KeyCode) {
-        match code {
-            KeyCode::Char('c') => self.should_quit = true,
-            KeyCode::Char('d') => self.page(HALF_PAGE),
-            KeyCode::Char('u') => self.page(-HALF_PAGE),
+    fn on_control_key(&mut self, key: KeyEvent) {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::Quit) => self.should_quit = true,
+            Some(Action::HalfPageDown) => self.page(HALF_PAGE),
+            Some(Action::HalfPageUp) => self.page(-HALF_PAGE),
             _ => {}
         }
     }
@@ -1829,20 +1841,24 @@ impl App {
         {
             return false;
         }
-        match key.code {
-            KeyCode::Char('q') => self.should_quit = true,
-            KeyCode::Char('?') => self.open_help(),
-            KeyCode::Char(',') => self.toggle_devices_modal(),
-            KeyCode::Char('i') => self.toggle_stage(),
-            KeyCode::Char('v') => self.toggle_stage(),
-            KeyCode::Char('P') => self.toggle_playlists_modal(),
-            KeyCode::Char('R') => self.toggle_radio_modal(),
-            KeyCode::Char('S') => self.toggle_settings_modal(),
-            KeyCode::Char('O') if self.modal == Modal::None => self.toggle_spotify_mode(),
-            KeyCode::Char('M') => self.toggle_messages_modal(),
+        let Some(action) = keymap::action_for(self.context(), key) else {
+            return false;
+        };
+        match action {
+            Action::Quit => self.should_quit = true,
+            Action::OpenHelp => self.open_help(),
+            Action::ToggleDevices => self.toggle_devices_modal(),
+            Action::ToggleStage => self.toggle_stage(),
+            Action::OpenPlaylists => self.toggle_playlists_modal(),
+            Action::OpenRadio => self.toggle_radio_modal(),
+            Action::OpenSettings => self.toggle_settings_modal(),
+            Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
+                self.toggle_spotify_mode();
+            }
+            Action::OpenMessages => self.toggle_messages_modal(),
 
-            KeyCode::Char(']') if self.modal.blocks_list_focus() => {}
-            KeyCode::Char(']') => {
+            Action::ToggleQueue if self.modal.blocks_list_focus() => {}
+            Action::ToggleQueue => {
                 if self.queue_open {
                     self.close_queue();
                 } else {
@@ -1850,99 +1866,73 @@ impl App {
                 }
             }
 
-            KeyCode::Tab if self.modal.blocks_list_focus() => {}
-            KeyCode::Tab => {
-                let strip = self.library_strip();
-                if self.view == View::Browse
-                    && self.focus == Focus::Library
-                    && matches!(self.library.mode(), Mode::Browse)
-                    && self.library.effective_layout(strip) == EffectiveLayout::Columns
-                    && !self.library.artists().is_empty()
-                    && self.modal == Modal::None
-                    && !self.library.is_typing()
-                {
-                    self.library.cycle_column(true);
-                } else if !self.queue_open {
-                    // `]` opens the drawer; Tab only moves focus
-                } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
-                    // no-op in sheet mode, and on Stage (the library is hidden)
-                } else {
-                    self.swap_focus();
-                }
-            }
-            KeyCode::BackTab if self.modal.blocks_list_focus() => {}
-            KeyCode::BackTab => {
-                let strip = self.library_strip();
-                if self.view == View::Browse
-                    && self.focus == Focus::Library
-                    && matches!(self.library.mode(), Mode::Browse)
-                    && self.library.effective_layout(strip) == EffectiveLayout::Columns
-                    && !self.library.artists().is_empty()
-                    && self.modal == Modal::None
-                    && !self.library.is_typing()
-                {
-                    self.library.cycle_column(false);
-                } else if !self.queue_open {
-                    // no-op while drawer is closed
-                } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
-                    // no-op in sheet mode, and on Stage (the library is hidden)
-                } else {
-                    self.swap_focus();
-                }
-            }
+            Action::FocusNext if self.modal.blocks_list_focus() => {}
+            Action::FocusNext => self.cycle_or_swap_focus(true),
+            Action::FocusPrevious if self.modal.blocks_list_focus() => {}
+            Action::FocusPrevious => self.cycle_or_swap_focus(false),
 
-            KeyCode::Char(' ') => {
+            // Space plays or pauses; in a tree it expands or collapses a parent first.
+            Action::PlayPause => {
                 if !self.library_toggle_tree_expand() {
                     self.toggle_pause();
                 }
             }
-            KeyCode::Char('s') => self.apply(Command::Stop, None),
-            KeyCode::Char('n') => self.skip_track(false),
-            KeyCode::Char('p') => self.skip_track(true),
+            Action::Stop => self.apply(Command::Stop, None),
+            Action::NextTrack => self.skip_track(false),
+            Action::PreviousTrack => self.skip_track(true),
 
-            // Alt-↑/↓ belong to the queue drawer only; elsewhere they fall
-            // through and move the cursor like ↑/↓.
-            KeyCode::Up
-                if key.modifiers.contains(KeyModifiers::ALT) && self.queue_reorder_active() =>
-            {
-                self.move_queue_row(-1)
-            }
-            KeyCode::Down
-                if key.modifiers.contains(KeyModifiers::ALT) && self.queue_reorder_active() =>
-            {
-                self.move_queue_row(1)
-            }
-            KeyCode::Right if key.modifiers.contains(KeyModifiers::ALT) => {
-                self.pan_titles(1);
-            }
-            KeyCode::Left if key.modifiers.contains(KeyModifiers::ALT) => {
-                self.pan_titles(-1);
-            }
-            KeyCode::Right | KeyCode::Left => {
-                if let Some(seconds) = seek_seconds(key) {
-                    self.seek_relative(seconds);
-                }
-            }
-            KeyCode::Char('l') => self.library_horizontal(true),
-            KeyCode::Char('h') => self.library_horizontal(false),
+            // Alt-↑/↓ belong to the queue drawer only; elsewhere they move the cursor.
+            Action::MoveRowUp if self.queue_reorder_active() => self.move_queue_row(-1),
+            Action::MoveRowDown if self.queue_reorder_active() => self.move_queue_row(1),
+            Action::MoveRowUp => self.step(-1),
+            Action::MoveRowDown => self.step(1),
+            Action::PanTitleLeft => self.pan_titles(-1),
+            Action::PanTitleRight => self.pan_titles(1),
+            Action::SeekBackward5 => self.seek_relative(-SEEK_SMALL),
+            Action::SeekForward5 => self.seek_relative(SEEK_SMALL),
+            Action::SeekBackward30 => self.seek_relative(-SEEK_LARGE),
+            Action::SeekForward30 => self.seek_relative(SEEK_LARGE),
+            Action::ColumnRight => self.library_horizontal(true),
+            Action::ColumnLeft => self.library_horizontal(false),
 
-            KeyCode::Char('+') | KeyCode::Char('=') => self.adjust_volume(VOLUME_STEP),
-            KeyCode::Char('-') | KeyCode::Char('_') => self.adjust_volume(-VOLUME_STEP),
-            KeyCode::Char('m') => self.toggle_mute(),
-            KeyCode::Char('e') => self.cycle_repeat(),
-            KeyCode::Char('r') => self.reload_front(),
-            KeyCode::Char('z') => self.toggle_shuffle(),
+            Action::VolumeUp => self.adjust_volume(VOLUME_STEP),
+            Action::VolumeDown => self.adjust_volume(-VOLUME_STEP),
+            Action::Mute => self.toggle_mute(),
+            Action::CycleRepeat => self.cycle_repeat(),
+            Action::ToggleShuffle => self.toggle_shuffle(),
+            Action::ReloadList | Action::RescanDevices | Action::RadioReload => self.reload_front(),
 
-            KeyCode::Down | KeyCode::Char('j') => self.step(1),
-            KeyCode::Up | KeyCode::Char('k') => self.step(-1),
-            KeyCode::PageDown => self.page(HALF_PAGE * 2),
-            KeyCode::PageUp => self.page(-HALF_PAGE * 2),
-            KeyCode::Char('g') | KeyCode::Home => self.go_first(),
-            KeyCode::Char('G') | KeyCode::End => self.go_last(),
+            Action::MoveDown => self.step(1),
+            Action::MoveUp => self.step(-1),
+            Action::PageDown => self.page(HALF_PAGE * 2),
+            Action::PageUp => self.page(-HALF_PAGE * 2),
+            Action::First => self.go_first(),
+            Action::Last => self.go_last(),
 
             _ => return false,
         }
         true
+    }
+
+    /// Tab and Shift-Tab: cycle the library's columns, else move focus between the panes.
+    fn cycle_or_swap_focus(&mut self, forward: bool) {
+        let strip = self.library_strip();
+        if self.view == View::Browse
+            && self.focus == Focus::Library
+            && matches!(self.library.mode(), Mode::Browse)
+            && self.library.effective_layout(strip) == EffectiveLayout::Columns
+            && !self.library.artists().is_empty()
+            && self.modal == Modal::None
+            && !self.library.is_typing()
+        {
+            self.library.cycle_column(forward);
+        } else if !self.queue_open {
+            // `]` opens the drawer; Tab only moves focus
+        } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
+            // no-op in sheet mode, and on Stage (the library is hidden)
+        } else {
+            self.swap_focus();
+        }
     }
 
     fn open_queue(&mut self) {
@@ -2119,16 +2109,14 @@ impl App {
 
     /// Keys the Messages list owns. Returns false for anything else.
     fn on_messages_key(&mut self, key: KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Char('C') => {
-                // No message here: it would land in the history just cleared.
-                self.toasts.clear_history();
-                self.message_cursor.first();
-                self.message_h_offset = 0;
-                true
-            }
-            _ => false,
+        if keymap::action_for(self.context(), key) != Some(Action::ClearMessages) {
+            return false;
         }
+        // No message here: it would land in the history just cleared.
+        self.toasts.clear_history();
+        self.message_cursor.first();
+        self.message_h_offset = 0;
+        true
     }
 
     fn reload_playlists(&mut self) {
@@ -2175,44 +2163,46 @@ impl App {
         if self.playlist_view.is_some() {
             return self.on_playlist_view_key(key);
         }
-        match key.code {
-            KeyCode::Char('o') => self.open_playlist_view(),
-            KeyCode::Enter => self.play_selected_playlist(false),
-            KeyCode::Char('a') => self.play_selected_playlist(true),
-            KeyCode::Char('n') => self.begin_playlist_save(),
-            KeyCode::Char('e') => self.begin_playlist_rename(),
-            KeyCode::Char('c') => self.begin_playlist_copy(),
-            KeyCode::Char('d') => self.delete_selected_playlist(),
+        match keymap::action_for(self.context(), key) {
+            Some(Action::PlaylistOpen) => self.open_playlist_view(),
+            Some(Action::PlaylistPlay) => self.play_selected_playlist(false),
+            Some(Action::AddToQueue) => self.play_selected_playlist(true),
+            Some(Action::PlaylistNew) => self.begin_playlist_save(),
+            Some(Action::PlaylistRename) => self.begin_playlist_rename(),
+            Some(Action::PlaylistCopy) => self.begin_playlist_copy(),
+            Some(Action::PlaylistDelete) => self.delete_selected_playlist(),
             _ => return false,
         }
         true
     }
 
     fn on_radio_key(&mut self, key: KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Enter => self.play_selected_station(),
-            KeyCode::Char('a') => self.queue_selected_station(),
-            KeyCode::Char('n') => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::RadioPlay) => self.play_selected_station(),
+            Some(Action::AddToQueue) => self.queue_selected_station(),
+            Some(Action::RadioNew) => {
                 self.radio_prompt = Some(RadioPrompt::new_station());
             }
-            KeyCode::Char('e') => self.begin_station_edit(),
-            KeyCode::Char('c') => self.begin_station_copy(),
-            KeyCode::Char('d') => self.delete_selected_station(),
+            Some(Action::RadioEdit) => self.begin_station_edit(),
+            Some(Action::RadioCopy) => self.begin_station_copy(),
+            Some(Action::RadioDelete) => self.delete_selected_station(),
             _ => return false,
         }
         true
     }
 
     fn on_radio_input_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => self.radio_prompt = None,
-            KeyCode::Enter => self.confirm_radio_prompt(),
-            KeyCode::Tab | KeyCode::Down => {
+        // The station form is StationPrompt; the copy prompt is Prompt. Its
+        // typed keys are LineEdit's, and its Tab and arrows do nothing.
+        match keymap::action_for(self.context(), key) {
+            Some(Action::Cancel) => self.radio_prompt = None,
+            Some(Action::Confirm) => self.confirm_radio_prompt(),
+            Some(Action::NextField) => {
                 if let Some(prompt) = self.radio_prompt.as_mut() {
                     prompt.cycle_field(true);
                 }
             }
-            KeyCode::BackTab | KeyCode::Up => {
+            Some(Action::PreviousField) => {
                 if let Some(prompt) = self.radio_prompt.as_mut() {
                     prompt.cycle_field(false);
                 }
@@ -2371,9 +2361,9 @@ impl App {
     }
 
     fn on_playlist_input_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => self.playlist_prompt = None,
-            KeyCode::Enter => self.confirm_playlist_prompt(),
+        match keymap::action_for(Context::Prompt, key) {
+            Some(Action::Cancel) => self.playlist_prompt = None,
+            Some(Action::Confirm) => self.confirm_playlist_prompt(),
             _ => {
                 if let Some(input) = self.playlist_prompt.as_mut() {
                     input.buffer_mut().on_key(key);
@@ -2529,13 +2519,13 @@ impl App {
 
     fn on_queue_key(&mut self, key: KeyEvent) {
         let state = self.player.state();
-        match key.code {
-            KeyCode::Enter => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::QueuePlayRow) => {
                 if let Some(index) = self.queue_cursor.selected(state.queue.len()) {
                     self.apply(Command::QueuePlayIndex(index), None);
                 }
             }
-            KeyCode::Char('d') | KeyCode::Delete => {
+            Some(Action::QueueRemove) => {
                 if self.remove_marked_rows() {
                     return;
                 }
@@ -2548,11 +2538,11 @@ impl App {
                     self.queue_cursor.clamp(len);
                 }
             }
-            KeyCode::Char('C') => {
+            Some(Action::QueueClear) => {
                 self.apply(Command::QueueClear, Some("queue cleared".into()));
                 self.queue_cursor.first();
             }
-            KeyCode::Char('o') => {
+            Some(Action::JumpToPlaying) => {
                 self.queue_cursor
                     .set(state.queue_position, state.queue.len());
             }
@@ -2562,24 +2552,24 @@ impl App {
 
     fn on_library_key(&mut self, key: KeyEvent) {
         let strip = self.library_strip();
-        match key.code {
-            KeyCode::Char('/') => self.library.begin_search(),
-            KeyCode::Enter => self.library_enter(),
-            KeyCode::Char('a') => {
+        match keymap::action_for(self.context(), key) {
+            Some(Action::LibrarySearch) => self.library.begin_search(),
+            Some(Action::Activate) => self.library_enter(),
+            Some(Action::AddToQueue) => {
                 let tracks = match self.take_marked_tracks() {
                     Some(tracks) => tracks,
                     None => self.library.selected_tracks(strip),
                 };
                 self.enqueue(tracks);
             }
-            KeyCode::Char('A') => {
+            Some(Action::AddAllToQueue) => {
                 let tracks = self.library.listed_tracks(strip);
                 self.enqueue(tracks);
             }
-            KeyCode::Char('J') => self.jump_to_playing(),
-            KeyCode::Char('F') => self.open_folder_prompt(),
-            KeyCode::Char('U') => self.rescan_folders(),
-            KeyCode::Char('o') => {
+            Some(Action::JumpToPlaying) => self.jump_to_playing(),
+            Some(Action::AddFolder) => self.open_folder_prompt(),
+            Some(Action::RescanLibrary) => self.rescan_folders(),
+            Some(Action::Expand) => {
                 let _ = self.library_toggle_tree_expand();
             }
             _ => {}
@@ -2643,7 +2633,7 @@ impl App {
     }
 
     fn on_devices_key(&mut self, key: KeyEvent) {
-        if key.code != KeyCode::Enter {
+        if keymap::action_for(Context::Devices, key) != Some(Action::UseDevice) {
             return;
         }
         let index = self.device_cursor.selected(self.device_rows());
@@ -3102,20 +3092,6 @@ impl App {
 /// regardless of window size.
 const HALF_PAGE: isize = 10;
 
-/// Seconds an arrow key seeks: 5 plain, 30 with Shift. `None` for other keys.
-fn seek_seconds(key: KeyEvent) -> Option<i64> {
-    let step = if key.modifiers.contains(KeyModifiers::SHIFT) {
-        SEEK_LARGE
-    } else {
-        SEEK_SMALL
-    };
-    match key.code {
-        KeyCode::Right => Some(step),
-        KeyCode::Left => Some(-step),
-        _ => None,
-    }
-}
-
 fn entry_from_track(track: &Track) -> Entry {
     Entry {
         title: track.title.clone(),
@@ -3280,11 +3256,15 @@ mod tests {
     fn arrows_seek_five_seconds_and_shift_arrows_thirty() {
         let plain = |code| KeyEvent::new(code, KeyModifiers::NONE);
         let shifted = |code| KeyEvent::new(code, KeyModifiers::SHIFT);
-        assert_eq!(seek_seconds(plain(KeyCode::Right)), Some(5));
-        assert_eq!(seek_seconds(plain(KeyCode::Left)), Some(-5));
-        assert_eq!(seek_seconds(shifted(KeyCode::Right)), Some(30));
-        assert_eq!(seek_seconds(shifted(KeyCode::Left)), Some(-30));
-        assert_eq!(seek_seconds(plain(KeyCode::Char('l'))), None);
+        let action = |key| keymap::action_for(Context::Library, key);
+        assert_eq!(action(plain(KeyCode::Right)), Some(Action::SeekForward5));
+        assert_eq!(action(plain(KeyCode::Left)), Some(Action::SeekBackward5));
+        assert_eq!(action(shifted(KeyCode::Right)), Some(Action::SeekForward30));
+        assert_eq!(action(shifted(KeyCode::Left)), Some(Action::SeekBackward30));
+        assert_ne!(
+            action(plain(KeyCode::Char('l'))),
+            Some(Action::SeekForward5)
+        );
     }
 
     #[test]

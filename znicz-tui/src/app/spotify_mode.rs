@@ -5,23 +5,31 @@ use std::time::{Duration, Instant};
 
 use znicz_core::{SpotifyKind, SpotifyLogin, SpotifyOp, SpotifyRepeat, ZniczError};
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyEvent;
 
 use super::{App, Modal};
 use crate::cursor::Cursor;
+use crate::keymap::{self, Action};
 use crate::spotify_browse::Row;
-use crate::spotify_mode::{self, MuteAction, SpotifyKey, now_unix_ms};
+use crate::spotify_mode::{self, MuteAction, now_unix_ms};
 use crate::spotify_worker::SpotifyAsk;
 
 /// How often the queue is read again while the drawer is open.
 const SPOTIFY_QUEUE_EVERY: Duration = Duration::from_secs(3);
 
 impl App {
-    /// A transport key of Spotify mode. Playback ops go to the transport lane, so
-    /// a slow browse call never holds them up.
-    pub(crate) fn spotify_transport_key(&mut self, key: SpotifyKey) {
-        match key {
-            SpotifyKey::PlayPause => {
+    /// The action a key sends in the current Spotify context: the browser, the
+    /// stage, the queue drawer, the device list or the search prompt.
+    pub(crate) fn spotify_action(&self, key: KeyEvent) -> Option<Action> {
+        keymap::action_for(self.context(), key)
+    }
+
+    /// A transport action of Spotify mode. Playback ops go to the transport lane, so
+    /// a slow browse call never holds them up. False for an action that is not
+    /// Spotify's transport, so the global keys (`v`, `O`, ...) still see the key.
+    pub(crate) fn spotify_transport_key(&mut self, action: Action) -> bool {
+        match action {
+            Action::PlayPause => {
                 let op = if self.spotify_state.is_playing() {
                     SpotifyOp::Pause
                 } else {
@@ -34,29 +42,19 @@ impl App {
                 };
                 self.spotify_send_play(op);
             }
-            SpotifyKey::Next => {
+            Action::NextTrack => {
                 self.spotify_send_play(SpotifyOp::Next);
             }
-            SpotifyKey::Previous => {
+            Action::PreviousTrack => {
                 self.spotify_send_play(SpotifyOp::Previous);
             }
-            SpotifyKey::Seek(secs) => {
-                let Some(playback) = self.spotify_state.playback.as_ref() else {
-                    self.toasts.info(spotify_mode::NOTHING_PLAYING);
-                    return;
-                };
-                let duration = playback.item.as_ref().map_or(0, |t| t.duration_ms);
-                let position_ms =
-                    spotify_mode::seek_target(playback.progress_at(now_unix_ms()), secs, duration);
-                self.spotify_send_play(SpotifyOp::Seek { position_ms });
-            }
-            SpotifyKey::Volume(delta) => match self.spotify_volume_percent() {
-                Some(percent) => {
-                    self.spotify_send_volume_percent(spotify_mode::percent_after(percent, delta));
-                }
-                None => self.toasts.info(spotify_mode::NO_VOLUME),
-            },
-            SpotifyKey::Mute => {
+            Action::SeekBackward5 => self.spotify_seek(-spotify_mode::SEEK_SMALL_SECS),
+            Action::SeekForward5 => self.spotify_seek(spotify_mode::SEEK_SMALL_SECS),
+            Action::SeekBackward30 => self.spotify_seek(-spotify_mode::SEEK_LARGE_SECS),
+            Action::SeekForward30 => self.spotify_seek(spotify_mode::SEEK_LARGE_SECS),
+            Action::VolumeDown => self.spotify_volume_step(-spotify_mode::VOLUME_STEP_PERCENT),
+            Action::VolumeUp => self.spotify_volume_step(spotify_mode::VOLUME_STEP_PERCENT),
+            Action::Mute => {
                 let volume = self.spotify_volume_percent();
                 match spotify_mode::mute_action(volume, self.spotify_mute_restore) {
                     MuteAction::Mute { remember } => {
@@ -72,7 +70,7 @@ impl App {
                     MuteAction::Nothing => self.toasts.info(spotify_mode::NO_VOLUME),
                 }
             }
-            SpotifyKey::Repeat => {
+            Action::CycleRepeat => {
                 let current = self
                     .spotify_state
                     .playback
@@ -86,7 +84,7 @@ impl App {
                     }
                 }
             }
-            SpotifyKey::Shuffle => {
+            Action::ToggleShuffle => {
                 let on = self
                     .spotify_state
                     .playback
@@ -94,15 +92,35 @@ impl App {
                     .is_none_or(|p| !p.shuffle);
                 self.spotify_send_play(SpotifyOp::SetShuffle { on });
             }
-            SpotifyKey::Stop => self.toasts.info(spotify_mode::NO_STOP),
-            SpotifyKey::LibraryOnly => self.toasts.info(spotify_mode::NOT_IN_MODE),
-            // `r` is the browser's; in the Stage it does nothing.
-            SpotifyKey::Reload => {}
-            SpotifyKey::QueueAdd => self.spotify_queue_add(),
-            SpotifyKey::QueueDrawer => self.toggle_spotify_queue(),
-            SpotifyKey::Devices => self.toggle_spotify_devices(),
-            // `/` is the browser's: the search prompt opens from the browser's keys.
-            SpotifyKey::Search => {}
+            Action::SpotifyStopRefused => self.toasts.info(spotify_mode::NO_STOP),
+            Action::LibraryOnlyRefused => self.toasts.info(spotify_mode::NOT_IN_MODE),
+            Action::SpotifyQueueAdd => self.spotify_queue_add(),
+            Action::SpotifyQueueToggle => self.toggle_spotify_queue(),
+            Action::SpotifyDevices => self.toggle_spotify_devices(),
+            _ => return false,
+        }
+        true
+    }
+
+    /// Seek by `secs` from the playhead, clamped to the track. Nothing playing says so.
+    fn spotify_seek(&mut self, secs: i64) {
+        let Some(playback) = self.spotify_state.playback.as_ref() else {
+            self.toasts.info(spotify_mode::NOTHING_PLAYING);
+            return;
+        };
+        let duration = playback.item.as_ref().map_or(0, |t| t.duration_ms);
+        let position_ms =
+            spotify_mode::seek_target(playback.progress_at(now_unix_ms()), secs, duration);
+        self.spotify_send_play(SpotifyOp::Seek { position_ms });
+    }
+
+    /// Move the device's volume by `delta` percent points. A device that reports none says so.
+    fn spotify_volume_step(&mut self, delta: i16) {
+        match self.spotify_volume_percent() {
+            Some(percent) => {
+                self.spotify_send_volume_percent(spotify_mode::percent_after(percent, delta));
+            }
+            None => self.toasts.info(spotify_mode::NO_VOLUME),
         }
     }
 
@@ -151,11 +169,11 @@ impl App {
     /// reaches the engine while it is open. `Esc` goes through its own path.
     pub(crate) fn on_spotify_devices_key(&mut self, key: KeyEvent) -> bool {
         let len = self.spotify_state.devices.len();
-        match key.code {
-            KeyCode::Char('j') | KeyCode::Down => self.spotify_devices_cursor.step(1, len),
-            KeyCode::Char('k') | KeyCode::Up => self.spotify_devices_cursor.step(-1, len),
-            KeyCode::Enter => self.transfer_to_selected_device(),
-            KeyCode::Char(',') => self.toggle_spotify_devices(),
+        match self.spotify_action(key) {
+            Some(Action::MoveDown) => self.spotify_devices_cursor.step(1, len),
+            Some(Action::MoveUp) => self.spotify_devices_cursor.step(-1, len),
+            Some(Action::UseDevice) => self.transfer_to_selected_device(),
+            Some(Action::SpotifyDevices) => self.toggle_spotify_devices(),
             _ if spotify_mode::keeps_global(key) => return false,
             _ => {}
         }

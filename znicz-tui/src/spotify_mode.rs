@@ -1,7 +1,9 @@
-//! The Spotify mode rules as pure functions: which key does what, the seek and
-//! volume arithmetic, the mute plan, the labels and the error plan. No IO.
+//! The Spotify mode rules as pure functions: the seek and volume arithmetic, the
+//! mute plan, the labels and the error plan. No IO. Which key does what is the key
+//! table's (`keymap.rs`); `keeps_global` is the one key list left here, and `app`
+//! still reads it as a guard.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent};
 use znicz_core::{
     RepeatMode, SpotifyErrorKind, SpotifyOp, SpotifyRepeat, SpotifyState, ZniczError,
 };
@@ -30,68 +32,6 @@ pub fn keeps_global(key: KeyEvent) -> bool {
         key.code,
         KeyCode::Char('q' | '?' | 'S' | 'P' | 'R' | 'M' | 'v' | 'i' | 'O')
     )
-}
-
-/// Keys the library owns and Spotify mode refuses.
-pub const LIBRARY_ONLY_KEYS: [char; 5] = ['A', 'L', 'F', 'U', 'J'];
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SpotifyKey {
-    PlayPause,
-    Next,
-    Previous,
-    /// Seconds, signed.
-    Seek(i64),
-    /// Percent points, signed.
-    Volume(i16),
-    Repeat,
-    Shuffle,
-    Mute,
-    Devices,
-    QueueAdd,
-    QueueDrawer,
-    Search,
-    Stop,
-    Reload,
-    LibraryOnly,
-}
-
-/// The transport keys of Spotify mode, or `None` for a key that is not Spotify's.
-/// Navigation (`j`, `k`, arrows without seek, `Enter`, `h`, `l`, `g`, `G`, paging)
-/// is the browser's and returns `None` here.
-pub fn key_action(key: KeyEvent) -> Option<SpotifyKey> {
-    if key
-        .modifiers
-        .intersects(KeyModifiers::ALT | KeyModifiers::CONTROL)
-    {
-        return None;
-    }
-    let big = key.modifiers.contains(KeyModifiers::SHIFT);
-    let seek = if big {
-        SEEK_LARGE_SECS
-    } else {
-        SEEK_SMALL_SECS
-    };
-    match key.code {
-        KeyCode::Char(' ') => Some(SpotifyKey::PlayPause),
-        KeyCode::Char('n') => Some(SpotifyKey::Next),
-        KeyCode::Char('p') => Some(SpotifyKey::Previous),
-        KeyCode::Right => Some(SpotifyKey::Seek(seek)),
-        KeyCode::Left => Some(SpotifyKey::Seek(-seek)),
-        KeyCode::Char('+' | '=') => Some(SpotifyKey::Volume(VOLUME_STEP_PERCENT)),
-        KeyCode::Char('-' | '_') => Some(SpotifyKey::Volume(-VOLUME_STEP_PERCENT)),
-        KeyCode::Char('e') => Some(SpotifyKey::Repeat),
-        KeyCode::Char('z') => Some(SpotifyKey::Shuffle),
-        KeyCode::Char('m') => Some(SpotifyKey::Mute),
-        KeyCode::Char(',') => Some(SpotifyKey::Devices),
-        KeyCode::Char('a') => Some(SpotifyKey::QueueAdd),
-        KeyCode::Char(']') => Some(SpotifyKey::QueueDrawer),
-        KeyCode::Char('/') => Some(SpotifyKey::Search),
-        KeyCode::Char('s') => Some(SpotifyKey::Stop),
-        KeyCode::Char('r') => Some(SpotifyKey::Reload),
-        KeyCode::Char(c) if LIBRARY_ONLY_KEYS.contains(&c) => Some(SpotifyKey::LibraryOnly),
-        _ => None,
-    }
 }
 
 /// The seek target, clamped to `[0, duration]`. A zero duration is unknown: the
@@ -229,74 +169,6 @@ pub fn lane(op: &SpotifyOp) -> Lane {
 mod tests {
     use super::*;
     use znicz_core::{SpotifyLogin, SpotifyPlayback, SpotifyTrack};
-
-    fn key(code: KeyCode) -> KeyEvent {
-        KeyEvent::new(code, KeyModifiers::NONE)
-    }
-
-    fn shift(code: KeyCode) -> KeyEvent {
-        KeyEvent::new(code, KeyModifiers::SHIFT)
-    }
-
-    fn alt(code: KeyCode) -> KeyEvent {
-        KeyEvent::new(code, KeyModifiers::ALT)
-    }
-
-    #[test]
-    fn space_and_arrows_are_spotifys_and_alt_arrows_are_not() {
-        assert_eq!(
-            key_action(key(KeyCode::Char(' '))),
-            Some(SpotifyKey::PlayPause)
-        );
-        assert_eq!(key_action(key(KeyCode::Right)), Some(SpotifyKey::Seek(5)));
-        assert_eq!(
-            key_action(shift(KeyCode::Left)),
-            Some(SpotifyKey::Seek(-30))
-        );
-        assert_eq!(key_action(alt(KeyCode::Right)), None);
-        assert_eq!(
-            key_action(key(KeyCode::Down)),
-            None,
-            "navigation is the browser's"
-        );
-        assert_eq!(key_action(key(KeyCode::Enter)), None);
-    }
-
-    #[test]
-    fn library_only_keys_are_named_and_the_rest_stay_global() {
-        assert_eq!(
-            key_action(key(KeyCode::Char('A'))),
-            Some(SpotifyKey::LibraryOnly)
-        );
-        assert_eq!(
-            key_action(key(KeyCode::Char('P'))),
-            None,
-            "P stays the playlists modal"
-        );
-    }
-
-    #[test]
-    fn the_letter_and_symbol_keys_map_to_their_actions() {
-        let ctrl = KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL);
-        assert_eq!(key_action(ctrl), None, "Ctrl is the browser's paging");
-        assert_eq!(
-            key_action(key(KeyCode::Char('+'))),
-            Some(SpotifyKey::Volume(1))
-        );
-        assert_eq!(
-            key_action(key(KeyCode::Char('_'))),
-            Some(SpotifyKey::Volume(-1))
-        );
-        assert_eq!(
-            key_action(key(KeyCode::Char('e'))),
-            Some(SpotifyKey::Repeat)
-        );
-        assert_eq!(
-            key_action(key(KeyCode::Char(']'))),
-            Some(SpotifyKey::QueueDrawer)
-        );
-        assert_eq!(key_action(key(KeyCode::Char('s'))), Some(SpotifyKey::Stop));
-    }
 
     #[test]
     fn seek_target_clamps_to_zero_and_duration() {

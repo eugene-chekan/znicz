@@ -112,6 +112,23 @@ rather than bytes** so accented titles are never cut mid-character.
 
 ## Keys, footer, and help
 
+Most keys dispatch through the table in `znicz-tui/src/keymap.rs`. An entry
+names the contexts where it acts, the key, the action, and optionally a footer
+label and a help row. A key that acts in more contexts than its hint shows in
+gets a second, dispatch-only entry (same action, no hint, no help), so a key may
+have a hint entry plus a dispatch-only entry. `action_for(context, key)` returns
+the action of the first entry that matches. The match is exact on the key code
+and the modifiers, except that Shift is ignored for letters, since terminals send
+`G` with or without it. The footer hints and the help rows are derived from the
+same entries. A test fails when a key has two actions in one context, or when a
+shared playback key means something else where it is bound. The exceptions are
+listed in `CLASH_ALLOW_LIST` in the same file, each with its reason.
+
+A few guards still check raw keys in the handlers instead of the table: the
+playlist view's n/e/c/o swallow, Update's Esc-only steps, Settings' Tab wrapping
+and pending confirmations, Spotify's kept-global keys (`spotify_mode::keeps_global`),
+and the Esc gate. Step 4 of the redesign moves them into the table.
+
 Arrows seek (`→` / `←` 5 s, `Shift-→` / `Shift-←` 30 s). `h` / `l` move left
 and right in the library and never play anything:
 
@@ -137,7 +154,7 @@ clicking one runs that key.
 
 In Spotify mode the footer uses the Spotify contexts (browser, search, Stage,
 queue drawer, device list), and the library keys above do not apply: `h` and `l`
-belong to the browser there. The `SPOTIFY` help table in `keys.rs` lists every
+belong to the browser there. The Spotify help rows in `keymap.rs` list every
 Spotify mode key, so `?` in the mode shows them all. The full list is in
 [Spotify mode](#spotify-mode-o).
 
@@ -674,7 +691,7 @@ Playing a station puts that stream on the queue, so the queue can show a
 station name.
 
 `r` on the library, playlists, devices, or radio reloads **the list in front**.
-Repeat is `e`, shuffle is `z`. The full keymap lives in `znicz-tui/src/keys.rs`
+Repeat is `e`, shuffle is `z`. The full keymap lives in `znicz-tui/src/keymap.rs`
 and in the `?` overlay.
 
 The footer always ends with the running version: `? more · v0.y.z`, or the
@@ -930,7 +947,8 @@ top of the player.
 | `help_state.rs` | help context, scroll, and filter text |
 | `footer_hits.rs` | footer hint placement and click targets |
 | `theme.rs` | every colour, in one place (16 ANSI colours, tuned for dark palettes; themes: [#68](https://github.com/eugene-chekan/znicz/issues/68)) |
-| `keys.rs` | the keymap as data |
+| `keymap.rs` | the key table: one entry per key and context, `action_for`, and the clash allow-list |
+| `keys.rs` | help sections, footer hints and context titles, derived from `keymap.rs` |
 | `cursor.rs` | list cursor movement |
 | `line_edit.rs` | one-line prompt caret (search, playlist save, radio, a Settings slider value) |
 | `meta.rs` | background tag cache |
@@ -942,8 +960,9 @@ top of the player.
 | `folder_complete.rs` | `Tab` completion of folder names for the folder prompt |
 | `scan_status.rs` | scan progress and finish text, polling of the library status |
 
-`keys.rs` holds the bindings as data. Help is generated from those tables, and
-the footer hints for each context are listed next to them; a unit test checks
+`keymap.rs` holds the bindings as data: the one key table that dispatch, the
+footer hints and the help overlay all read. Help is generated from that table,
+and the footer hints for each context come from it too; a unit test checks
 that every hint names a key the context's help documents. The old help text had
 drifted from the code and documented keys that did nothing; generating it
 removes that possibility.

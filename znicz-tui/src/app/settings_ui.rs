@@ -12,6 +12,8 @@ use znicz_spotify::browser::OpenBrowser;
 
 use super::{App, DevicesMode, Modal};
 use crate::config_file::ConfigFile;
+use crate::keymap::{self, Action};
+use crate::keys::Context;
 use crate::line_edit::LineEdit;
 use crate::settings::{self, Kind, Row, Tab};
 use crate::spotify_rows;
@@ -152,19 +154,29 @@ impl App {
         if self.spotify_login.is_some() {
             return self.on_spotify_panel_key(key);
         }
-        // Tab keys work from either focus, and focus stays where it is.
-        let tab = match key.code {
-            KeyCode::Tab => Some(self.settings_tab.next()),
-            KeyCode::BackTab => Some(self.settings_tab.previous()),
-            KeyCode::Char(c) => Tab::from_key(c),
+        let on_tabs = self.settings_on_tab_bar;
+        let context = if on_tabs {
+            Context::SettingsTabs
+        } else {
+            Context::Settings
+        };
+        let action = keymap::action_for(context, key);
+        // Tab and Shift-Tab switch tabs from either focus, wrapping at the ends, and
+        // focus stays where it is. The tab bar's arrows also switch a tab, but they
+        // stop at the ends, so they are handled on the tab bar below.
+        let tab_key = matches!(key.code, KeyCode::Tab | KeyCode::BackTab);
+        let tab = match action {
+            Some(Action::NextTab) if tab_key => Some(self.settings_tab.next()),
+            Some(Action::PreviousTab) if tab_key => Some(self.settings_tab.previous()),
+            Some(Action::GoToTab(n)) => char::from_digit(u32::from(n), 10).and_then(Tab::from_key),
             _ => None,
         };
         if let Some(tab) = tab {
             self.switch_settings_tab(tab);
             return true;
         }
-        if self.settings_on_tab_bar {
-            return self.on_tab_bar_key(key.code);
+        if on_tabs {
+            return self.on_tab_bar_key(action);
         }
         let Some(row) = self.settings_rows.get(self.settings_cursor).cloned() else {
             return false;
@@ -179,16 +191,17 @@ impl App {
         }
         // Space is not a confirm: while the question waits, it does nothing, so
         // it neither opens the row's prompt nor starts a login.
-        if self.spotify_confirm.is_some() && key.code == KeyCode::Char(' ') {
+        if self.spotify_confirm.is_some() && action == Some(Action::SettingsChange) {
             return true;
         }
-        match key.code {
-            KeyCode::Up | KeyCode::Char('k') if self.settings_cursor == 0 => {
+        match action {
+            // The first row's Up (and k) goes to the tab bar; below the first row it moves the cursor.
+            Some(Action::MoveUp) if self.settings_cursor == 0 => {
                 self.settings_on_tab_bar = true;
                 self.settings_confirm = None;
                 self.spotify_confirm = None;
             }
-            KeyCode::Enter | KeyCode::Char(' ') => match row {
+            Some(Action::SettingsChange) => match row {
                 Row::DefaultDevice => self.open_default_device_picker(),
                 Row::AddFolder => self.open_folder_prompt_from_settings(),
                 Row::RescanAll => self.rescan_folders(),
@@ -197,9 +210,9 @@ impl App {
                 _ if settings::slider(&row).is_some() => self.open_slider_prompt(&row),
                 _ => self.change_setting(&row, Change::Activate),
             },
-            KeyCode::Char('l') | KeyCode::Right => self.change_setting(&row, Change::Forward),
-            KeyCode::Char('h') | KeyCode::Left => self.change_setting(&row, Change::Back),
-            KeyCode::Char('d') => {
+            Some(Action::SettingsNext) => self.change_setting(&row, Change::Forward),
+            Some(Action::SettingsPrevious) => self.change_setting(&row, Change::Back),
+            Some(Action::SettingsRemoveFolder) => {
                 if let Row::Folder(path) = row {
                     self.ask_remove_folder(path);
                 }
@@ -211,27 +224,26 @@ impl App {
 
     /// Keys while the tab bar has focus. Returns false for the keys that belong
     /// to the rest of the modal or the app (Esc, `?`, global keys).
-    fn on_tab_bar_key(&mut self, code: KeyCode) -> bool {
-        match code {
-            KeyCode::Left | KeyCode::Char('h') if self.settings_tab != Tab::Display => {
+    fn on_tab_bar_key(&mut self, action: Option<Action>) -> bool {
+        match action {
+            Some(Action::PreviousTab) if self.settings_tab != Tab::Display => {
                 self.set_settings_tab(self.settings_tab.previous());
             }
-            KeyCode::Right | KeyCode::Char('l') if self.settings_tab != Tab::Spotify => {
+            Some(Action::NextTab) if self.settings_tab != Tab::Spotify => {
                 self.set_settings_tab(self.settings_tab.next());
             }
-            KeyCode::Down | KeyCode::Char('j') | KeyCode::Enter => {
+            Some(Action::FocusRows) => {
                 self.settings_on_tab_bar = false;
                 self.set_settings_cursor(0);
             }
             // The ends of the bar, and row keys, which have no row here.
-            KeyCode::Left
-            | KeyCode::Right
-            | KeyCode::Char('h')
-            | KeyCode::Char('l')
-            | KeyCode::Up
-            | KeyCode::Char('k')
-            | KeyCode::Char(' ')
-            | KeyCode::Char('d') => {}
+            Some(
+                Action::PreviousTab
+                | Action::NextTab
+                | Action::MoveUp
+                | Action::SettingsChange
+                | Action::SettingsRemoveFolder,
+            ) => {}
             _ => return false,
         }
         true
@@ -406,9 +418,9 @@ impl App {
     /// Keys while a slider prompt is open. Enter saves the typed value, Esc
     /// cancels it, and every other key edits the text.
     fn on_slider_prompt_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Esc => self.settings_prompt = None,
-            KeyCode::Enter => self.submit_slider_prompt(),
+        match keymap::action_for(Context::SettingsPrompt, key) {
+            Some(Action::Cancel) => self.settings_prompt = None,
+            Some(Action::Confirm) => self.submit_slider_prompt(),
             _ => {
                 if let Some(prompt) = self.settings_prompt.as_mut() {
                     prompt.text.on_key(key);

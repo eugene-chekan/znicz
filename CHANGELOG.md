@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.22.0 - 2026-12-16
+
+- Internal: the keys come from one table, which drives key handling, the
+  footer hints and the help screen. No new keys; the hints and the help are
+  unchanged.
+- Modified keys match exactly. The rule: a key pressed with Alt, or with Shift
+  on a key that is not a letter, now acts only where that exact combination is
+  bound; elsewhere it does nothing. Shift with a letter still types the capital
+  letter, as before. Ctrl keys are unchanged except as listed below.
+  - The combinations that still act: Shift-←/→ seek 30s; Alt-←/→ scroll a long
+    title; Alt-↑/↓ move a queue or playlist row; Shift-↑/↓ extend the marking;
+    Shift-Tab goes back (a column, a form field, a Settings tab). In Settings,
+    Shift and Alt with ←/→ change a value or switch tabs like the plain arrows,
+    and a pending confirmation (folder removal, a Spotify question) still
+    accepts Enter with any modifier.
+  - Examples of what stopped: Alt-, no longer opens Devices, Alt-- no longer
+    lowers the volume, Alt-1..6 no longer switch Settings tabs, Alt-Enter and
+    Alt-Esc no longer confirm or close anything, Shift/Alt-↑/↓ no longer scroll
+    Help or move in the L picker, Ctrl-Enter and Ctrl-Esc no longer submit or
+    cancel the library search.
+  - Help: Ctrl-Alt-d and Ctrl-Alt-u no longer page. In the help filter,
+    Ctrl-Enter does nothing.
+  - Spotify mode: Shift-←/→ still seek 30s.
+- Keys no longer act on a list hidden behind a popup. With the queue focused
+  and the Radio or Playlists popup open, C, o and Del do not touch the hidden
+  queue. With library focus (the default) and the Playlists popup, a playlist's
+  rows, or the Radio popup open, plain `/`, `A`, `F` and `U` (and `o` in tree
+  layout behind Radio) do nothing; they used to act on the library behind the
+  popup. In the Spotify device list, Ctrl-d and Ctrl-u do not page the library
+  behind it.
+
 ## 0.21.0 - 2026-11-30
 
 - Playlist view: `o` on a saved playlist in the `P` overlay opens its rows.

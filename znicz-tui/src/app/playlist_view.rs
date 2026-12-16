@@ -14,6 +14,7 @@ use super::playlist_picker::MarkOrigin;
 use super::{App, Modal};
 use crate::cursor::Cursor;
 use crate::footer_hits::FooterLabel;
+use crate::keymap::{self, Action};
 use crate::marks::Marks;
 
 /// The playlist the Playlists overlay is showing the rows of.
@@ -75,24 +76,23 @@ impl App {
     /// Keys while the view is open. Returns whether `key` was one of them;
     /// movement keys fall through to the overlay's usual cursor.
     pub(super) fn on_playlist_view_key(&mut self, key: KeyEvent) -> bool {
-        let plain = key.modifiers.is_empty();
-        let alt = key.modifiers == KeyModifiers::ALT;
-        // Capitals may arrive with or without Shift, as the marking keys accept both.
-        let capital = key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
-        let only_shift = key.modifiers == KeyModifiers::SHIFT;
-        match key.code {
-            KeyCode::Enter if plain => self.play_view_row(),
-            KeyCode::Char('a') if plain => self.queue_view_rows(),
-            KeyCode::Char('L') if capital => self.picker_from_view(),
-            KeyCode::Char('d') | KeyCode::Delete if plain => self.delete_view_rows(),
-            KeyCode::Up if alt => self.move_view_row(-1),
-            KeyCode::Down if alt => self.move_view_row(1),
-            KeyCode::Char('x') if plain => self.mark_view_row(true),
-            KeyCode::Char('X') if capital => self.clear_view_marks(),
-            KeyCode::Up if only_shift => self.run_view_marks(-1),
-            KeyCode::Down if only_shift => self.run_view_marks(1),
-            // Overlay prompts (new, edit, copy) and open are not for the view's rows.
-            KeyCode::Char('n' | 'e' | 'c' | 'o') if plain => {}
+        let Some(action) = keymap::action_for(self.context(), key) else {
+            // Overlay prompts (new, edit, copy) and open are not for the view's rows,
+            // so the view takes them without acting. No table entry says so.
+            return key.modifiers.is_empty()
+                && matches!(key.code, KeyCode::Char('n' | 'e' | 'c' | 'o'));
+        };
+        match action {
+            Action::PlaylistRowPlay => self.play_view_row(),
+            Action::AddToQueue => self.queue_view_rows(),
+            Action::AddToPlaylist => self.picker_from_view(),
+            Action::PlaylistRowDelete => self.delete_view_rows(),
+            Action::MoveRowUp => self.move_view_row(-1),
+            Action::MoveRowDown => self.move_view_row(1),
+            Action::Mark => self.mark_view_row(true),
+            Action::DropMarks => self.clear_view_marks(),
+            Action::ExtendMarkUp => self.run_view_marks(-1),
+            Action::ExtendMarkDown => self.run_view_marks(1),
             _ => return false,
         }
         true

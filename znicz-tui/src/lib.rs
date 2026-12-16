@@ -14,6 +14,7 @@ pub mod footer_hits;
 pub mod format;
 pub mod help_state;
 pub mod hit;
+pub mod keymap;
 pub mod keys;
 pub mod layout;
 pub mod library_pane;

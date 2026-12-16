@@ -1,10 +1,12 @@
 //! The Spotify browser's App side: its keys, the loads and their replies, and
 //! Enter, which plays. A third `impl App` beside `spotify_mode.rs`.
 
-use crossterm::event::{KeyCode, KeyEvent};
+use crossterm::event::KeyEvent;
 use znicz_core::{SpotifyErrorKind, SpotifyOp, SpotifyReply, ZniczError};
 
 use super::{App, HALF_PAGE, Modal, View};
+use crate::keymap::{self, Action};
+use crate::keys::Context;
 use crate::line_edit::LineEdit;
 use crate::spotify_browse::{BrowseAction, BrowseList, offset_of};
 use crate::spotify_mode;
@@ -23,22 +25,20 @@ impl App {
 
     /// The browser's keys. True when the key was the browser's.
     pub(crate) fn spotify_browser_key(&mut self, key: KeyEvent) -> bool {
-        match key.code {
-            KeyCode::Char('j') | KeyCode::Down => self.step(1),
-            KeyCode::Char('k') | KeyCode::Up => self.step(-1),
-            KeyCode::Char('g') | KeyCode::Home => self.go_first(),
-            KeyCode::Char('G') | KeyCode::End => self.go_last(),
-            KeyCode::PageDown => self.page(HALF_PAGE * 2),
-            KeyCode::PageUp => self.page(-HALF_PAGE * 2),
-            KeyCode::Enter => self.spotify_enter(false),
-            KeyCode::Char('l') => self.spotify_enter(true),
-            KeyCode::Char('h') => {
+        match self.spotify_action(key) {
+            Some(Action::MoveDown) => self.step(1),
+            Some(Action::MoveUp) => self.step(-1),
+            Some(Action::First) => self.go_first(),
+            Some(Action::Last) => self.go_last(),
+            Some(Action::SpotifyPageDown) => self.page(HALF_PAGE * 2),
+            Some(Action::SpotifyPageUp) => self.page(-HALF_PAGE * 2),
+            Some(Action::SpotifyActivate) => self.spotify_enter(false),
+            Some(Action::SpotifyOpen) => self.spotify_enter(true),
+            Some(Action::SpotifyBack) => {
                 self.spotify_back();
             }
-            KeyCode::Char('r') => self.spotify_reload(),
-            KeyCode::Char('/') => self.spotify_search = Some(LineEdit::new()),
-            // One column: Tab has nowhere to go.
-            KeyCode::Tab | KeyCode::BackTab => {}
+            Some(Action::ReloadList) => self.spotify_reload(),
+            Some(Action::SpotifySearch) => self.spotify_search = Some(LineEdit::new()),
             _ => return false,
         }
         true
@@ -72,9 +72,9 @@ impl App {
     /// The search prompt takes every key: it is typed text. Enter searches (an
     /// empty query sends nothing and keeps the prompt open); Esc closes it.
     pub(crate) fn on_spotify_search_key(&mut self, key: KeyEvent) {
-        match key.code {
-            KeyCode::Enter => self.submit_search(),
-            KeyCode::Esc => self.spotify_search = None,
+        match keymap::action_for(Context::SpotifySearch, key) {
+            Some(Action::Confirm) => self.submit_search(),
+            Some(Action::Cancel) => self.spotify_search = None,
             _ => {
                 if let Some(prompt) = self.spotify_search.as_mut() {
                     prompt.on_key(key);
