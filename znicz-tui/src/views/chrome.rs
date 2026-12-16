@@ -113,6 +113,7 @@ pub fn draw_frame(buf: &mut Buffer, area: Rect, chrome: &Chrome) {
 }
 
 /// Writes `─ title ─` into the first line of `row`, keeping `reserved` cells free on the right.
+/// The title sits between one leading `─` and a space each side; the rest of the row is `─`.
 fn divider_title_within(buf: &mut Buffer, row: Rect, title: &str, focused: bool, reserved: usize) {
     if row.width == 0 {
         return;
@@ -129,11 +130,14 @@ fn divider_title_within(buf: &mut Buffer, row: Rect, title: &str, focused: bool,
     };
     buf.set_string(row.x, row.y, "─".repeat(usize::from(row.width)), line_style);
 
+    // Room for the title is the row minus the leading `─`, the two padding
+    // spaces, the trailing `─` and whatever `reserved` takes on the right.
     let room = usize::from(row.width).saturating_sub(4 + reserved);
     if room == 0 || title.is_empty() {
         return;
     }
-    buf.set_string(row.x + 2, row.y, format::truncate(title, room), title_style);
+    let padded = format!(" {} ", format::truncate(title, room));
+    buf.set_string(row.x + 1, row.y, padded, title_style);
 }
 
 /// Writes `─ title ─` into `row`, using the title style when focused.
@@ -178,7 +182,7 @@ pub fn popup(frame: &mut Frame, area: Rect, title: Line<'static>, hints: &str) -
     let inner = block.inner(area);
     frame.render_widget(block, area);
 
-    if area.height > 0 {
+    if area.height >= 2 {
         let edge = Rect {
             x: area.x,
             y: area.bottom() - 1,
@@ -229,6 +233,12 @@ mod tests {
         actual.fg == expected.fg && actual.add_modifier == expected.add_modifier
     }
 
+    fn row_span(buf: &Buffer, x: u16, y: u16, width: u16) -> String {
+        (x..x + width)
+            .map(|x| symbol(buf, x, y).to_string())
+            .collect()
+    }
+
     fn row_text(buf: &Buffer, y: u16) -> String {
         (0..buf.area.width)
             .map(|x| symbol(buf, x, y).to_string())
@@ -269,6 +279,7 @@ mod tests {
         let row = Rect::new(0, 0, 20, 1);
         let mut buf = Buffer::empty(row);
         divider_title(&mut buf, row, "Queue · 4", true);
+        assert_eq!(row_text(&buf, 0), "─ Queue · 4 ────────");
         assert!(same_look(buf.cell((2, 0)).unwrap().style(), theme::title()));
 
         let mut buf = Buffer::empty(row);
@@ -282,8 +293,8 @@ mod tests {
         let mut buf = Buffer::empty(Rect::new(0, 0, 30, 8));
         let body = pane(&mut buf, area, "Albums", true, Some("12"));
         assert_eq!(body, Rect::new(2, 2, 20, 4));
+        assert_eq!(row_span(&buf, 2, 1, 20), "─ Albums ────── 12 ─");
         assert_eq!(symbol(&buf, 2, 1), "─");
-        assert!(row_text(&buf, 1).contains("Albums"));
     }
 
     #[test]
