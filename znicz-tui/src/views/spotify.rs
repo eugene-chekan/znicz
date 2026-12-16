@@ -235,7 +235,7 @@ pub fn render_devices(frame: &mut Frame, popup: Rect, app: &mut App) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
@@ -247,11 +247,17 @@ mod tests {
     use crate::app::{App, Modal};
     use crate::line_edit::LineEdit;
     use crate::spotify_browse::BrowseAction;
+    use crate::stage_model::SPOTIFY_NOTHING_TEXT;
 
     /// The screen as one string per row, at 80 x 24.
-    fn screen(app: &mut App) -> Vec<String> {
+    pub(crate) fn screen(app: &mut App) -> Vec<String> {
+        screen_sized(app, 80, 24)
+    }
+
+    /// The screen as one string per row, at `width` x `height`.
+    pub(crate) fn screen_sized(app: &mut App, width: u16, height: u16) -> Vec<String> {
         let state = app.player.state();
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
             .draw(|frame| crate::views::render(frame, app, &state))
             .unwrap();
@@ -264,7 +270,7 @@ mod tests {
             .collect()
     }
 
-    fn shows(rows: &[String], text: &str) -> bool {
+    pub(crate) fn shows(rows: &[String], text: &str) -> bool {
         rows.iter().any(|row| row.contains(text))
     }
 
@@ -273,13 +279,13 @@ mod tests {
     }
 
     /// An App on a player that makes no sound, with the default config.
-    fn plain_app() -> App {
+    pub(crate) fn plain_app() -> App {
         let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
         App::with_library(player, None)
     }
 
     /// Spotify mode on, logged in as Eugene, with nothing playing.
-    fn mode() -> App {
+    pub(crate) fn mode() -> App {
         let mut app = plain_app();
         app.spotify_state = SpotifyState {
             login: SpotifyLogin::LoggedIn,
@@ -472,6 +478,40 @@ mod tests {
         assert!(shows(&rows, "Spotify Connect"));
         assert!(shows(&rows, "● Desk"), "the active device is marked");
         assert!(shows(&rows, "Kitchen"));
+    }
+
+    #[test]
+    fn the_narrow_bar_shows_what_spotify_plays_in_spotify_mode() {
+        let mut app = mode();
+        assert!(shows(&screen(&mut app)[21..], SPOTIFY_NOTHING_TEXT));
+    }
+
+    #[test]
+    fn the_wide_panel_shows_spotify_now_playing_and_its_queue_under_queue_n() {
+        let mut app = mode();
+        app.spotify_queue = Some((
+            Some(SpotifyTrack {
+                title: "So What".into(),
+                ..SpotifyTrack::default()
+            }),
+            vec![SpotifyTrack {
+                title: "Blue in Green".into(),
+                ..SpotifyTrack::default()
+            }],
+        ));
+        let rows = screen_sized(&mut app, 120, 40);
+        assert!(shows(&rows, "Queue · 2"), "the divider counts the rows");
+        assert!(!shows(&rows, "Spotify queue"));
+        assert!(shows(&rows, "Blue in Green"));
+    }
+
+    #[test]
+    fn the_wide_panel_says_nothing_playing_when_nothing_plays() {
+        let mut app = mode();
+        assert!(shows(
+            &screen_sized(&mut app, 120, 40),
+            SPOTIFY_NOTHING_TEXT
+        ));
     }
 
     #[test]

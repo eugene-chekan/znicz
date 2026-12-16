@@ -48,8 +48,9 @@ pub fn render(
 }
 
 /// The queue column: its `Queue · N · total` divider on `title_row`, then the queue's rows
-/// in `queue_rect`. Spotify mode shows Spotify's queue under `Spotify queue`, which has no
-/// stats to compute. Shared by the wide Browse panel and the Stage queue column.
+/// in `queue_rect`. Spotify mode shows Spotify's queue as `Queue · N` (no total: its rows
+/// are only counted, never summed per frame). Shared by the wide Browse panel and the
+/// Stage queue column.
 pub(crate) fn render_queue_column(
     frame: &mut Frame,
     title_row: Rect,
@@ -59,7 +60,8 @@ pub(crate) fn render_queue_column(
 ) {
     let focused = app.focus == Focus::Queue;
     if app.in_spotify_mode() {
-        chrome::divider_title(frame.buffer_mut(), title_row, "Spotify queue", focused);
+        let title = spotify_queue_title(app);
+        chrome::divider_title(frame.buffer_mut(), title_row, &title, focused);
         spotify::render_queue_rows(frame, queue_rect, app);
         return;
     }
@@ -82,6 +84,17 @@ pub(crate) fn transport_model(app: &App, state: &PlayerState) -> TransportModel 
         )
     } else {
         TransportModel::from_player(state)
+    }
+}
+
+/// `Queue · N` for Spotify's queue: the playing track and the ones after it. `Queue`
+/// alone until the first read answers.
+fn spotify_queue_title(app: &App) -> String {
+    match &app.spotify_queue {
+        Some((current, next)) => {
+            format!("Queue · {}", usize::from(current.is_some()) + next.len())
+        }
+        None => "Queue".to_string(),
     }
 }
 

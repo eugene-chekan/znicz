@@ -720,6 +720,51 @@ mod tests {
     }
 
     #[test]
+    fn a_click_on_the_spotify_panel_queue_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let browse = Arc::new(FakeHost::default());
+        let transport = Arc::new(FakeHost::default());
+        let mut app = browse_app(&dir, browse.clone(), transport.clone());
+        app.spotify_queue = Some((
+            None,
+            vec![znicz_core::SpotifyTrack {
+                title: "Blue in Green".into(),
+                ..Default::default()
+            }],
+        ));
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        let state = app.player.state();
+        terminal
+            .draw(|frame| crate::views::render(frame, &mut app, &state))
+            .unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let row = (0..buffer.area.height)
+            .find(|&y| {
+                let line: String = (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect();
+                line.contains("Blue in Green")
+            })
+            .expect("the panel queue shows the row");
+        let line: String = (0..buffer.area.width)
+            .map(|x| buffer[(x, row)].symbol().to_string())
+            .collect();
+        let column = line.find("Blue").unwrap() as u16;
+        let cursor = app.spotify_browser.level().cursor;
+        let focus = app.focus;
+
+        click(&mut app, column, row);
+
+        assert_eq!(
+            app.focus, focus,
+            "the panel's queue takes no focus in Spotify mode"
+        );
+        assert!(!app.queue_open);
+        assert_eq!(app.spotify_browser.level().cursor, cursor);
+        assert!(settle(&app, &[&*browse, &*transport]).is_empty());
+    }
+
+    #[test]
     fn the_wheel_moves_the_browser_cursor() {
         let dir = tempfile::tempdir().unwrap();
         let browse = Arc::new(FakeHost::default());

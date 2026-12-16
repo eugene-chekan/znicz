@@ -153,6 +153,33 @@ mod tests {
     }
 
     #[test]
+    fn the_sidebar_highlights_spotify_while_the_mode_is_on() {
+        let mut app = app();
+        logged_in(&mut app);
+        app.toggle_spotify_mode();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
+        let state = app.player.state();
+        terminal
+            .draw(|frame| crate::views::render(frame, &mut app, &state))
+            .unwrap();
+        let bg_of = |entry: SidebarEntry| {
+            let (row, _) = app
+                .hits
+                .sidebar
+                .iter()
+                .find(|(_, e)| *e == entry)
+                .expect("the entry is drawn");
+            terminal.backend().buffer()[(row.x + 1, row.y)].bg
+        };
+        let idle = theme::selected_idle()
+            .bg
+            .expect("the highlight has a background");
+        assert_eq!(Some(bg_of(SidebarEntry::Spotify)), Some(idle));
+        assert_ne!(bg_of(SidebarEntry::Library), idle);
+    }
+
+    #[test]
     fn a_spotify_click_with_a_login_toggles_the_mode() {
         let mut app = app();
         logged_in(&mut app);
