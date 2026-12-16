@@ -309,6 +309,24 @@ const GLOBAL: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
+/// Shift and Alt Left/Right seek and pan here. Settings and its tab bar take them
+/// as the plain arrows, so they are left out.
+const GLOBAL_ARROWS: &[Context] = &[
+    Context::Library,
+    Context::LibraryTree,
+    Context::Queue,
+    Context::Devices,
+    Context::SettingsLogin,
+    Context::Stage,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
+    Context::Messages,
+    Context::SpotifyBrowse,
+    Context::SpotifyStage,
+    Context::SpotifyQueue,
+    Context::SpotifyDevices,
+];
 /// Global keys without the Spotify contexts (Spotify has its own `,`, `s`, `]`).
 const NO_SPOTIFY: &[Context] = &[
     Context::Library,
@@ -588,8 +606,8 @@ pub const TABLE: &[Entry] = &[
     ent(GLOBAL, ch('-'), Action::VolumeDown, None, None),
     ent(GLOBAL, ch('_'), Action::VolumeDown, None, None),
     ent(NO_SETTINGS_TABS, key(KeyCode::Left), Action::SeekBackward5, None, None),
-    ent(GLOBAL, with(KeyCode::Left, KeyModifiers::SHIFT), Action::SeekBackward30, None, None),
-    ent(GLOBAL, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
+    ent(GLOBAL_ARROWS, with(KeyCode::Left, KeyModifiers::SHIFT), Action::SeekBackward30, None, None),
+    ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
     ent(NAV_HELP, ch('G'), Action::Last, None, None),
     ent(NAV_HELP, key(KeyCode::Home), Action::First, None, None),
     ent(NAV_HELP, key(KeyCode::End), Action::Last, None, None),
@@ -636,7 +654,7 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch('U'), Action::RescanLibrary, None, row(LIBRARY_G, "U", "rescan music folders")),
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(LIBRARY_G, "Esc", "drop marks, or back one browse level")),
     ent(NO_SETTINGS_TABS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
-    ent(GLOBAL, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
+    ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
     ent(GLOBAL, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
     ent(GLOBAL, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
     ent(NO_PLAYLISTS_RADIO, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
@@ -647,7 +665,7 @@ pub const TABLE: &[Entry] = &[
     ent(NO_SETTINGS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous column / queue focus")),
     // Some terminals send BackTab without the Shift flag.
     ent(NO_SETTINGS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
-    ent(GLOBAL, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
+    ent(GLOBAL_ARROWS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
     ent(STAGE_BOTH, ch('v'), Action::ToggleStage, Some("v browse"), row(PLAYBACK_G, "v / i", "now playing (stage)")),
     // Same key and action as the Playback `]` row; split so this hint sits after `v`.
     ent(&[Context::Stage], ch(']'), Action::ToggleQueue, Some("] queue"), None),
@@ -692,6 +710,11 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Settings], key(KeyCode::Left), Action::SettingsPrevious, None, None),
     ent(&[Context::Settings], ch('l'), Action::SettingsNext, None, None),
     ent(&[Context::Settings], key(KeyCode::Right), Action::SettingsNext, None, None),
+    // Dispatch-only: Shift and Alt arrows change a row as the plain arrows do.
+    ent(&[Context::Settings], with(KeyCode::Left, KeyModifiers::SHIFT), Action::SettingsPrevious, None, None),
+    ent(&[Context::Settings], with(KeyCode::Left, KeyModifiers::ALT), Action::SettingsPrevious, None, None),
+    ent(&[Context::Settings], with(KeyCode::Right, KeyModifiers::SHIFT), Action::SettingsNext, None, None),
+    ent(&[Context::Settings], with(KeyCode::Right, KeyModifiers::ALT), Action::SettingsNext, None, None),
     ent(&[Context::Settings], ch('d'), Action::SettingsRemoveFolder, None, row(SETTINGS_G, "d", "remove folder")),
     ent(&[Context::Settings], key(KeyCode::Tab), Action::NextTab, Some("Tab next tab"), row(SETTINGS_G, "Tab / Shift-Tab", "next / previous tab")),
     // Dispatch-only: Shift-Tab, sent with or without the SHIFT flag.
@@ -715,6 +738,11 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::SettingsTabs], key(KeyCode::Left), Action::PreviousTab, None, None),
     ent(&[Context::SettingsTabs], ch('h'), Action::PreviousTab, None, None),
     ent(&[Context::SettingsTabs], key(KeyCode::Right), Action::NextTab, Some("←/→ tab"), None),
+    // Dispatch-only: Shift and Alt arrows step the tab bar as the plain arrows do.
+    ent(&[Context::SettingsTabs], with(KeyCode::Left, KeyModifiers::SHIFT), Action::PreviousTab, None, None),
+    ent(&[Context::SettingsTabs], with(KeyCode::Left, KeyModifiers::ALT), Action::PreviousTab, None, None),
+    ent(&[Context::SettingsTabs], with(KeyCode::Right, KeyModifiers::SHIFT), Action::NextTab, None, None),
+    ent(&[Context::SettingsTabs], with(KeyCode::Right, KeyModifiers::ALT), Action::NextTab, None, None),
     ent(&[Context::SettingsTabs], ch('l'), Action::NextTab, None, None),
     ent(&[Context::SettingsTabs], key(KeyCode::Down), Action::FocusRows, Some("↓ rows"), None),
     ent(&[Context::SettingsTabs], ch('j'), Action::FocusRows, None, None),
@@ -1535,6 +1563,37 @@ mod tests {
             action_for(Context::SettingsPrompt, press(KeyCode::Enter)),
             Some(Action::Confirm)
         );
+    }
+
+    #[test]
+    fn settings_arrows_with_shift_or_alt_act_as_the_plain_arrows() {
+        for context in [Context::Settings, Context::SettingsTabs] {
+            for (plain, shifted, alted) in [
+                (KeyCode::Right, shift(KeyCode::Right), alt(KeyCode::Right)),
+                (KeyCode::Left, shift(KeyCode::Left), alt(KeyCode::Left)),
+            ] {
+                let expected = action_for(context, press(plain));
+                assert!(expected.is_some(), "{context:?} {plain:?} has an action");
+                assert_eq!(
+                    action_for(context, shifted),
+                    expected,
+                    "{context:?} shift {plain:?}"
+                );
+                assert_eq!(
+                    action_for(context, alted),
+                    expected,
+                    "{context:?} alt {plain:?}"
+                );
+                for seek_or_pan in [
+                    Action::SeekForward30,
+                    Action::SeekBackward30,
+                    Action::PanTitleRight,
+                    Action::PanTitleLeft,
+                ] {
+                    assert_ne!(expected, Some(seek_or_pan));
+                }
+            }
+        }
     }
 
     #[test]
