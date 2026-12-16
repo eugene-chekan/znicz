@@ -354,6 +354,7 @@ fn draw_dividers(buf: &mut Buffer, area: Rect, layout: &crate::layout::FrameLayo
     // Stage's queue column runs down through the message row and closes on the bottom edge.
     if layout.stage.is_some()
         && let (Some(panel), Some(message_row)) = (layout.panel, layout.message_row)
+        && message_row.height > 0
     {
         buf.set_string(panel.x, message_row.y, set.vertical, style);
         let glyph = junction_glyph(&chrome, true, false, true, true);

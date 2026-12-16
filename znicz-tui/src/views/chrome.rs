@@ -129,7 +129,7 @@ fn divider_title_within(
     reserved: usize,
     line_style: Style,
 ) {
-    if row.width == 0 {
+    if row.width == 0 || row.height == 0 {
         return;
     }
     let title_style = if focused {

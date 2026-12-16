@@ -137,7 +137,21 @@ fn the_library_shows_three_columns_at_120_wide() {
 
 #[test]
 fn every_view_draws_at_tiny_sizes() {
-    let sizes = [(1, 1), (10, 3), (47, 13), (48, 14), (69, 9), (119, 2)];
+    // The wide shape at one to three rows is the case that once panicked: its
+    // dividers and title rows sit below a zero-height body.
+    let sizes = [
+        (1, 1),
+        (10, 3),
+        (47, 13),
+        (48, 14),
+        (69, 9),
+        (119, 2),
+        (120, 1),
+        (120, 2),
+        (120, 3),
+        (121, 1),
+        (160, 1),
+    ];
     for (width, height) in sizes {
         let mut app = library_app();
         draw(&mut app, width, height);
@@ -150,6 +164,14 @@ fn every_view_draws_at_tiny_sizes() {
         app.queue_open = true;
         app.view = View::Stage;
         draw(&mut app, width, height);
+
+        // The wide panel's own queue, with a playing track and a message.
+        let mut app = library_app();
+        app.queue_open = true;
+        app.focus = Focus::Queue;
+        let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+        app.toasts.info("hello");
+        draw_state(&mut app, &state, width, height);
     }
 }
 

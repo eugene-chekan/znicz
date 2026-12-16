@@ -764,6 +764,39 @@ mod tests {
         assert!(settle(&app, &[&*browse, &*transport]).is_empty());
     }
 
+    /// Draws `app` at `width` × `height`, so the hit map is up to date; returns the frame.
+    fn draw_at(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let state = app.player.state();
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| crate::views::render(frame, app, &state))
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    #[test]
+    fn the_spotify_shapes_draw_at_one_to_three_rows_with_the_queue_open() {
+        let sizes = [(120, 1), (120, 2), (120, 3), (121, 1), (160, 1)];
+        for (width, height) in sizes {
+            let dir = tempfile::tempdir().unwrap();
+            let browse = Arc::new(FakeHost::default());
+            let transport = Arc::new(FakeHost::default());
+            let mut app = browse_app(&dir, browse, transport);
+            app.spotify_queue = Some((None, Vec::new()));
+            draw_at(&mut app, width, height);
+
+            app.view = crate::app::View::Stage;
+            draw_at(&mut app, width, height);
+
+            app.view = crate::app::View::Browse;
+            app.queue_open = true;
+            app.focus = crate::app::Focus::Queue;
+            draw_at(&mut app, width, height);
+            app.view = crate::app::View::Stage;
+            draw_at(&mut app, width, height);
+        }
+    }
+
     #[test]
     fn the_wheel_moves_the_browser_cursor() {
         let dir = tempfile::tempdir().unwrap();
