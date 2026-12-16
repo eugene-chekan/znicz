@@ -5,7 +5,7 @@ use std::path::Path;
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, Paragraph, Wrap};
+use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::app::{App, LoginPanel, SpotifyConfirm, SpotifyPaste};
 use crate::folder_complete;
@@ -36,18 +36,9 @@ const MIN_BAR_CELLS: usize = 4;
 /// Columns between the label, the bar and the value.
 const BAR_GAP: usize = 2;
 
-pub fn render(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    app.hits.close = views::close_button_rect(popup);
-    frame.render_widget(Clear, popup);
-
-    let mut block = views::pane_block("Settings", true, None).title(views::close_title());
-    if let Some(path) = config_path_label(app, popup.width) {
-        block = block.title_bottom(Line::from(Span::styled(path, theme::dim())));
-    }
-    let inner = block.inner(popup);
-    frame.render_widget(block, popup);
+pub fn render(frame: &mut Frame, popup: Rect, app: &mut App) {
+    let path = config_path_label(app, popup.width).unwrap_or_default();
+    let inner = views::draw_popup(frame, popup, "Settings", &path);
 
     let strip_lines: u16 = if inner.height < TWO_LINE_STRIP_MIN_HEIGHT {
         1
@@ -226,9 +217,11 @@ fn strip_explanation(app: &App, values: &Values) -> String {
     }
 }
 
-/// The tab labels, ` Display │ Audio │ … `. The active tab is strong while the
-/// rows have focus and takes the cursor style while the tab bar has it. Wider
-/// than the modal, the end is cut off by the frame, not wrapped.
+/// The tab labels, ` Display │ Audio │ … `, with no space after the last one: the
+/// labels and separators are 57 columns, the Settings popup's inner width at 80
+/// columns. The active tab is strong while the rows have focus and takes the
+/// cursor style while the tab bar has it. Wider than the modal, the end is cut
+/// off by the frame, not wrapped.
 fn tab_bar_line(app: &App) -> Line<'static> {
     let mut spans = vec![Span::raw(" ")];
     for (i, tab) in Tab::ALL.into_iter().enumerate() {
@@ -242,7 +235,6 @@ fn tab_bar_line(app: &App) -> Line<'static> {
         };
         spans.push(Span::styled(tab.label(), style));
     }
-    spans.push(Span::raw(" "));
     Line::from(spans)
 }
 
@@ -345,16 +337,16 @@ fn bar_cells(width: usize, label: usize, tail: usize) -> Option<usize> {
     (cells >= MIN_BAR_CELLS).then_some(cells)
 }
 
-/// The config file's path for the bottom border: `~` for home, cut from the left.
+/// The config file's path for the bottom edge: `~` for home, cut from the left.
 fn config_path_label(app: &App, popup_width: u16) -> Option<String> {
     let file = app.config_file.as_ref()?;
     let path = match dirs::home_dir() {
         Some(home) => folder_complete::tilde(file.path(), &home),
         None => file.path().display().to_string(),
     };
-    // Two corners and a space on each side of the label.
-    let room = usize::from(popup_width).saturating_sub(4);
-    Some(format!(" {} ", cut_left(&path, room)))
+    // The bottom edge's text span is the popup less its corners and a blank cell each side.
+    let room = usize::from(popup_width).saturating_sub(6);
+    Some(cut_left(&path, room))
 }
 
 /// The question a folder removal asks. The keys come first, so they stay

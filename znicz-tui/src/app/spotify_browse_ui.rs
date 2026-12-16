@@ -23,6 +23,15 @@ impl App {
             && !self.queue_open
     }
 
+    /// Whether the browser takes clicks: Spotify mode in Browse, with no modal and no
+    /// narrow drawer over it. The wide shape's queue beside it does not block them.
+    pub(crate) fn spotify_browser_clickable(&self) -> bool {
+        self.spotify_mode
+            && self.modal == Modal::None
+            && self.view == View::Browse
+            && !self.drawer_over_main()
+    }
+
     /// The browser's keys. True when the key was the browser's.
     pub(crate) fn spotify_browser_key(&mut self, key: KeyEvent) -> bool {
         match self.spotify_action(key) {
@@ -713,6 +722,136 @@ mod tests {
             settle(&app, &[&*browse, &*transport]).is_empty(),
             "a click loads nothing"
         );
+        assert!(
+            settle(&app, &[&*browse, &*transport]).is_empty(),
+            "a click plays nothing"
+        );
+    }
+
+    #[test]
+    fn a_click_on_the_spotify_panel_queue_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let browse = Arc::new(FakeHost::default());
+        let transport = Arc::new(FakeHost::default());
+        let mut app = browse_app(&dir, browse.clone(), transport.clone());
+        app.spotify_queue = Some((
+            None,
+            vec![znicz_core::SpotifyTrack {
+                title: "Blue in Green".into(),
+                ..Default::default()
+            }],
+        ));
+        let mut terminal = Terminal::new(TestBackend::new(120, 40)).unwrap();
+        let state = app.player.state();
+        terminal
+            .draw(|frame| crate::views::render(frame, &mut app, &state))
+            .unwrap();
+        let buffer = terminal.backend().buffer().clone();
+        let row = (0..buffer.area.height)
+            .find(|&y| {
+                let line: String = (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol().to_string())
+                    .collect();
+                line.contains("Blue in Green")
+            })
+            .expect("the panel queue shows the row");
+        let line: String = (0..buffer.area.width)
+            .map(|x| buffer[(x, row)].symbol().to_string())
+            .collect();
+        let column = line.find("Blue").unwrap() as u16;
+        let cursor = app.spotify_browser.level().cursor;
+        let focus = app.focus;
+
+        click(&mut app, column, row);
+
+        assert_eq!(
+            app.focus, focus,
+            "the panel's queue takes no focus in Spotify mode"
+        );
+        assert!(!app.queue_open);
+        assert_eq!(app.spotify_browser.level().cursor, cursor);
+        assert!(settle(&app, &[&*browse, &*transport]).is_empty());
+    }
+
+    /// Draws `app` at `width` × `height`, so the hit map is up to date; returns the frame.
+    fn draw_at(app: &mut App, width: u16, height: u16) -> ratatui::buffer::Buffer {
+        let state = app.player.state();
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
+        terminal
+            .draw(|frame| crate::views::render(frame, app, &state))
+            .unwrap();
+        terminal.backend().buffer().clone()
+    }
+
+    #[test]
+    fn the_spotify_shapes_draw_at_one_to_three_rows_with_the_queue_open() {
+        let sizes = [(120, 1), (120, 2), (120, 3), (121, 1), (160, 1)];
+        for (width, height) in sizes {
+            let dir = tempfile::tempdir().unwrap();
+            let browse = Arc::new(FakeHost::default());
+            let transport = Arc::new(FakeHost::default());
+            let mut app = browse_app(&dir, browse, transport);
+            app.spotify_queue = Some((None, Vec::new()));
+            draw_at(&mut app, width, height);
+
+            app.view = crate::app::View::Stage;
+            draw_at(&mut app, width, height);
+
+            app.view = crate::app::View::Browse;
+            app.queue_open = true;
+            app.focus = crate::app::Focus::Queue;
+            draw_at(&mut app, width, height);
+            app.view = crate::app::View::Stage;
+            draw_at(&mut app, width, height);
+        }
+    }
+
+    #[test]
+    fn the_wide_spotify_panel_shows_the_latest_message_on_its_last_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let browse = Arc::new(FakeHost::default());
+        let transport = Arc::new(FakeHost::default());
+        let mut app = browse_app(&dir, browse, transport);
+        app.toasts.info("hello");
+        let buf = draw_at(&mut app, 120, 40);
+        // The panel's last body row is 38; the bottom edge is 39.
+        let row: String = (0..120)
+            .map(|x| buf[(x, 38)].symbol().to_string())
+            .collect();
+        let start = row
+            .find("hello")
+            .expect("the message on the panel's last row");
+        let end = row[..start].chars().count() + "hello".chars().count();
+        assert_eq!(
+            end - 1,
+            118,
+            "the text ends at the panel's last column, inside the border: {row:?}"
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_browser_row_takes_focus_from_the_wide_panel_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let browse = Arc::new(FakeHost::default());
+        let transport = Arc::new(FakeHost::default());
+        let mut app = browse_app(&dir, browse.clone(), transport.clone());
+        app.focus = crate::app::Focus::Queue;
+        app.queue_open = true;
+        draw_at(&mut app, 120, 40);
+        assert!(app.queue_open, "the panel queue is focused");
+        let hit = app
+            .hits
+            .spotify_rows
+            .expect("the browser rows are hit-tested");
+        // Liked songs is the third top entry.
+        click(&mut app, hit.inner.x + 1, hit.inner.y + 2);
+        assert_eq!(app.spotify_browser.level().cursor, 2, "the row is selected");
+        assert_eq!(
+            app.focus,
+            crate::app::Focus::Library,
+            "focus moves to the browser"
+        );
+        assert!(!app.queue_open, "the panel queue is no longer focused");
         assert!(
             settle(&app, &[&*browse, &*transport]).is_empty(),
             "a click plays nothing"

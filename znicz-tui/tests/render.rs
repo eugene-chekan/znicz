@@ -103,7 +103,10 @@ fn browse_has_no_cover_even_when_show_cover_is_on() {
     let mut app = App::with_library(player(), None);
     app.tui.show_cover = true;
     draw(&mut app, 80, 24);
-    assert_eq!(app.list_height, 20, "24 - 3 transport - 1 footer");
+    assert_eq!(
+        app.list_height, 19,
+        "24 - top edge - bar divider - 2 transport - bottom edge"
+    );
 }
 
 #[test]
@@ -119,15 +122,17 @@ fn the_cover_slot_is_fully_painted_when_nothing_is_playing() {
         .draw(|frame| views::render(frame, &mut app, &state))
         .expect("draw");
     let buf = terminal.backend().buffer();
+    // Stage's area is the body above the message row (1,1,78,21); its cover sits under the
+    // `Now playing` title row, so the cover's area is the rest of it.
     let cover = znicz_tui::layout::stage_layout(
-        ratatui::layout::Rect::new(0, 0, 80, 22),
+        ratatui::layout::Rect::new(1, 2, 78, 20),
         10,
         20,
         true,
         znicz_tui::CoverSize::P100,
     )
     .cover
-    .expect("a cover at 80x22");
+    .expect("a cover in the Stage body");
     let mut painted = 0u16;
     for y in cover.y..cover.y + cover.height {
         for x in cover.x..cover.x + cover.width {
@@ -150,7 +155,7 @@ fn show_cover_false_uses_three_text_rows() {
     app.tui.show_cover = false;
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Nothing playing"), "{screen}");
-    assert_eq!(app.list_height, 20);
+    assert_eq!(app.list_height, 19);
 }
 
 #[test]
@@ -158,7 +163,10 @@ fn a_short_window_keeps_the_list_instead_of_the_cover() {
     let mut app = App::with_library(player(), None);
     app.tui.show_cover = true;
     draw(&mut app, 48, 14);
-    assert_eq!(app.list_height, 11, "14 rows - 2 transport - 1 footer");
+    assert_eq!(
+        app.list_height, 10,
+        "14 rows - top edge - bar divider - 1 transport - bottom edge"
+    );
 }
 
 #[test]
@@ -393,11 +401,11 @@ fn a_fresh_screen_is_the_library_with_no_tab_bar() {
 }
 
 #[test]
-fn the_queue_drawer_covers_the_right_on_a_wide_screen() {
+fn the_queue_drawer_covers_the_right_on_a_narrow_screen() {
     let mut app = App::with_library(player(), None);
     app.queue_open = true;
     app.focus = Focus::Queue;
-    let screen = draw(&mut app, 100, 24);
+    let screen = draw(&mut app, 80, 24);
     assert!(screen.contains("Queue"), "{screen}");
     assert!(
         screen.contains("Library"),
@@ -417,13 +425,26 @@ fn a_narrow_screen_opens_the_queue_as_a_sheet() {
 #[test]
 fn transport_sits_at_the_bottom_and_drops_the_signal_line_when_short() {
     let mut app = App::with_library(player(), None);
+    // Two bar rows at 24 rows: the transport on row 21, the signal path on row 22,
+    // the bottom edge on row 23.
     let tall = draw(&mut app, 90, 24);
+    let lines: Vec<&str> = tall.lines().collect();
+    assert!(lines[21].contains("Nothing playing"), "{tall}");
     assert!(
-        tall.contains("stopped") || tall.contains("Nothing playing"),
+        lines[22].starts_with('│') && lines[22].contains('—'),
         "{tall}"
     );
+    assert!(lines[23].starts_with("╰─"), "{tall}");
+    // One bar row at 16 rows: the divider on row 13, the transport alone on row 14.
     let short = draw(&mut app, 90, 16);
     assert_eq!(short.lines().count(), 16);
+    let lines: Vec<&str> = short.lines().collect();
+    assert!(lines[13].starts_with('├'), "{short}");
+    assert!(lines[14].contains("Nothing playing"), "{short}");
+    assert!(
+        !short.lines().any(|line| line.starts_with("│—")),
+        "no signal row when short:\n{short}"
+    );
 }
 
 #[test]
@@ -464,9 +485,10 @@ fn a_message_sits_in_the_transport_not_over_the_list() {
         .iter()
         .position(|line| line.contains("x could not open device"))
         .expect("message row");
-    assert!(
-        row >= usize::from(app.list_height) && row < lines.len() - 1,
-        "message must be in the transport, row {row}:\n{screen}"
+    // The bar's second row at 24 rows: the signal path row, under the transport.
+    assert_eq!(
+        row, 22,
+        "message must sit on the bar's second row:\n{screen}"
     );
     assert!(lines[lines.len() - 1].contains("search"), "hints remain");
 }
@@ -690,8 +712,11 @@ fn a_very_long_title_is_cut_rather_than_wrapped() {
     }
 }
 
+/// The hints in the bottom edge, without the frame's corners, dashes and the blank
+/// cell beside each corner.
 fn footer(screen: &str) -> &str {
-    screen.lines().last().expect("a footer row")
+    let row = screen.lines().last().expect("a footer row");
+    row.trim_start_matches("╰─ ").trim_end_matches(" ─╯")
 }
 
 #[test]
@@ -765,7 +790,7 @@ fn the_footer_while_typing_a_help_filter_offers_keep_and_clear() {
     assert!(!row.contains("Esc close"), "{row}");
 }
 
-/// Rows from the top of the transport to the bottom of the screen.
+/// Rows from the bar's divider to the bottom of the screen.
 fn below_list(screen: &str, list_height: u16) -> Vec<String> {
     screen
         .lines()
@@ -787,11 +812,12 @@ fn no_modal_covers_the_transport_or_footer() {
     for &(width, height) in &[(80u16, 24u16), (120, 40), (60, 18), (40, 12)] {
         let mut app = App::with_library(player(), None);
         let plain = draw(&mut app, width, height);
-        let expected = below_list(&plain, app.list_height);
+        // Below the list and its bar divider: the transport and the bottom edge.
+        let expected = below_list(&plain, app.list_height + 1);
         for modal in modals {
             app.modal = modal;
             let screen = draw(&mut app, width, height);
-            let rows = below_list(&screen, app.list_height);
+            let rows = below_list(&screen, app.list_height + 1);
             // The footer row legitimately changes hints per modal; compare the
             // transport rows only.
             let transport = rows.len() - 1;
@@ -831,7 +857,9 @@ fn the_footer_counts_unread_alerts() {
     let mut app = App::with_library(player(), None);
     app.toasts.warn("stream dropped");
     app.toasts.error("device refused");
-    let screen = draw(&mut app, 120, 24);
+    // The bottom edge's blank cell beside the hints takes two columns (one on each
+    // side), so the footer needs two more than before to keep this hint.
+    let screen = draw(&mut app, 122, 24);
     let row = screen.lines().last().unwrap();
     assert!(row.contains("M messages (2)"), "{row}");
 }
@@ -894,14 +922,14 @@ fn the_focused_selection_is_accent_and_others_stay_grey() {
     use ratatui::style::Color;
 
     let mut app = library_app();
-    // First artist row: inside the Artists column border, row 1.
+    // First artist row: inside the Artists column, under its header row (row 1).
     let artists = buffer(&mut app, 120, 30);
-    assert_eq!(artists[(2, 1)].bg, Color::Cyan, "focused column");
+    assert_eq!(artists[(22, 2)].bg, Color::Cyan, "focused column");
 
     app.on_key(KeyEvent::new(KeyCode::Char('l'), KeyModifiers::NONE));
     let albums = buffer(&mut app, 120, 30);
     assert_eq!(
-        albums[(2, 1)].bg,
+        albums[(22, 2)].bg,
         Color::DarkGray,
         "artist stays visible, grey"
     );
@@ -915,7 +943,7 @@ fn the_library_behind_help_keeps_a_grey_selection() {
     app.modal = Modal::Help;
     // Help is at most 64 wide and centred, so column 2 of the first row is clear of it.
     let screen = buffer(&mut app, 140, 30);
-    assert_eq!(screen[(2, 1)].bg, Color::DarkGray, "behind a modal: grey");
+    assert_eq!(screen[(22, 2)].bg, Color::DarkGray, "behind a modal: grey");
 }
 
 #[test]
@@ -953,12 +981,13 @@ fn paging_titles_show_the_path() {
 #[test]
 fn the_library_marks_the_playing_track_album_and_artist() {
     let mut app = library_app();
-    let screen = draw_with(&mut app, &playing_state(), 140, 30);
+    // Wide enough for the artist's name, its mark and its track count in one row.
+    let screen = draw_with(&mut app, &playing_state(), 200, 30);
     assert!(screen.contains("Portishead ♪"), "{screen}");
     // Select Portishead so its albums and tracks show.
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     app.on_key(KeyEvent::new(KeyCode::Char('j'), KeyModifiers::NONE));
-    let screen = draw_with(&mut app, &playing_state(), 140, 30);
+    let screen = draw_with(&mut app, &playing_state(), 200, 30);
     assert!(screen.contains("Dummy ♪"), "{screen}");
     // Under Portishead the track drops the repeated artist; the marker stays on its row.
     assert!(

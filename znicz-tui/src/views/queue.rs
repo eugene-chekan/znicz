@@ -17,6 +17,8 @@ use crate::views;
 use crate::views::now_playing;
 use crate::views::window::visible_window;
 
+/// The narrow drawer: a popup box over the main area, with its `X` and the queue's
+/// summary in the bottom edge.
 pub fn render(
     frame: &mut Frame,
     area: Rect,
@@ -26,12 +28,11 @@ pub fn render(
 ) {
     app.hits.close = views::close_button_rect(area);
     let focused = app.focus == Focus::Queue && !app.modal.blocks_list_focus();
-    let width = views::inner_width(area);
 
     if state.queue.is_empty() {
-        let block = views::pane_block("Queue", focused, None).title(views::close_title());
+        let inner = views::draw_popup(frame, area, "Queue", "");
         let hint = views::placeholder("Queue is empty. Add tracks from the library with a or A.");
-        frame.render_widget(Paragraph::new(hint).block(block), area);
+        frame.render_widget(Paragraph::new(hint), inner);
         return;
     }
 
@@ -40,8 +41,31 @@ pub fn render(
         Some(total) => format!("{len} tracks · {}", format::duration(total)),
         None => format!("{len} tracks"),
     };
-    let block = views::pane_block("Queue", focused, Some(summary)).title(views::close_title());
-    let inner = block.inner(area);
+    let inner = views::draw_popup(frame, area, "Queue", &summary);
+    render_rows(frame, inner, app, state, focused);
+}
+
+/// The queue's rows alone, in `area`, with no frame: the wide shape's panel draws
+/// its queue this way. An empty queue shows its hint.
+pub(crate) fn render_body(
+    frame: &mut Frame,
+    area: Rect,
+    app: &mut App,
+    state: &PlayerState,
+    focused: bool,
+) {
+    if state.queue.is_empty() {
+        let hint = views::placeholder("Queue is empty. Add tracks from the library with a or A.");
+        frame.render_widget(Paragraph::new(hint), area);
+        return;
+    }
+    render_rows(frame, area, app, state, focused);
+}
+
+/// Draws the visible rows of a non-empty queue into `inner` and records the hit.
+fn render_rows(frame: &mut Frame, inner: Rect, app: &mut App, state: &PlayerState, focused: bool) {
+    let width = usize::from(inner.width);
+    let len = state.queue.len();
 
     // Build rows only for what is on screen; the rest of a long queue is never touched.
     let selected = app.queue_cursor.selected(len);
@@ -118,10 +142,8 @@ pub fn render(
             .filter(|s| window.contains(s))
             .map(|s| s - window.start),
     );
-    let list = List::new(items)
-        .block(block)
-        .highlight_style(views::highlight(focused));
-    frame.render_stateful_widget(list, area, &mut list_state);
+    let list = List::new(items).highlight_style(views::highlight(focused));
+    frame.render_stateful_widget(list, inner, &mut list_state);
 
     *app.queue_list_state.offset_mut() = window.start;
     app.queue_list_state.select(selected);
@@ -145,6 +167,34 @@ pub(crate) fn item_title(meta: &MetaCache, item: &znicz_core::QueueItem) -> Stri
                 .unwrap_or("?")
                 .to_string(),
         },
+    }
+}
+
+/// The last `QueueStats`, with the key it was computed under: the queue's revision
+/// and the tag cache's generation. Both change only when the answer can change.
+#[derive(Debug, Default)]
+pub(crate) struct StatsCache {
+    cached: Option<((u64, u64), QueueStats)>,
+    /// How many times the stats were recomputed (not served from the cache).
+    pub(crate) computed: u32,
+}
+
+impl StatsCache {
+    /// The stats for `key`, computed with `compute` only when `key` changed.
+    pub(crate) fn get(
+        &mut self,
+        key: (u64, u64),
+        compute: impl FnOnce() -> QueueStats,
+    ) -> QueueStats {
+        if let Some((cached, stats)) = self.cached
+            && cached == key
+        {
+            return stats;
+        }
+        let stats = compute();
+        self.cached = Some((key, stats));
+        self.computed += 1;
+        stats
     }
 }
 

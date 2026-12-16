@@ -12,19 +12,8 @@ The seek bar (`format::progress_bar`) fills in half-cell steps: `━` for each
 played cell, `╾` for a played half cell, then `─`. The player publishes the
 position every 200 ms, and the TUI redraws on the same tick.
 
-While the TUI is up it also **captures the mouse**. A left click on a visible
-library, queue, or overlay list row **selects** that row (it does not play or
-open). The wheel moves the focused list one row, like `j` / `k`. Help,
-devices, settings, playlists, and radio close with the top-right **X**, or
-with `Esc`, or a clickable footer hint — not by clicking outside. The queue
-drawer closes with the **X**, global `]`, or a clickable footer `] close` /
-`] queue` hint; `Esc` closes it when the drawer has queue focus, or on Stage regardless
-of focus (with library focus in Browse, `Esc` goes back in the library). Footer hint segments are
-clickable and run that key action. Click the library pane's right-border column
-to open the queue drawer only. Library search and playlist/radio typing prompts
-still cancel on an outside click. Clicks on the transport and cover do nothing.
-Terminals that never send mouse events keep working from the keyboard. `?` stays
-keyboard-only.
+While the TUI is up it also **captures the mouse**. The mouse rules are in
+[Mouse](#mouse) below.
 
 `q` closes the TUI only. Playback keeps going in `znicz player` until you
 `s` (stop), `znicz player stop`, or the player is already Stopped and idle
@@ -55,60 +44,210 @@ no strings.
 
 Two views, toggled with `v` or `i`. The TUI always starts on **Browse**.
 
-- **Browse**: the library, the queue drawer (`]`), and the text transport.
-- **Stage**: full-screen now playing (see [Stage](#stage)).
+- **Browse**: the library in the main area, with the sidebar, the now-playing
+  panel and the queue around it (see [Layout](#layout)).
+- **Stage**: full-screen now playing (see [Stage](#stage)). In the wide shape
+  the queue can open beside it as a right column.
 
 `O` switches to **Spotify mode**, a flag beside the view, not a third view. In
 the mode `v` / `i` still switch between Browse and Stage. `O` needs a Spotify
 login; without one it toasts the login line and stays out. `O` again, or `O
-znicz`, leaves the mode. The keys, the footer and the list region are Spotify's
-while the mode is on. See [Spotify mode](#spotify-mode-o).
+znicz`, leaves the mode. The keys, the bottom edge and the main area are
+Spotify's while the mode is on. See [Spotify mode](#spotify-mode-o).
 
-In Znicz mode, on Stage, `Esc` closes an open modal or the queue drawer first,
-then returns to Browse. Playback keys, `?`, `,`, `P`, `R`, `M`, `]`, and `q` work
-there. Library keys (`/`, `a`, `A`, `L`, `J`, `F`, `U`, `h` / `l`, `Tab` column
-cycling, list movement with library focus, Alt-arrow pan) do nothing. The Znicz
-Stage footer is `Space pause · n next · v browse · ] queue · ? more`. The
-Spotify Stage footer is in [Spotify mode](#spotify-mode-o).
+In Znicz mode, on Stage, `Esc` closes an open popup first, then the queue (the
+drawer or the column), then returns to Browse. Playback keys, `?`, `,`, `P`, `R`,
+`M`, `]`, and `q` work there. Library keys (`/`, `a`, `A`, `L`, `J`, `F`, `U`,
+`h` / `l`, `Tab` column cycling, list movement with library focus, Alt-arrow pan)
+do nothing. The Znicz Stage footer is `Space pause · n next · v browse · ] queue · ? more`.
+The Spotify Stage footer is in [Spotify mode](#spotify-mode-o).
 
 ## Layout
 
+The frame is one rounded border. Its top edge carries the main area's title
+(`─ Library ─`, with the sidebar's `znicz` title over the sidebar column), and its
+bottom edge carries the key hints and `? more · v<version>`. Inside it there are
+at most three columns, and the shape depends on the width (`layout::shape_for`,
+`layout::frame_layout`):
+
 ```
-┌ Library ─────────────────────────────────────────────────┐
-│  tracks                                                  │
-└──────────────────────────────────────────────────────────┘
-▶ So What  ━━━●━━━━  1:02 / 9:22  70%
-FLAC 24/96 → DAC  ● bit perfect
-● added 4 tracks
-Space pause · / search · a add · ] queue · P playlists · R radio · M messages
+Wide, 120 columns or more
+╭─ znicz ────────────┬─ Library ───────────────────────┬─ Now playing ────────────────────────╮
+│ Library        0   │ artists · albums · tracks       │ ▶ In My Time of Dying                │
+│ Playlists      0   │                                 │ ━━━━━━╾──────── 3:32 / 11:04         │
+│ Radio          0   │                                 │ ◢ ████▎▁  70%  repeat  shuf          │
+│ Spotify            │                                 │ FLAC 96 kHz → 96 kHz  ● bit perfect  │
+├────────────────────┤                                 │                                      │
+│                    │                                 ├─ Queue · 4 · 33:43 ──────────────────┤
+│ Devices            │                                 │ 1   Kashmir            8:28          │
+│ Settings           │                                 │ 2 ▶ In My Time of Dying              │
+╰────────────────────┴─────────────────────────────────┴──────────────────────────────────────╯
+ ] hints …                                                  ? more · v0.23.0
+
+Narrow, under 120 columns (80 × 24 shown)
+╭─ znicz ──────────┬─ Library ───────────────────────────────────────────────╮
+│ Library        0 │ …                                                       │
+│ …                │                                                          │
+│──────────────────┴─────────────────────────────────────────────────────────┤
+│ ▶ In My Time of Dying  Led Zeppelin — Physical Graffiti ━━━──── 3:32 / 11:04│
+│ FLAC 96 kHz 24-bit 2882 kbps stereo → 96 kHz stereo  ● bit perfect          │
+╰─ Space pause · / search · a add · ] queue · P playlists    ? more · v0.23.0 ─╯
 ```
 
-The library is the Browse view and always fills the list region. The queue is an
-overlay drawer on the right (`]` toggles it). Every modal (help, devices,
-playlists, radio, messages) opens **inside the list region**, so the
-transport and the footer are never covered. The transport ends in a message row;
-toasts no longer float over the list. Long titles pan horizontally with
-`Alt-←` and `Alt-→` on the highlighted row only. `<` and `>` are unbound.
-Browse transport is text only (no cover). Hints stay on their own line and are
-never replaced by a message. Config: `[tui]` in `config.toml` (`show_cover`,
-`cover_size`, `cover_protocol`, `library_layout`, `marquee`, `icons`). The file is
-written with the defaults on first start; see the README's Configuration section.
+The diagrams are schematic: the real rects come from `layout::frame_layout`, and
+`cargo run -p znicz-tui --example preview -- 120 40` prints the real frames.
+
+**Wide** (`layout::WIDE_MIN_WIDTH`, 120 columns; the shape is fixed at
+`layout::shape_for`):
+
+- **Sidebar**: 19 columns with its right divider (`SIDEBAR_WIDTH`).
+- **Main area**: the library, between the sidebar and the panel.
+- **Now-playing panel**: 39 columns with its left divider (`PANEL_WIDTH`), the
+  full height of the frame. Its title, `─ Now playing ─`, is in the top edge over
+  its column, after a `┬` junction. Its text sits one blank cell right of the
+  divider, in 37 columns (`PANEL_TEXT_WIDTH`) up to the frame's border. Its top
+  rows are the now-playing block: the cover (when `show_cover` is on and the view
+  is Browse; see below), then five text rows (`PANEL_TEXT_ROWS`): title, artist ·
+  album, seek and times, volume and toggles, and the signal path. The signal path
+  always keeps its path badge (`● bit perfect` or `▲ resampled`); the signal before
+  it is cut to the room left. Under them is the divider `Queue · N · total`
+  (`Queue · N` in Spotify mode), joined to the panel's divider with `├` and to the
+  frame's border with `┤`, then the rows of the whole queue down to the bottom
+  edge.
+- **No bar.** The panel holds what the bar holds in the narrow shape. Messages
+  show at the bottom right of the panel's queue rows, over the rows they leave.
+
+**Narrow** (under 120 columns):
+
+- **Sidebar**: shown from 70 columns (`SIDEBAR_MIN_WIDTH`), hidden below. It takes
+  the body's height above the bar.
+- **Main area**: the rest of the body. Popups open here too.
+- **Bar**: a divider and two rows at the bottom (see the table below). A window
+  whose body cannot hold the bar and its divider drops it.
+- **Queue drawer** (`]`): a 41-column overlay on the right of the main area
+  (`layout::DRAWER_WIDTH`), or a full-width sheet when the main area is 81
+  columns or fewer. Opening it moves focus to the queue.
+
+**Cover in the panel.** In Browse, when `show_cover` is on, the wide panel draws
+the cover above its text. It is square, as many rows as its 37 text columns
+need at the terminal's cell ratio, capped at half the body height
+(`layout::panel_cover_rows`). Below the cover the text rows and the queue keep
+what is left, and the queue always keeps at least one row. With the cover off,
+with no font size known, or on Stage, the panel has no cover area and its text
+starts at the top.
+
+**Queue focus in the wide shape.** The panel is the queue, and its queue is open
+exactly while it has focus (`App::apply_shape`). `]` focuses it from the library,
+and `Tab`, `Shift-Tab` and `Esc` on it move focus back to the library. `Tab` keeps
+its old meaning, so in the library it still cycles columns and does not reach the
+panel; `]` is the way in. Resizing from wide to narrow keeps the queue open only
+when it has focus.
+
+**Stage.** Stage uses the body; with the queue open in the wide shape the body's
+right 39 columns become the queue column and Stage takes the rest. Stage's
+`Now playing` title is in the top edge over its columns, and its body starts
+under that edge. With the queue open, the queue column's `Queue · N · total`
+title is in the top edge too, after a `┬` junction. The message row runs along
+the bottom of Stage, and stops short of the queue column.
 
 ### Responsive behaviour
 
-The list region is `Min(3)`; the footer is 1 row and the transport takes the
-rest of the fixed rows. The last transport row is always the message row.
+The bar has two rows, or one below 20 rows (`layout::COMPACT_HEIGHT`). It is
+drawn only in the narrow shape.
 
-| Window height | Transport rows |
+| Window height | Bar rows |
 | --- | --- |
-| ≥ 20 | 3: title + seek, signal, message |
-| < 20 | 2: title + seek, message |
+| ≥ 20 | 2: the transport (title, artist · album, seek, times, volume, toggles); then the signal path, with the latest message right-aligned |
+| < 20 | 1: the transport, with the latest message at the right end (at most half the row) |
 
-When the list region is shorter than 10 rows, a modal takes the whole list
-region instead of 70 % of it (`layout::modal_rect`).
+A popup takes 70 % of the main area, at least 40 × 8, clamped to it
+(`layout::popup_rect`). Settings and the Spotify device list are never narrower
+than 59 columns (`layout::TAB_BAR_WIDTH`, the tab bar's width). Help takes the
+full height of the main area and up to 64 columns. When the main area is shorter
+than 10 rows (`MODAL_FULL_BELOW`), a popup takes all of it (`layout::modal_rect`).
 
 Every row is also truncated to the window width with `…`, counting **characters
 rather than bytes** so accented titles are never cut mid-character.
+
+### Style and boxes
+
+All box drawing is in `views/chrome.rs`, the only module that knows the border
+characters. It has one style, rounded corners with thin lines, and it writes:
+
+- the frame's outer border and the junctions where a divider meets an edge or
+  another divider (`junction_glyph`), including the panel's queue divider, which
+  joins the panel's divider and the frame's border (`joined_divider_title`);
+- divider titles, `─ title ─`, as the panel's queue divider and the sidebar's
+  edge title do (`divider_title`, `edge_divider_title`);
+- pane headers, on a pane's first row or on the frame's top edge (`pane`,
+  `edge_pane`), with the accent when the pane has focus and the frame's own line
+  when it sits on the edge;
+- popup boxes, with `─ title ─` in the top edge, `X` at the top right and the
+  hints in the bottom edge, one blank cell in from each corner, as the frame's
+  own titles and hints are (`popup`, and `views::draw_popup` for the close
+  control);
+- the selection style: solid when the list has focus, grey otherwise
+  (`selection_style`);
+- the bottom edge's text span, inset past its corners, with a blank cell either
+  side (`edge_text_area`, `blank_edge_gaps`).
+
+Pane code never draws a border character itself, so changing the look means
+changing `chrome.rs` alone.
+
+### The sidebar launcher
+
+The sidebar (`views/sidebar.rs`) lists, in order: **Library** (the track count),
+**Playlists** (count), **Radio** (count), **Spotify**, a divider, **Devices**,
+**Messages** (the unread alert count, when there is one) and **Settings**. Each
+row is one line, with the label at the left and the count at the right. The
+current place is highlighted: Library, or Spotify in Spotify mode. Spotify is
+dimmed while there is no login.
+
+The sidebar is mouse only. It never takes keyboard focus and has no keys of its
+own; the keys for each place are unchanged (`S`, `P`, `R`, `,`, `M`, `O`). A
+click opens the entry:
+
+- **Library** closes every popup and leaves Spotify mode if it is on.
+- **Spotify** toggles Spotify mode when there is a login; without one it opens
+  Settings on the Spotify tab.
+- **Playlists**, **Radio**, **Devices**, **Messages** and **Settings** close
+  every popup and then open their own.
+
+A sidebar click lands even while a popup is open, unless the click falls on
+that popup. Nothing interrupts an install: while the update is installing, the
+sidebar does nothing.
+
+## Mouse
+
+The TUI captures the mouse, and each click or wheel step acts on what is drawn
+under it. Terminals that never send mouse events keep working from the keyboard.
+`?` stays keyboard-only.
+
+- **Left click on a list row** (the library, the queue in the drawer or the
+  panel, the overlay lists) selects that row. It does not play or open it. A
+  click on a Settings tab label shows that tab.
+- **Queue rows** (the drawer or the panel): a click selects the row and focuses
+  the queue. Playback does not change.
+- **Sidebar**: a click opens its entry, as in [Layout](#the-sidebar-launcher).
+- **Footer hints** on the bottom edge are clickable, and each runs its key.
+- **Right border, narrow shape only**: a click on the frame's right border beside
+  the main area opens the queue drawer and nothing else. The wide shape has no
+  such hit area; its queue is already on screen.
+- **Wheel**: moves the focused list one row, like `j` / `k`. Over an open popup it
+  scrolls that popup. It does nothing while a search, folder or settings prompt is
+  typing, and over the read-only Spotify queue.
+- **Close (`X`)**: at the top right of a popup, it closes the popup. On the
+  narrow queue drawer, it closes the drawer.
+- **Outside clicks** do not close a popup. Help, Devices, Settings, Playlists,
+  Radio, Messages and Update close with `X`, `Esc`, or their footer hint. The
+  library search prompt and the playlist and radio typing prompts are cancelled
+  by a click outside them.
+- **Nothing**: a click on the bar, on the panel's now-playing text, or on the
+  cover does nothing.
+
+In Spotify mode the browser's rows follow the same rule: a click moves the
+cursor there and takes focus from the wide panel's queue, and nothing plays or
+loads. See [Spotify mode](#spotify-mode-o).
 
 ## Keys, footer, and help
 
@@ -139,12 +278,13 @@ and right in the library and never play anything:
 | Single column | back one level | into the artist or album |
 
 They do nothing in search results, the queue, or modals. `Tab` still cycles
-columns and wraps. With the drawer open (overlay layout), `Tab` swaps library ↔
-queue focus; with it closed, outside the columns, `Tab` does nothing — only `]`
-opens the drawer. `M` opens the messages list and `J` jumps to the playing
-track.
+columns and wraps. With the queue open, `Tab` swaps library ↔ queue focus: the
+drawer in the narrow shape (where a full-width sheet does nothing), the panel in
+the wide shape. With the queue closed, outside the columns, `Tab` does nothing;
+only `]` opens it, and in the wide shape that focuses the panel's queue. `M` opens
+the messages list and `J` jumps to the playing track.
 
-The footer shows a short hint list for the current **context** (library,
+The bottom edge shows a short hint list for the current **context** (library,
 library tree, search prompt, folder prompt, queue, devices, playlists, radio, the
 Messages list, a name prompt, the station form, help, or the help filter), most important first,
 as many as fit. Wherever `?` opens help, ` ? more ` is right-aligned and always
@@ -152,8 +292,8 @@ kept; search, the prompts, and help itself leave it out because `?` is typed
 text there or help is already open. Each hint carries the key it sends, so
 clicking one runs that key.
 
-In Spotify mode the footer uses the Spotify contexts (browser, search, Stage,
-queue drawer, device list), and the library keys above do not apply: `h` and `l`
+In Spotify mode the bottom edge uses the Spotify contexts (browser, search, Stage,
+queue, device list), and the library keys above do not apply: `h` and `l`
 belong to the browser there. The Spotify help rows in `keymap.rs` list every
 Spotify mode key, so `?` in the mode shows them all. The full list is in
 [Spotify mode](#spotify-mode-o).
@@ -171,7 +311,7 @@ other modal.
 
 ## The signal path
 
-The second Browse transport line (and the Signal panel on Stage) is the audiophile part of the interface. It reads
+The bar's second row (and the signal path under the panel's text in the wide shape, and the Signal panel on Stage) is the audiophile part of the interface. It reads
 `file format → device stream`, then a badge. Example:
 
 `FLAC 96 kHz 24-bit 2882 kbps stereo → 96 kHz stereo  ● bit perfect`
@@ -265,12 +405,15 @@ the tree expands to the track; paging drills to the album's tracks. It leaves
 search first, and says so in a message when nothing is playing or the file is
 not in the library.
 
-The queue drawer still overlays on the right; columns and the tree shrink under
-it the same way the old single list did.
+The queue is never drawn over the library's columns in the wide shape: the
+panel takes its 39 columns, and the columns and the tree share what is left. In
+the narrow shape the queue drawer overlays the right of the main area, and the
+columns and the tree shrink under it.
 
 ### Queue
 
-An overlay drawer (`]`). Shows **titles, not file names**. A queue row is a
+The queue (`]`): the panel's column in the wide shape, a drawer in the narrow one.
+Shows **titles, not file names**. A queue row is a
 `QueueItem`: a local file or a radio station. For files, `meta::MetaCache`
 resolves tags on a background thread: the UI asks for a path, draws whatever is
 known now, and the worker fills the gap for the next frame. Reading tags means
@@ -295,7 +438,7 @@ status symbol and shows `●` before its title. A queue change made elsewhere
 drops the marks, since they are keyed by row.
 
 `+` / `-` change volume by 1 % (snapped to whole percent). The volume bar has
-eighth-cell resolution: 6 cells on the Browse transport, 10 on Stage.
+eighth-cell resolution: 6 cells on the bar and the panel, 10 on Stage.
 A marker comes before it, chosen by `[tui] icons` (`format::volume_icon`):
 
 | `icons` | 0–33 % | 34–66 % | 67–100 % | muted |
@@ -520,6 +663,11 @@ in `layout::stage_layout`.
   it always stays in the top-left corner and the details follow it.
 - **No cover**: under 8 rows, or `show_cover = false`; details are centred (at
   most 80 columns wide).
+- **Queue beside Stage** (wide shape only, opened by `]`): the body's
+  right 39 columns hold the queue column, with its `Queue · N · total` divider,
+  and Stage lays out the rest as usual (a 120-column window leaves 79, enough
+  for the wide Stage layout). The column shows the same queue as the panel. The
+  narrow shape keeps the queue drawer over Stage instead.
 
 For files, missing embedded art draws the bundled logo. For streams the cover
 is an ICY `StreamUrl` image when one decodes, else the AudioAddict current-song
@@ -541,7 +689,8 @@ keeps the opaque fill because it does not erase the cells. `cover_protocol`
 applies here.
 
 Kitty and Sixel images bypass ratatui's cell diff, so when a modal or the queue
-drawer closes over the Stage, the next frame clears the terminal and redraws
+drawer closes over a cover (Stage's, or the wide panel's), the next frame clears
+the terminal and redraws
 everything in one synchronized update (`needs_full_redraw`); otherwise the
 closed overlay would stay painted over the image. A modal closing while the
 drawer stays open counts. Sixel and iTerm2 covers are re-sent from their encoded
@@ -575,11 +724,12 @@ layout is the same. The parts that differ:
 
 ### Marquee
 
-A now-playing title too long for its row (the Browse transport title segment,
-which includes artist — album, and the Stage title) holds 2 s, scrolls one
-column per 200 ms, holds 2 s at the end, then jumps back. The offset resets when
-the text or width changes and when the view switches. `[tui] marquee = false`
-keeps `…` truncation. Logic lives in `marquee.rs`.
+A now-playing title too long for its row (the bar's title line, which includes
+artist — album, and the Stage title) holds 2 s, scrolls one column per 200 ms,
+holds 2 s at the end, then jumps back. The offset resets when the text or width
+changes and when the view switches. `[tui] marquee = false` keeps `…` truncation.
+Logic lives in `marquee.rs`. The wide panel does not scroll: its title is cut
+with `…`, and its artist · album is on its own row, cut the same way.
 
 ### Playlists
 
@@ -788,7 +938,7 @@ These work in Browse and in Stage.
 | `z` | Shuffle on / off |
 | `a` | Queue the highlighted track. An album, playlist or artist gets a toast: `Spotify's queue takes one track at a time` |
 | `,` | Spotify Connect device list (a modal). `j` / `k` move, `Enter` moves playback to that device and starts it, `,` or `Esc` closes. Other keys do nothing while it is open, apart from the global ones |
-| `]` | Spotify queue drawer, read-only. It is read again every 3 s while open. While it is open the browser behind it takes no keys and the wheel does nothing: `j` / `k`, `g` / `G`, `Enter`, `l` and the paging keys do nothing, so nothing plays and the Znicz queue cursor does not move. Its other keys (`d`, `C`, Alt-arrows) do nothing too: the Znicz queue is never changed from here, and nothing starts. A failed read shows its reason in the drawer in place of the rows (see Errors below) |
+| `]` | Spotify queue, read-only: a drawer in the narrow shape, the panel's column in the wide one. It is read again every 3 s while open. While it is open the browser behind it takes no keys and the wheel does nothing: `j` / `k`, `g` / `G`, `Enter`, `l` and the paging keys do nothing, so nothing plays and the Znicz queue cursor does not move. Its other keys (`d`, `C`, Alt-arrows) do nothing too: the Znicz queue is never changed from here, and nothing starts. A failed read shows its reason in the drawer in place of the rows (see Errors below) |
 | `s` | A toast: `Spotify has no stop: Space pauses`. Nothing else changes |
 | `A`, `L`, `F`, `U`, `J` | A toast: `not in Spotify mode`. Library keys only |
 | `P`, `R`, `S`, `M`, `?`, `q`, `v`, `i`, `O` | Keep their global meaning |
@@ -808,7 +958,7 @@ the `♫ Spotify:` line that Znicz mode shows for a Spotify track.
 - Outside the mode, with a client ID set, the status is read every 3 s without
   touching the player. So `O` knows the login state soon after launch. Until
   the first read, `O` shows the login toast.
-- The queue drawer is read again every 3 s while it is open in the mode.
+- The queue (the drawer, or the panel in the wide shape) is read again every 3 s while it is open in the mode.
 - The player polls Spotify on its own schedule too: see [Spotify](Spotify.md#polling).
 
 ### Lanes
@@ -875,7 +1025,8 @@ Details: [Updates](Updates.md).
 The interface owns the screen, so anything written to the log or to stdout is
 invisible. Previously a failed file looked exactly like nothing happening. Now
 every player error and every action becomes a short message (`toast.rs`) on the
-**transport's last row**. It shows, in order of preference:
+message row: the bar's second row, or the bottom of the panel's queue in the wide
+shape (and the bottom of Stage). It shows, in order of preference:
 
 1. the newest live message, with a level mark and colour (blue info, green
    success, yellow warn, red error), truncated with `…`, and a dim `+N` on the
@@ -893,7 +1044,7 @@ with rows that were unread when it opened in bold until it closes. `C` clears
 the history; `Esc` or `M` closes; `Alt-←` / `Alt-→` pan the highlighted row.
 Opening it marks everything read, and alerts that arrive while it is open count as
 read too. The footer hint reads `M messages (N)` while unread alerts exist; on
-80-column terminals `M messages` is the first hint dropped, and the transport's
+narrow windows `M messages` is among the hints that drop out, and the bar's
 unread marker still points to `M`.
 
 For this to work, key handlers use `send_blocking` rather than
@@ -915,9 +1066,12 @@ top of the player.
 | File | Role |
 | --- | --- |
 | `app.rs` | state, event loop, key dispatch |
-| `layout.rs` | list region, drawer overlay, modal placement, transport height, Stage layout |
+| `layout.rs` | the frame shapes and their rects (`frame_layout`), the sidebar, panel and bar sizes, the queue drawer, popup and modal placement, the Stage layout |
+| `views/chrome.rs` | the frame's style module: border characters, junctions, divider titles, pane headers, popup boxes, selection styles, the bottom edge's text span. The only file that draws box characters |
+| `views/sidebar.rs` | the sidebar launcher: its entries, counts and rows (clicks are handled in `app.rs`) |
+| `views/panel.rs` | the wide now-playing panel: cover, text block and queue column. Stage's queue column uses the same code |
 | `views/` | drawing, one module per pane |
-| `views/now_playing.rs` | Browse transport (two-/three-line text) and the message row |
+| `views/now_playing.rs` | the transport text for the bar and the panel, the bar's rows, and the message line |
 | `views/messages.rs` | Messages list (`M`) |
 | `playing.rs` | which rows stand for the playing track, album, and artist |
 | `views/stage.rs` | Stage view: cover, details, Signal panel |
@@ -929,7 +1083,7 @@ top of the player.
 | `app/playlist_picker.rs` | the `L` picker's keys: collecting the selection, appending, the new-playlist prompt |
 | `app/playlist_view.rs` | the playlist view (`o`): rows, delete, move, play, marks |
 | `views/radio.rs` | saved stations overlay (`R`) |
-| `views/status.rs` | footer hint line for the current context |
+| `views/status.rs` | the bottom edge's hint line for the current context, and the version badge |
 | `views/help.rs` | help overlay: context first, scroll, filter row |
 | `settings.rs` | Settings rows, their values, and how a choice steps (pure) |
 | `views/settings.rs` | Settings modal (`S`): list, explanation strip, config path |
@@ -938,7 +1092,7 @@ top of the player.
 | `stage_model.rs` | `StageModel` and `TransportModel`, built from `PlayerState` (Znicz) or `SpotifyState` (Spotify). The Stage and the transport draw only these |
 | `spotify_browse.rs` | The Spotify browser as a pure state machine: levels, per-level request ids, paging and stalls, search groups (pure) |
 | `spotify_mode.rs` | Spotify mode rules: keys, seek and volume arithmetic, mute plan, error plan, lanes, texts (pure) |
-| `views/spotify.rs` | Spotify mode drawing: the browser column, search prompt, queue drawer, device list |
+| `views/spotify.rs` | Spotify mode drawing: the browser column, search prompt, queue, device list |
 | `app/spotify_mode.rs` | Spotify mode in `App`: `O`, transport keys, mute, queue drawer, device list, leaving the mode |
 | `app/spotify_browse_ui.rs` | Spotify mode in `App`: browser keys, loading, replies, search prompt, mouse rows |
 | `osc52.rs` | The OSC 52 clipboard sequence that `c` writes in the login panel |

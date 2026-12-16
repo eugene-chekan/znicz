@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, List, ListItem, ListState, Paragraph};
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 use znicz_core::SpotifyTrack;
 
 use crate::app::App;
@@ -14,8 +14,8 @@ use crate::format;
 use crate::hit::ListHit;
 use crate::spotify_browse::{Row, TOP};
 use crate::theme;
-use crate::views;
 use crate::views::window::visible_window;
+use crate::views::{self, MainTitle};
 
 const LOADING: &str = "Loading…";
 const NOTHING_HERE: &str = "Nothing here";
@@ -24,13 +24,12 @@ const NO_DEVICES: &str = "No Spotify devices: open Spotify on a device";
 
 /// The browser in the list region: one column, drawn from the browser's levels.
 /// Its bottom rows are the notice, the loading line and the search prompt.
-pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) {
+/// Draws the browser in `area` (the main area, borderless) and returns the title for the top edge.
+pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle {
     let title = format::truncate(&browser_title(app), views::title_width(area));
     let crumbs = app.spotify_browser.crumbs().join(" › ");
     let right = (!crumbs.is_empty()).then(|| format::truncate(&crumbs, views::title_width(area)));
-    let block = views::pane_block(&title, true, right);
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = area;
 
     let at_top = app.spotify_browser.depth() == 1;
     let level = app.spotify_browser.level();
@@ -70,7 +69,11 @@ pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) {
         app.spotify_row_offset = 0;
         let text = if pending { LOADING } else { NOTHING_HERE };
         frame.render_widget(Paragraph::new(views::placeholder(text)), rows_area);
-        return;
+        return MainTitle {
+            text: title,
+            right,
+            focused: true,
+        };
     }
 
     let width = rows_area.width as usize;
@@ -106,6 +109,11 @@ pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) {
         offset: window.start,
         len,
     });
+    MainTitle {
+        text: title,
+        right,
+        focused: true,
+    }
 }
 
 /// `Spotify · <user> · <device>`; the device is `Nothing playing` when none is.
@@ -146,11 +154,17 @@ fn row_item(row: &Row, width: usize) -> ListItem<'static> {
     }
 }
 
-/// Spotify's queue, read-only: the playing track, then the ones after it.
+/// Spotify's queue in the narrow drawer: a popup box over the main area.
 pub fn render_queue(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hits.close = views::close_button_rect(area);
-    let block = views::pane_block("Spotify queue", false, None).title(views::close_title());
-    let width = views::inner_width(area);
+    let inner = views::draw_popup(frame, area, "Spotify queue", "");
+    render_queue_rows(frame, inner, app);
+}
+
+/// Spotify's queue, read-only: the playing track, then the ones after it. In the
+/// wide panel its rows sit under the panel's own divider, with no box.
+pub(crate) fn render_queue_rows(frame: &mut Frame, area: Rect, app: &App) {
+    let width = usize::from(area.width);
     let lines: Vec<Line<'static>> = match (&app.spotify_queue_error, &app.spotify_queue) {
         (Some(error), _) => vec![views::placeholder(error)],
         (None, None) => vec![views::placeholder(LOADING)],
@@ -167,7 +181,7 @@ pub fn render_queue(frame: &mut Frame, area: Rect, app: &mut App) {
             lines
         }
     };
-    frame.render_widget(Paragraph::new(lines).block(block), area);
+    frame.render_widget(Paragraph::new(lines), area);
 }
 
 fn queue_line(label: &str, track: &SpotifyTrack, width: usize, style: Style) -> Line<'static> {
@@ -184,24 +198,15 @@ fn queue_line(label: &str, track: &SpotifyTrack, width: usize, style: Style) -> 
     ])
 }
 
-/// The Spotify Connect device list, over the list region. The active device is marked.
-pub fn render_devices(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    app.hits.close = views::close_button_rect(popup);
-    frame.render_widget(Clear, popup);
-    let block = views::pane_block("Spotify Connect", true, None).title(views::close_title());
-
+/// The Spotify Connect device list, in the main area. The active device is marked.
+pub fn render_devices(frame: &mut Frame, popup: Rect, app: &mut App) {
+    let inner = views::draw_popup(frame, popup, "Spotify Connect", "");
     let devices = &app.spotify_state.devices;
     if devices.is_empty() {
-        frame.render_widget(
-            Paragraph::new(views::placeholder(NO_DEVICES)).block(block),
-            popup,
-        );
+        frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), inner);
         return;
     }
-    let inner = block.inner(popup);
-    let width = views::inner_width(popup);
+    let width = usize::from(inner.width);
     let len = devices.len();
     let items: Vec<ListItem> = devices
         .iter()
@@ -220,10 +225,8 @@ pub fn render_devices(frame: &mut Frame, list: Rect, app: &mut App) {
 
     app.device_list_state
         .select(app.spotify_devices_cursor.selected(len));
-    let widget = List::new(items)
-        .block(block)
-        .highlight_style(views::highlight(true));
-    frame.render_stateful_widget(widget, popup, &mut app.device_list_state);
+    let widget = List::new(items).highlight_style(views::highlight(true));
+    frame.render_stateful_widget(widget, inner, &mut app.device_list_state);
     app.hits.overlay_list = Some(ListHit {
         inner,
         offset: app.device_list_state.offset(),
@@ -232,7 +235,7 @@ pub fn render_devices(frame: &mut Frame, list: Rect, app: &mut App) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
@@ -244,11 +247,17 @@ mod tests {
     use crate::app::{App, Modal};
     use crate::line_edit::LineEdit;
     use crate::spotify_browse::BrowseAction;
+    use crate::stage_model::SPOTIFY_NOTHING_TEXT;
 
     /// The screen as one string per row, at 80 x 24.
-    fn screen(app: &mut App) -> Vec<String> {
+    pub(crate) fn screen(app: &mut App) -> Vec<String> {
+        screen_sized(app, 80, 24)
+    }
+
+    /// The screen as one string per row, at `width` x `height`.
+    pub(crate) fn screen_sized(app: &mut App, width: u16, height: u16) -> Vec<String> {
         let state = app.player.state();
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).unwrap();
+        let mut terminal = Terminal::new(TestBackend::new(width, height)).unwrap();
         terminal
             .draw(|frame| crate::views::render(frame, app, &state))
             .unwrap();
@@ -261,7 +270,7 @@ mod tests {
             .collect()
     }
 
-    fn shows(rows: &[String], text: &str) -> bool {
+    pub(crate) fn shows(rows: &[String], text: &str) -> bool {
         rows.iter().any(|row| row.contains(text))
     }
 
@@ -270,13 +279,13 @@ mod tests {
     }
 
     /// An App on a player that makes no sound, with the default config.
-    fn plain_app() -> App {
+    pub(crate) fn plain_app() -> App {
         let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
         App::with_library(player, None)
     }
 
     /// Spotify mode on, logged in as Eugene, with nothing playing.
-    fn mode() -> App {
+    pub(crate) fn mode() -> App {
         let mut app = plain_app();
         app.spotify_state = SpotifyState {
             login: SpotifyLogin::LoggedIn,
@@ -469,6 +478,40 @@ mod tests {
         assert!(shows(&rows, "Spotify Connect"));
         assert!(shows(&rows, "● Desk"), "the active device is marked");
         assert!(shows(&rows, "Kitchen"));
+    }
+
+    #[test]
+    fn the_narrow_bar_shows_what_spotify_plays_in_spotify_mode() {
+        let mut app = mode();
+        assert!(shows(&screen(&mut app)[21..], SPOTIFY_NOTHING_TEXT));
+    }
+
+    #[test]
+    fn the_wide_panel_shows_spotify_now_playing_and_its_queue_under_queue_n() {
+        let mut app = mode();
+        app.spotify_queue = Some((
+            Some(SpotifyTrack {
+                title: "So What".into(),
+                ..SpotifyTrack::default()
+            }),
+            vec![SpotifyTrack {
+                title: "Blue in Green".into(),
+                ..SpotifyTrack::default()
+            }],
+        ));
+        let rows = screen_sized(&mut app, 120, 40);
+        assert!(shows(&rows, "Queue · 2"), "the divider counts the rows");
+        assert!(!shows(&rows, "Spotify queue"));
+        assert!(shows(&rows, "Blue in Green"));
+    }
+
+    #[test]
+    fn the_wide_panel_says_nothing_playing_when_nothing_plays() {
+        let mut app = mode();
+        assert!(shows(
+            &screen_sized(&mut app, 120, 40),
+            SPOTIFY_NOTHING_TEXT
+        ));
     }
 
     #[test]

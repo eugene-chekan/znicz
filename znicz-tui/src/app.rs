@@ -36,6 +36,8 @@ use crate::meta::{Entry, MetaCache};
 use crate::settings::{Row, SettingsValues, Tab};
 use crate::toast::Toasts;
 use crate::tui_config::{CoverProtocol, TuiConfig};
+use crate::views::queue;
+use crate::views::sidebar::SidebarEntry;
 
 mod marking;
 mod playlist_picker;
@@ -367,6 +369,10 @@ pub struct App {
     pub help: HelpState,
     pub list_width: u16,
     pub list_height: u16,
+    /// The queue's stats, kept while the queue and the tags are unchanged.
+    pub(crate) queue_stats: queue::StatsCache,
+    /// The shape the last frame was drawn in; `None` before the first frame.
+    pub(crate) frame_shape: Option<layout::FrameShape>,
     pub title_slot: usize,
     pub queue_h_offset: usize,
     pub queue_title_slot: usize,
@@ -379,10 +385,13 @@ pub struct App {
     /// The queue revision `queue_marks` were made at; a new revision clears them.
     pub(crate) queue_marks_revision: u64,
     pub hits: HitMap,
-    /// The cover settings the Stage shows while an overlay covers the cover:
-    /// changes (Settings, a new stream cover) wait until it closes, because a
+    /// The cover settings the Stage and the wide panel show while an overlay covers the
+    /// cover: changes (Settings, a new stream cover) wait until it closes, because a
     /// cover drawn again would paint over the overlay.
     pub(crate) stage_frozen: Option<TuiConfig>,
+    /// Whether the last frame drew a cover (Stage's, or the wide panel's), so a closing
+    /// overlay knows an image needs a full repaint.
+    pub(crate) cover_on_screen_last_frame: bool,
     pub devices: Vec<AudioDeviceInfo>,
     pub device_cursor: Cursor,
     /// Whether the Devices modal switches the output or picks the default.
@@ -824,6 +833,8 @@ impl App {
             help: HelpState::default(),
             list_width: 100,
             list_height: 0,
+            queue_stats: Default::default(),
+            frame_shape: None,
             title_slot: 0,
             queue_h_offset: 0,
             queue_title_slot: 0,
@@ -834,6 +845,7 @@ impl App {
             queue_marks_revision: 0,
             hits: HitMap::default(),
             stage_frozen: None,
+            cover_on_screen_last_frame: false,
             devices: load_output_devices(),
             device_cursor: Cursor::new(),
             devices_mode: DevicesMode::Switch,
@@ -1152,10 +1164,12 @@ impl App {
         self.should_quit = true;
     }
 
-    fn overlays(&self) -> Overlays {
+    /// What is drawn over the view. In the wide shape the queue is a column (the panel, or
+    /// Stage's right column) that covers nothing, so focusing it is not an overlay closing.
+    pub(crate) fn overlays(&self) -> Overlays {
         Overlays {
             modal: self.modal != Modal::None,
-            drawer: self.queue_open,
+            drawer: self.drawer_over_main(),
         }
     }
 
@@ -1202,7 +1216,11 @@ impl App {
                     }
                 }
                 let overlays_after = self.overlays();
-                if needs_full_redraw(self.view, overlays_before, overlays_after) {
+                if needs_full_redraw(
+                    self.cover_on_screen_last_frame,
+                    overlays_before,
+                    overlays_after,
+                ) {
                     if cover_needs_retransmit(self.picker.as_ref().map(|p| p.protocol_type())) {
                         self.cover_draw_key = None;
                     }
@@ -1356,26 +1374,48 @@ impl App {
             }
             return;
         }
+        // The sidebar opens its entries even with a popup up, unless the popup covers
+        // the click. An install cannot be left half-way.
+        let installing = self.modal == Modal::Update && self.update_step == UpdateStep::Installing;
+        let over_popup = self.modal != Modal::None
+            && self.hits.overlay.is_some_and(|r| point_in(r, column, row));
+        if !installing
+            && !over_popup
+            && let Some(entry) = self
+                .hits
+                .sidebar
+                .iter()
+                .find(|(rect, _)| point_in(*rect, column, row))
+                .map(|(_, entry)| *entry)
+        {
+            self.open_sidebar_entry(entry);
+            return;
+        }
         if self.modal != Modal::None {
             self.on_overlay_click(column, row);
             return;
         }
 
-        // The browser's rows select; Enter or `l` plays or opens. With the drawer
-        // open, the drawer is on top and takes no click.
-        if self.in_spotify_browser() && !self.queue_open && self.spotify_row_clicked(column, row) {
+        // The browser's rows select and take focus, as a library click does; Enter or
+        // `l` plays or opens. The wide panel's queue does not block them.
+        if self.spotify_browser_clickable() && self.spotify_row_clicked(column, row) {
+            self.focus = Focus::Library;
+            self.mirror_wide_focus();
             return;
         }
 
-        if self.queue_open {
-            if let Some(hit) = self.hits.queue {
-                if let Some(index) = hit.row_at(column, row) {
-                    let len = self.player.state().queue.len();
-                    self.queue_cursor.set(index, len);
-                    self.focus = Focus::Queue;
-                    return;
-                }
-            }
+        // The queue's rows: the drawer's, or the panel's in the wide shape.
+        if let Some(hit) = self.hits.queue
+            && let Some(index) = hit.row_at(column, row)
+        {
+            let len = self.player.state().queue.len();
+            self.queue_cursor.set(index, len);
+            self.focus = Focus::Queue;
+            self.queue_open = true;
+            return;
+        }
+
+        if self.drawer_over_main() {
             let list = Rect::new(0, 0, self.list_width, self.list_height);
             if matches!(layout::drawer(list, true), layout::Drawer::Overlay(_)) {
                 self.library_click_at(column, row);
@@ -1393,6 +1433,48 @@ impl App {
         }
 
         self.library_click_at(column, row);
+        self.mirror_wide_focus();
+    }
+
+    /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
+    pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
+        match entry {
+            SidebarEntry::Library => {
+                self.close_all_modals();
+                if self.in_spotify_mode() {
+                    self.leave_spotify_mode();
+                }
+            }
+            SidebarEntry::Spotify => {
+                self.close_all_modals();
+                if views::sidebar::spotify_logged_in(self) {
+                    self.toggle_spotify_mode();
+                } else {
+                    self.settings_tab = Tab::Spotify;
+                    self.toggle_settings_modal();
+                }
+            }
+            SidebarEntry::Playlists => {
+                self.close_all_modals();
+                self.toggle_playlists_modal();
+            }
+            SidebarEntry::Radio => {
+                self.close_all_modals();
+                self.toggle_radio_modal();
+            }
+            SidebarEntry::Devices => {
+                self.close_all_modals();
+                self.toggle_devices_modal();
+            }
+            SidebarEntry::Messages => {
+                self.close_all_modals();
+                self.toggle_messages_modal();
+            }
+            SidebarEntry::Settings => {
+                self.close_all_modals();
+                self.toggle_settings_modal();
+            }
+        }
     }
 
     fn library_click_at(&mut self, column: u16, row: u16) -> bool {
@@ -1926,13 +2008,55 @@ impl App {
             && !self.library.is_typing()
         {
             self.library.cycle_column(forward);
+        } else if self.view == View::Stage {
+            // Stage has no library to move to.
         } else if !self.queue_open {
             // `]` opens the drawer; Tab only moves focus
-        } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
-            // no-op in sheet mode, and on Stage (the library is hidden)
+        } else if self.frame_shape != Some(layout::FrameShape::Wide)
+            && layout::is_sheet(self.list_width, true)
+        {
+            // no-op in sheet mode; the wide panel is never a sheet, so Tab leaves its queue
         } else {
             self.swap_focus();
+            self.mirror_wide_focus();
         }
+    }
+
+    /// The queue's stats for `state`, from the cache while the queue revision and the
+    /// tags are the same as when they were computed.
+    pub(crate) fn queue_stats(&mut self, state: &PlayerState) -> queue::QueueStats {
+        let key = (state.queue.revision(), self.meta.generation());
+        let mut cache = std::mem::take(&mut self.queue_stats);
+        let stats = cache.get(key, || queue::stats(self, &state.queue));
+        self.queue_stats = cache;
+        stats
+    }
+
+    /// Applies the frame shape's rules to `queue_open`, before the frame is drawn.
+    /// Wide: the panel always shows the queue, so the queue is open exactly while it has focus.
+    /// Narrow: coming from Wide, the drawer opens only when the queue has focus. Resizing keeps focus.
+    pub(crate) fn apply_shape(&mut self, shape: layout::FrameShape) {
+        let previous = self.frame_shape.replace(shape);
+        match shape {
+            layout::FrameShape::Wide => self.mirror_wide_focus(),
+            layout::FrameShape::Narrow if previous == Some(layout::FrameShape::Wide) => {
+                self.queue_open = self.focus == Focus::Queue;
+            }
+            layout::FrameShape::Narrow => {}
+        }
+    }
+
+    /// In the wide shape `queue_open` follows the focus: the queue is open while it has focus.
+    fn mirror_wide_focus(&mut self) {
+        if self.frame_shape == Some(layout::FrameShape::Wide) {
+            self.queue_open = self.focus == Focus::Queue;
+        }
+    }
+
+    /// Whether the queue drawer sits over the main area. Only the narrow shape draws it;
+    /// the wide shape's queue is the panel.
+    pub(crate) fn drawer_over_main(&self) -> bool {
+        self.queue_open && self.frame_shape != Some(layout::FrameShape::Wide)
     }
 
     fn open_queue(&mut self) {
@@ -2016,7 +2140,7 @@ impl App {
 
     fn library_strip(&self) -> usize {
         let list = Rect::new(0, 0, self.list_width.max(2), self.list_height.max(3));
-        layout::strip_inner(list, self.queue_open)
+        layout::strip_inner(list, self.drawer_over_main())
     }
 
     fn title_slot(&self) -> usize {
@@ -2105,6 +2229,19 @@ impl App {
         self.playlist_prompt = None;
         self.playlist_view = None;
         self.radio_prompt = None;
+    }
+
+    /// Closes every popup in the stack, Help and the pickers included, and ends at no popup.
+    pub(crate) fn close_all_modals(&mut self) {
+        // Each close moves one level down the stack; the bound stops a loop if one ever does not.
+        for _ in 0..4 {
+            if self.modal == Modal::None {
+                break;
+            }
+            self.close_modal();
+        }
+        self.modal = Modal::None;
+        self.help.return_to = Modal::None;
     }
 
     /// Keys the Messages list owns. Returns false for anything else.
@@ -3108,12 +3245,12 @@ pub(crate) struct Overlays {
     pub(crate) drawer: bool,
 }
 
-/// Kitty and Sixel images bypass ratatui's cell diff, so on Stage any overlay
-/// that goes away leaves its cells painted over the cover until a full repaint.
-pub(crate) fn needs_full_redraw(view: View, before: Overlays, after: Overlays) -> bool {
+/// Kitty and Sixel images bypass ratatui's cell diff, so on a frame with a cover any
+/// overlay that goes away leaves its cells painted over the cover until a full repaint.
+pub(crate) fn needs_full_redraw(cover_on_screen: bool, before: Overlays, after: Overlays) -> bool {
     let modal_closed = before.modal && !after.modal;
     let drawer_closed = before.drawer && !after.drawer;
-    view == View::Stage && (modal_closed || drawer_closed)
+    cover_on_screen && (modal_closed || drawer_closed)
 }
 
 /// After a full clear, Sixel and iTerm2 covers are re-sent from the encoded
@@ -3211,20 +3348,83 @@ mod tests {
             modal: true,
             drawer: true,
         };
-        assert!(needs_full_redraw(View::Stage, modal, none));
-        assert!(needs_full_redraw(View::Stage, drawer, none));
+        assert!(needs_full_redraw(true, modal, none));
+        assert!(needs_full_redraw(true, drawer, none));
         assert!(
-            needs_full_redraw(View::Stage, both, drawer),
+            needs_full_redraw(true, both, drawer),
             "modal closes, drawer stays"
         );
         assert!(
-            needs_full_redraw(View::Stage, both, modal),
+            needs_full_redraw(true, both, modal),
             "drawer closes, modal stays"
         );
-        assert!(!needs_full_redraw(View::Browse, both, none));
-        assert!(!needs_full_redraw(View::Stage, none, both));
-        assert!(!needs_full_redraw(View::Stage, both, both));
-        assert!(!needs_full_redraw(View::Stage, drawer, both));
+        assert!(!needs_full_redraw(false, both, none), "no cover on screen");
+        assert!(!needs_full_redraw(true, none, both));
+        assert!(!needs_full_redraw(true, both, both));
+        assert!(!needs_full_redraw(true, drawer, both));
+    }
+
+    /// Draws one 120x40 frame of `app`, so the cover state is what the app shows.
+    fn draw_frame(app: &mut App) {
+        let state = app.state();
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).expect("terminal");
+        terminal
+            .draw(|frame| crate::views::render(frame, app, &state))
+            .expect("draw");
+    }
+
+    #[test]
+    fn a_focus_switch_in_the_wide_panel_does_not_repaint_the_cover() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = crate::app::test_app();
+        app.tui.show_cover = true;
+        draw_frame(&mut app);
+        assert!(app.cover_on_screen_last_frame, "the panel draws its cover");
+
+        // Library to the panel queue: a focus change, not a drawer.
+        let before = app.overlays();
+        app.on_key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        draw_frame(&mut app);
+        assert_eq!(app.focus, crate::app::Focus::Queue);
+        assert!(!needs_full_redraw(
+            app.cover_on_screen_last_frame,
+            before,
+            app.overlays()
+        ));
+
+        // Back to the library: the drawer never covered the cover, so no repaint.
+        let before = app.overlays();
+        app.on_key(KeyEvent::new(KeyCode::Char(']'), KeyModifiers::NONE));
+        draw_frame(&mut app);
+        assert_eq!(app.focus, crate::app::Focus::Library);
+        assert!(!needs_full_redraw(
+            app.cover_on_screen_last_frame,
+            before,
+            app.overlays()
+        ));
+    }
+
+    #[test]
+    fn only_a_drawn_queue_drawer_counts_as_an_overlay() {
+        let mut app = crate::app::test_app();
+        app.queue_open = true;
+        app.frame_shape = Some(layout::FrameShape::Wide);
+        app.view = View::Browse;
+        assert!(!app.overlays().drawer, "the wide panel is not a drawer");
+        app.view = View::Stage;
+        assert!(
+            !app.overlays().drawer,
+            "Stage's wide queue is a column, not a drawer"
+        );
+        app.view = View::Browse;
+        app.frame_shape = Some(layout::FrameShape::Narrow);
+        assert!(
+            app.overlays().drawer,
+            "the narrow drawer covers the main area"
+        );
+        app.queue_open = false;
+        assert!(!app.overlays().drawer);
     }
 
     #[test]
@@ -3693,6 +3893,48 @@ mod tests {
             .iter()
             .map(|cell| cell.symbol())
             .collect()
+    }
+
+    #[test]
+    fn queue_stats_are_computed_once_while_the_queue_and_the_tags_are_unchanged() {
+        let mut app = App::with_library(test_player(), None);
+        // Tags stored up front, so the tag worker never changes the generation mid-test.
+        let tags = |title: &str| crate::meta::Entry {
+            title: title.into(),
+            artist: None,
+            album: None,
+            duration: None,
+        };
+        app.meta.insert(PathBuf::from("/music/a.flac"), tags("A"));
+        app.meta.insert(PathBuf::from("/music/b.flac"), tags("B"));
+        let mut state = app.state();
+        state
+            .queue
+            .items_mut()
+            .push(QueueItem::file("/music/a.flac"));
+
+        // Two frames with the same queue and no new tags: one computation.
+        let mut terminal =
+            ratatui::Terminal::new(ratatui::backend::TestBackend::new(120, 40)).unwrap();
+        for _ in 0..2 {
+            terminal
+                .draw(|frame| views::render(frame, &mut app, &state))
+                .unwrap();
+        }
+        assert_eq!(app.queue_stats.computed, 1);
+
+        // A changed queue (a new revision) is computed again.
+        state
+            .queue
+            .items_mut()
+            .push(QueueItem::file("/music/b.flac"));
+        app.queue_stats(&state);
+        assert_eq!(app.queue_stats.computed, 2);
+
+        // Tags arriving (a stored entry) change the generation, so they are computed again.
+        app.meta.insert(PathBuf::from("/music/c.flac"), tags("C"));
+        app.queue_stats(&state);
+        assert_eq!(app.queue_stats.computed, 3);
     }
 
     /// The screen as one string per row, for checking what a frame shows.

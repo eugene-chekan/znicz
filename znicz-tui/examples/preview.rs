@@ -42,7 +42,51 @@ fn main() {
 
     app.queue_open = false;
     app.focus = Focus::Library;
+    // The wide shape: sidebar, library and the now-playing panel with the whole queue.
+    // The cover is off here so the panel shows its text alone.
+    app.tui.show_cover = false;
+    show(
+        "Wide 120×40 — sidebar, library, panel (cover off)",
+        &mut app,
+        &playing_state(&queue, true),
+        120,
+        40,
+    );
+    app.tui.show_cover = true;
+
+    // Stage in the wide shape: the queue is a column on the right, beside Stage.
+    app.view = znicz_tui::View::Stage;
+    app.focus = Focus::Queue;
+    show(
+        "Stage, wide 120×40 — the queue as a right column",
+        &mut app,
+        &playing_state(&queue, true),
+        120,
+        40,
+    );
+    app.view = znicz_tui::View::Browse;
+    app.focus = Focus::Library;
+
+    // A popup in the main area: the sidebar and the panel stay visible.
+    app.modal = Modal::Devices;
+    show(
+        "Devices popup, wide 120×40 — inside the main area",
+        &mut app,
+        &playing_state(&queue, true),
+        120,
+        40,
+    );
     app.modal = Modal::None;
+
+    // The narrow shape: the sidebar stays and the bar takes two rows.
+    show(
+        "Narrow 80×24 — sidebar and two-row bar",
+        &mut app,
+        &playing_state(&queue, true),
+        80,
+        24,
+    );
+
     show(
         "Library home",
         &mut app,

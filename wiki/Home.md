@@ -33,7 +33,7 @@ Goals:
 |--------|------------|
 | `znicz-core` | The brain: decode files, send samples to the sound card, keep queue state |
 | `znicz-library` | The index: scan folders, store tags in SQLite, search |
-| `znicz-tui` | The screen: library home, queue drawer, transport, overlays |
+| `znicz-tui` | The screen: library home, sidebar, now-playing panel with the queue (or a bar and queue drawer when narrow), Stage, popups |
 | `znicz-mcp` | The AI interface: tools, resources, prompts, skills |
 | `znicz` | The program you run (`znicz`, `znicz player`, `znicz mcp`, `znicz station`, `znicz spotify`) |
 | `wiki/` | This documentation |

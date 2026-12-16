@@ -139,15 +139,59 @@ fn a_queue_click_selects_the_row_and_focuses_the_queue() {
     assert_eq!(app.player.state().queue_position, 0);
 }
 
+/// Draws `app` at `width` × `height` so the hit map is the one a frame builds.
+fn draw_hits(app: &mut App, width: u16, height: u16) {
+    let state = app.player.state();
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("backend");
+    terminal
+        .draw(|frame| views::render(frame, app, &state))
+        .expect("draw");
+}
+
 #[test]
 fn the_right_border_opens_the_queue_when_it_is_closed() {
     let mut app = new_app();
-    app.list_width = 100;
-    app.hits.queue_toggle = Some(Rect::new(79, 0, 1, 20));
+    draw_hits(&mut app, 80, 24);
     assert!(!app.queue_open);
     app.on_mouse(left_click(79, 4));
     assert!(app.queue_open);
     assert_eq!(app.focus, Focus::Queue);
+}
+
+#[test]
+fn the_last_column_of_a_library_row_does_not_open_the_queue() {
+    let mut app = new_app();
+    draw_hits(&mut app, 80, 24);
+    let toggle = app.hits.queue_toggle.expect("the frame's right border");
+    assert_eq!(toggle.x, 79, "the border, outside the library");
+    let strip = app.hits.library_pane.expect("the library pane");
+    assert!(
+        strip.right() <= toggle.x,
+        "{strip:?} stops before the border"
+    );
+    app.on_mouse(left_click(strip.right() - 1, toggle.y + 1));
+    assert!(!app.queue_open, "the library's last cell is the library's");
+}
+
+#[test]
+fn the_wide_panel_has_no_right_border_toggle() {
+    let mut app = new_app();
+    draw_hits(&mut app, 120, 40);
+    assert_eq!(app.hits.queue_toggle, None);
+    app.on_mouse(left_click(119, 4));
+    assert!(!app.queue_open);
+}
+
+#[test]
+fn a_click_on_a_wide_panel_queue_row_selects_it_and_focuses_the_queue() {
+    let mut app = new_app();
+    queue(&mut app, 4);
+    draw_hits(&mut app, 120, 40);
+    let inner = app.hits.queue.expect("the panel's queue").inner;
+    app.on_mouse(left_click(inner.x + 1, inner.y + 2));
+    assert_eq!(app.queue_cursor.selected(4), Some(2));
+    assert_eq!(app.focus, Focus::Queue);
+    assert!(app.queue_open);
 }
 
 #[test]

@@ -1511,7 +1511,8 @@ pub(crate) mod tests {
         );
         let screen = screen_rows(&mut app).join("\n");
         assert!(screen.contains("Remove /music/a"), "{screen}");
-        assert!(screen.contains("and its tracks from the"), "{screen}");
+        assert!(screen.contains("and its tracks"), "{screen}");
+        assert!(screen.contains("from the library?"), "{screen}");
     }
 
     // --- settings: tabs and focus ---

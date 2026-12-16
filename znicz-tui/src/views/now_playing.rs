@@ -1,6 +1,6 @@
 //! The transport: what is playing, how far in, and how it reaches the speakers.
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use znicz_core::{PlaybackStatus, RepeatMode};
@@ -12,7 +12,15 @@ use crate::theme;
 use crate::tui_config::IconSet;
 use crate::views::stage::tone_style;
 
-pub fn render_transport(
+/// Columns the bar's message keeps clear of the bar's right edge.
+const BAR_MESSAGE_INSET: usize = 1;
+/// Columns between the transport or signal path and the message beside it.
+const BAR_GAP: usize = 2;
+
+/// The narrow bottom bar: the transport on the first row and, when `show_signal`
+/// and two rows fit, the signal path with the latest message right-aligned below it.
+/// With one row the message shares the transport's row at the right end.
+pub fn render_bar(
     frame: &mut Frame,
     area: Rect,
     app: &mut App,
@@ -22,40 +30,100 @@ pub fn render_transport(
     if area.height == 0 || area.width == 0 {
         return;
     }
-
-    let width = area.width as usize;
-    let rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints(vec![Constraint::Length(1); area.height as usize])
-        .split(area);
-    let last = rows.len().saturating_sub(1);
-    let marquee_on = app.tui.marquee;
-    for (i, row) in rows.iter().enumerate() {
-        let line = if i == 0 {
-            chrome_line(
-                model,
-                width,
-                app.tui.icons,
-                if marquee_on {
-                    Some((&mut app.transport_marquee, std::time::Instant::now()))
-                } else {
-                    None
-                },
-            )
-        } else if i == last {
-            message_line(
-                &app.toasts,
-                app.library_status.scanning.as_ref(),
-                spotify_message(app).as_deref(),
-                width,
-            )
-        } else if show_signal {
-            signal_line(model, width)
-        } else {
-            Line::from("")
+    let width = usize::from(area.width);
+    let first = Rect { height: 1, ..area };
+    if show_signal && area.height >= 2 {
+        frame.render_widget(Paragraph::new(chrome_row(app, model, width)), first);
+        let second = Rect {
+            y: area.y + 1,
+            height: 1,
+            ..area
         };
-        frame.render_widget(Paragraph::new(line), *row);
+        frame.render_widget(Paragraph::new(signal_row(app, model, width)), second);
+    } else {
+        frame.render_widget(Paragraph::new(one_row(app, model, width)), first);
     }
+}
+
+/// The transport alone, in the full row.
+fn chrome_row(app: &mut App, model: &TransportModel, width: usize) -> Line<'static> {
+    let marquee_on = app.tui.marquee;
+    let icons = app.tui.icons;
+    chrome_line(
+        model,
+        width,
+        icons,
+        if marquee_on {
+            Some((&mut app.transport_marquee, std::time::Instant::now()))
+        } else {
+            None
+        },
+    )
+}
+
+/// The signal path on the left, the message right-aligned after it.
+fn signal_row(app: &App, model: &TransportModel, width: usize) -> Line<'static> {
+    let signal = signal_line(model, width);
+    let signal_w = spans_width(&signal);
+    let budget = width.saturating_sub(signal_w + BAR_GAP + BAR_MESSAGE_INSET);
+    let (message, message_w) = message_text(app, budget);
+    let pad = width.saturating_sub(signal_w + message_w + BAR_MESSAGE_INSET);
+    let mut spans = signal.spans;
+    spans.push(Span::raw(" ".repeat(pad)));
+    spans.extend(message);
+    spans.push(Span::raw(" ".repeat(BAR_MESSAGE_INSET)));
+    Line::from(spans)
+}
+
+/// The transport with the message at its right end, for a one-row bar. The message
+/// takes at most half the row.
+fn one_row(app: &mut App, model: &TransportModel, width: usize) -> Line<'static> {
+    let (message, message_w) = message_text(app, width / 2);
+    if message_w == 0 {
+        return chrome_row(app, model, width);
+    }
+    let chrome_w = width.saturating_sub(message_w + BAR_GAP + BAR_MESSAGE_INSET);
+    let transport = chrome_row(app, model, chrome_w);
+    let pad = width.saturating_sub(chrome_w + message_w + BAR_MESSAGE_INSET);
+    let mut spans = transport.spans;
+    spans.push(Span::raw(" ".repeat(pad)));
+    spans.extend(message);
+    spans.push(Span::raw(" ".repeat(BAR_MESSAGE_INSET)));
+    Line::from(spans)
+}
+
+/// The message row's text fitted to `budget` columns, without its trailing padding:
+/// its spans and their width.
+fn message_text(app: &App, budget: usize) -> (Vec<Span<'static>>, usize) {
+    let line = message_line(
+        &app.toasts,
+        app.library_status.scanning.as_ref(),
+        spotify_message(app).as_deref(),
+        budget,
+    );
+    let mut spans = line.spans;
+    while let Some(last) = spans.last_mut() {
+        let kept = last.content.trim_end().to_string();
+        if kept.is_empty() {
+            spans.pop();
+        } else {
+            last.content = kept.into();
+            break;
+        }
+    }
+    let width = spans
+        .iter()
+        .map(|span| format::display_width(&span.content))
+        .sum();
+    (spans, width)
+}
+
+/// The width of a line's spans in columns.
+fn spans_width(line: &Line) -> usize {
+    line.spans
+        .iter()
+        .map(|span| format::display_width(&span.content))
+        .sum()
 }
 
 /// What Spotify plays, for the message row, in Znicz mode only. In Spotify
@@ -143,13 +211,7 @@ fn chrome_line(
     let sym = status_marker(model.status);
     let title = model.title.as_str();
 
-    let times = model.seek.as_ref().map_or_else(String::new, |seek| {
-        format!(
-            " {} / {}",
-            format::duration(seek.position()),
-            format::duration_opt(seek.total())
-        )
-    });
+    let times = times_text(model);
 
     let sym_len = sym.chars().count();
     let times_len = times.chars().count();
@@ -170,31 +232,8 @@ fn chrome_line(
 
     let subtitle = model.subtitle.as_ref().map(|s| format!(" {s}"));
 
-    let volume = model.volume.map(|v| {
-        let icon = format::volume_icon(icons, v.volume, v.muted);
-        let bar = format::volume_bar(v.volume, 6);
-        if v.muted {
-            format!(" {icon} {bar} muted")
-        } else {
-            format!(" {icon} {bar} {:>3.0}%", v.volume * 100.0)
-        }
-    });
-
-    let mut toggle_text = String::new();
-    if model.repeat != RepeatMode::Off {
-        toggle_text.push_str(repeat_label(model.repeat));
-    }
-    if model.shuffle {
-        if !toggle_text.is_empty() {
-            toggle_text.push_str("  ");
-        }
-        toggle_text.push_str("shuffle");
-    }
-    let toggles = if toggle_text.is_empty() {
-        None
-    } else {
-        Some(format!(" {toggle_text}"))
-    };
+    let volume = volume_text(model, icons);
+    let toggles = toggles_text(model);
 
     let mut include_volume = volume.is_some();
     let mut include_toggles = toggles.is_some();
@@ -220,13 +259,17 @@ fn chrome_line(
             .unwrap_or(0)
     };
 
+    // The title keeps up to half the room left after the rest, and the seek bar is
+    // dropped (before it could shrink below four cells) rather than squeezed.
+    let title_len = title.chars().count();
     loop {
         let tail = if include_volume { volume_len() } else { 0 }
             + if include_toggles { toggles_len() } else { 0 };
-        let middle_extra = if include_subtitle { subtitle_len() } else { 0 }
-            + if include_seek { 1 + 4 } else { 0 }; // space + minimal seek bar
-
-        if sym_len + times_len + tail + middle_extra <= width {
+        let middle = width.saturating_sub(sym_len + times_len + tail);
+        let title_room = title_len.min(middle / 2);
+        let subtitle_need = if include_subtitle { subtitle_len() } else { 0 };
+        let seek_need = if include_seek { 1 + 4 + title_room } else { 0 }; // space + minimal seek bar
+        if subtitle_need + seek_need <= middle {
             break;
         }
 
@@ -234,10 +277,10 @@ fn chrome_line(
             include_toggles = false;
         } else if include_volume {
             include_volume = false;
-        } else if include_seek {
-            include_seek = false;
         } else if include_subtitle {
             include_subtitle = false;
+        } else if include_seek {
+            include_seek = false;
         } else {
             break;
         }
@@ -255,8 +298,9 @@ fn chrome_line(
     } else {
         0
     };
-    let seek_len = if include_seek && middle_budget > sub_len + 1 {
-        (middle_budget.saturating_sub(sub_len + 1)).min(40)
+    let title_room = title.chars().count().min(middle_budget / 2);
+    let seek_len = if include_seek && middle_budget > sub_len + 1 + title_room {
+        (middle_budget.saturating_sub(sub_len + 1 + title_room)).min(40)
     } else {
         0
     };
@@ -332,6 +376,117 @@ fn chrome_line(
     );
 
     Line::from(spans)
+}
+
+/// The seek times with their leading space, or nothing when there is no seek.
+fn times_text(model: &TransportModel) -> String {
+    model.seek.as_ref().map_or_else(String::new, |seek| {
+        format!(
+            " {} / {}",
+            format::duration(seek.position()),
+            format::duration_opt(seek.total())
+        )
+    })
+}
+
+/// The volume with its leading space: icon, bar and percentage, or `muted`.
+fn volume_text(model: &TransportModel, icons: IconSet) -> Option<String> {
+    model.volume.map(|v| {
+        let icon = format::volume_icon(icons, v.volume, v.muted);
+        let bar = format::volume_bar(v.volume, 6);
+        if v.muted {
+            format!(" {icon} {bar} muted")
+        } else {
+            format!(" {icon} {bar} {:>3.0}%", v.volume * 100.0)
+        }
+    })
+}
+
+/// Repeat and shuffle with their leading space; `None` when both are off.
+fn toggles_text(model: &TransportModel) -> Option<String> {
+    let mut toggle_text = String::new();
+    if model.repeat != RepeatMode::Off {
+        toggle_text.push_str(repeat_label(model.repeat));
+    }
+    if model.shuffle {
+        if !toggle_text.is_empty() {
+            toggle_text.push_str("  ");
+        }
+        toggle_text.push_str("shuffle");
+    }
+    if toggle_text.is_empty() {
+        None
+    } else {
+        Some(format!(" {toggle_text}"))
+    }
+}
+
+/// The wide panel's now-playing text, one row each: title, artist · album, seek
+/// and times, volume and toggles, signal path. Rows past the area's height are dropped.
+pub(crate) fn render_now_playing_block(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    model: &TransportModel,
+) {
+    if area.height == 0 || area.width == 0 {
+        return;
+    }
+    let width = usize::from(area.width);
+    let sym = status_marker(model.status);
+    let sym_len = sym.chars().count();
+    let indent = " ".repeat(sym_len);
+    let text_width = width.saturating_sub(sym_len);
+
+    let title = Line::from(vec![
+        Span::styled(sym, status_style(model.status)),
+        Span::styled(format::truncate(&model.title, text_width), theme::title()),
+    ]);
+    let subtitle = match &model.subtitle {
+        Some(sub) => Line::from(vec![
+            Span::raw(indent.clone()),
+            Span::styled(format::truncate(sub, text_width), theme::subtitle()),
+        ]),
+        None => Line::from(""),
+    };
+
+    let mut seek = Vec::new();
+    if model.seek.is_some() {
+        let times = times_text(model);
+        // One space before the bar, then the times (which carry their own leading space).
+        let bar = width.saturating_sub(times.chars().count() + 1);
+        push_tail(&mut seek, model, bar, times, false, &None, false, &None);
+    }
+
+    let volume = volume_text(model, app.tui.icons);
+    let toggles = toggles_text(model);
+    let mut tail = Vec::new();
+    push_tail(
+        &mut tail,
+        model,
+        0,
+        String::new(),
+        volume.is_some(),
+        &volume,
+        toggles.is_some(),
+        &toggles,
+    );
+
+    let lines = [
+        title,
+        subtitle,
+        Line::from(seek),
+        Line::from(tail),
+        panel_signal_line(model, width),
+    ];
+    for (i, line) in lines.into_iter().take(usize::from(area.height)).enumerate() {
+        let row = Rect {
+            y: area.y + i as u16,
+            height: 1,
+            ..area
+        };
+        frame.render_widget(Paragraph::new(line), row);
+    }
 }
 
 /// Seek bar, times, volume, and toggles: everything right of the title.
@@ -425,6 +580,28 @@ fn signal_line(model: &TransportModel, width: usize) -> Line<'static> {
     }
 
     Line::from(spans)
+}
+
+/// The panel's signal row: the path badge is always kept, two cells after the signal,
+/// which is cut to the room left (`FLAC 96 kHz 24-bit 28…  ● bit perfect`). Without a
+/// badge it is the bar's signal line.
+fn panel_signal_line(model: &TransportModel, width: usize) -> Line<'static> {
+    let (Some((source, device)), Some((badge, tone))) =
+        (model.signal.as_ref(), model.path_badge.as_ref())
+    else {
+        return signal_line(model, width);
+    };
+    let text = if device.is_empty() {
+        source.clone()
+    } else {
+        format!("{source} → {device}")
+    };
+    let room = width.saturating_sub(badge.chars().count() + 2);
+    Line::from(vec![
+        Span::styled(format::truncate(&text, room), theme::text()),
+        Span::raw("  "),
+        Span::styled(badge.clone(), tone_style(*tone)),
+    ])
 }
 
 fn status_style(status: PlaybackStatus) -> ratatui::style::Style {
@@ -731,7 +908,7 @@ mod tests {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
         terminal
-            .draw(|frame| render_transport(frame, frame.area(), &mut app, &model, show_signal))
+            .draw(|frame| render_bar(frame, frame.area(), &mut app, &model, show_signal))
             .unwrap();
         terminal
             .backend()
@@ -745,11 +922,11 @@ mod tests {
     const GOLDEN_WIDE_TRANSPORT: &[&str] = &[
         "▶ Sour Times Portishead — Dummy ━━━━━━━━━━━━━─────────────────────────── 1:23 / 4:11 ◢ ████▎▁  70%  ",
         "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                                    ",
-        "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                                    ",
+        "                                                                                                    ",
         "                                                                                                    ",
     ];
     const GOLDEN_NARROW_TRANSPORT: &[&str] = &[
-        "▶ Sour Times Portishe ━━━━──────── 1:23 / 4:11",
+        "▶ Sour Times ━━━━━━━────────────── 1:23 / 4:11",
         "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz s",
         "                                              ",
     ];
@@ -770,8 +947,8 @@ mod tests {
     ];
     const GOLDEN_TRANSPORT_WITH_A_MESSAGE: &[&str] = &[
         "▶ Sour Times Portishead — Dummy ━━━━━━━━━━━━━─────────────────────────── 1:23 / 4:11 ◢ ████▎▁  70%  ",
-        "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                                    ",
-        "● hello                                                                                             ",
+        "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                            ● hello ",
+        "                                                                                                    ",
     ];
 
     #[test]
@@ -825,5 +1002,24 @@ mod tests {
             transport_rows(&state, 100, 3, true, Some("hello")),
             GOLDEN_TRANSPORT_WITH_A_MESSAGE
         );
+    }
+
+    #[test]
+    fn with_an_artist_the_seek_is_absent_or_at_least_four_cells_and_the_title_shows() {
+        let state = at_fixed_time(playing(false));
+        let model = transport_of(&state);
+        for width in [46usize, 52] {
+            let line = chrome_line(&model, width, IconSet::Unicode, None);
+            let plain = text(&line);
+            let seek: usize = line
+                .spans
+                .iter()
+                .filter(|s| s.style == theme::progress() || s.style == theme::progress_track())
+                .map(|s| s.content.chars().count())
+                .sum();
+            assert!(seek == 0 || seek >= 4, "{width}: seek {seek} in {plain:?}");
+            assert!(plain.contains("Sour Times"), "{width}: title in {plain:?}");
+            assert!(line_width(&line) <= width, "{width}: {plain:?}");
+        }
     }
 }

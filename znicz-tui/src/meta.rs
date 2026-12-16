@@ -8,6 +8,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -38,6 +39,8 @@ type Cache = Arc<Mutex<HashMap<PathBuf, Option<Entry>>>>;
 pub struct MetaCache {
     cache: Cache,
     requests: Sender<PathBuf>,
+    /// Raised on every stored entry, so a reader can tell the tags changed.
+    generation: Arc<AtomicU64>,
 }
 
 impl Default for MetaCache {
@@ -52,6 +55,8 @@ impl MetaCache {
         let (requests, incoming) = unbounded::<PathBuf>();
 
         let worker_cache = cache.clone();
+        let worker_generation = Arc::new(AtomicU64::new(0));
+        let worker_gen = worker_generation.clone();
         // Detached on purpose: the channel closes when the app drops the
         // cache, which ends the loop and the thread with it.
         std::thread::Builder::new()
@@ -60,11 +65,21 @@ impl MetaCache {
                 while let Ok(path) = incoming.recv() {
                     let entry = read_entry(&path);
                     worker_cache.lock().unwrap().insert(path, Some(entry));
+                    worker_gen.fetch_add(1, Ordering::Relaxed);
                 }
             })
             .expect("failed to spawn tag reader thread");
 
-        Self { cache, requests }
+        Self {
+            cache,
+            requests,
+            generation: worker_generation,
+        }
+    }
+
+    /// Changes whenever an entry is stored: a cached reading of the tags is stale when it moves.
+    pub fn generation(&self) -> u64 {
+        self.generation.load(Ordering::Relaxed)
     }
 
     /// Tags for a path, or `None` while the worker is still reading them.
@@ -88,6 +103,7 @@ impl MetaCache {
     /// Saves the worker from reading a file we have read once already.
     pub fn insert(&self, path: PathBuf, entry: Entry) {
         self.cache.lock().unwrap().insert(path, Some(entry));
+        self.generation.fetch_add(1, Ordering::Relaxed);
     }
 
     /// Rows resolved so far, used by the tests and for diagnostics.

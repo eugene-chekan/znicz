@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.23.0 - 2026-12-16
+
+- New frame. The screen has a sidebar on the left, from 70 columns wide, that
+  opens Library, Playlists, Radio, Spotify, Devices, Messages and Settings with
+  the mouse, with counts beside the entries it has. The sidebar takes no keys;
+  the keys for each place are the same as before.
+- At 120 columns and wider, the now-playing panel sits on the right: the cover
+  (when covers are on), the title, artist and album, the seek bar, volume and
+  toggles, the signal path, and under them the whole queue. `]` focuses the
+  panel's queue. `Tab` keeps its old meaning, so it still cycles library
+  columns and does not move into the panel; `]` is the way there.
+- Narrower windows keep the library and the queue drawer (`]`), and the
+  now-playing bar at the bottom takes two rows: the transport, then the signal
+  path with the latest message. Below 20 rows it is one row. The bar has no
+  cover.
+- Stage is the player panel enlarged to the whole frame. In the wide shape `]`
+  opens the queue as a column on its right, beside Stage.
+- Popups share one look: a rounded box inside the main area, with the title on
+  its top edge, `X` at the top right and the hints below. The sidebar and the
+  bar stay visible in Browse while a popup is open. At 80 columns the popups use the main
+  area, and the Settings tab bar fits it.
+- Spotify mode uses the same frame, with Spotify's queue in the panel or drawer.
+  The queue is still read-only there.
+- No key changes.
+
 ## 0.22.0 - 2026-12-16
 
 - Internal: the keys come from one table, which drives key handling, the

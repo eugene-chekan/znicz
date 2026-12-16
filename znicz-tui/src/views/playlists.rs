@@ -4,7 +4,7 @@
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, List, ListItem, Paragraph};
+use ratatui::widgets::{List, ListItem, Paragraph};
 
 use crate::app::{App, Modal, PlaylistPrompt};
 use crate::format;
@@ -15,10 +15,7 @@ use crate::views::{self, queue};
 /// The footer of the open view, also its bottom border hint.
 const VIEW_HINT: &str = "Enter play · d delete · Alt-↑↓ move · Esc back";
 
-pub fn render_modal(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    frame.render_widget(Clear, popup);
+pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
     render(frame, popup, app);
 }
 
@@ -26,7 +23,6 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     if app.playlist_view.is_some() {
         return render_view(frame, area, app);
     }
-    app.hits.close = views::close_button_rect(area);
     let focused = app.modal == Modal::Playlists;
     let prompting = app.playlist_prompt.is_some();
     let hint = if prompting {
@@ -34,10 +30,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     } else {
         "Enter play · o open · a add · n new · e edit · c copy · d delete · Esc close"
     };
-    let block =
-        views::pane_block("Playlists", focused, Some(hint.to_string())).title(views::close_title());
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = views::draw_popup(frame, area, "Playlists", hint);
 
     let (prompt_area, list_area) = if prompting {
         let parts = Layout::default()
@@ -88,15 +81,11 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
 
 /// The rows of the open view. A row whose file is missing is dimmed and says so.
 fn render_view(frame: &mut Frame, area: Rect, app: &mut App) {
-    app.hits.close = views::close_button_rect(area);
     let focused = app.modal == Modal::Playlists;
     let Some(view) = app.playlist_view.as_mut() else {
         return;
     };
-    let block = views::pane_block(&view.name, focused, Some(VIEW_HINT.to_string()))
-        .title(views::close_title());
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = views::draw_popup(frame, area, &view.name, VIEW_HINT);
 
     let entries = view.doc.entries();
     let len = entries.len();

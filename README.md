@@ -168,24 +168,26 @@ The index is a SQLite file, by default `~/.local/share/znicz/library.db`
 
 ## The interface
 
-The library is the home screen. The queue is a side overlay (`]`), devices
-are a modal (`,`), `S` opens Settings, `P` opens saved playlists, and `R` opens radio stations.
+The library is the home screen. At 120 columns and wider, the queue sits in a
+panel on the right with the now-playing cover and text; narrower, it is a side
+drawer (`]`). A sidebar on the left (from 70 columns) opens Playlists, Radio,
+Devices, Messages and Settings with the mouse. Devices are a modal (`,`), `S` opens Settings, `P` opens saved playlists, and `R` opens radio stations.
 Those two overlays share a keymap: `n` new, `e` edit, `c` copy, `d` delete.
 In Playlists, `o` opens a playlist's rows, where `d` deletes a row, `Alt-↑` / `Alt-↓` moves it,
 Enter plays from it and `a` queues it.
 While they are open, `n` and `e` are not next/repeat; close with Esc to get
 the global keys back.
-`v` (or `i`) switches between two views. **Browse** is the library with the queue drawer and a
-text transport; **Stage** is full-screen now playing: cover, title, artist, album, seek bar, volume,
+`v` (or `i`) switches between two views. **Browse** is the library with the queue and
+the now-playing information; **Stage** is full-screen now playing: cover, title, artist, album, seek bar, volume,
 repeat and shuffle, and a Signal panel with the full file → device path, including the device sample
 format and whether the path is bit perfect. The TUI always starts on Browse. In Stage, `Esc` closes
 an open modal or the queue first, then returns to Browse; library keys do nothing there.
 
-Browse transport has no cover: three lines (title + seek, signal, message) on windows at least 20
-rows tall, two below that. Example signal path:
+The narrow bottom bar has no cover: the transport on one row and the signal path
+with the latest message on the second, or one row below 20 rows tall. Example signal path:
 `FLAC 96 kHz 24-bit 2882 kbps stereo → 96 kHz stereo  ● bit perfect`.
 When the device will not take the file's own rate the badge reads `▲ resampled`,
-so a silent conversion never goes unnoticed. Messages appear on the transport's last row rather than over the list.
+so a silent conversion never goes unnoticed. Messages appear on the bar's second row, or at the bottom of the panel, rather than over the list.
 On Stage the cover sits left of the details on a wide terminal and above them on a narrow one; streams
 use the ICY image when one decodes, else an AudioAddict song cover on those networks, else an artist / title
 search (Deezer, then iTunes, then MusicBrainz), else station art, else the Znicz logo. The cover area takes your terminal's background colour when the terminal reports it. Long now-playing titles scroll (set `marquee = false` to truncate with `…`).
@@ -226,9 +228,9 @@ The essentials:
 | U | Rescan the remembered folders |
 | M | Messages: recent history; unread warnings and errors are counted |
 | J | Jump the library to the playing track |
-| Tab | Next column when three-column browse is active; library ↔ queue while the drawer is open (only `]` opens it) |
+| Tab | Next column when three-column browse is active; library ↔ queue while the queue is open (only `]` opens it; in the wide layout `]` focuses the panel's queue) |
 | Shift-Tab | Previous column (or queue focus when the drawer is open) |
-| Alt-↑ / Alt-↓ | Move the highlighted queue row up / down (queue drawer focused) |
+| Alt-↑ / Alt-↓ | Move the highlighted queue row up / down (queue focused) |
 | Alt-← / Alt-→ | Pan a long title |
 | v / i | Stage: full-screen now playing (cover, details, signal path); again to return to Browse |
 | , | Devices |

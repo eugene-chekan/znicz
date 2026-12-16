@@ -42,21 +42,28 @@ pub fn render_footer(frame: &mut Frame, area: Rect, app: &mut App) {
     );
     if !has_more {
         if let Some(rect) = lone_version_rect(area, &placed, update) {
+            // Blank from the last hint to the version, so the edge's dashes do not run into either.
             let version = version_badges(update).pop().unwrap_or_default();
-            frame.render_widget(Paragraph::new(Span::styled(version, badge_style)), rect);
+            let pad = usize::from(rect.width).saturating_sub(version.chars().count());
+            let line = Line::from(vec![
+                Span::raw(" ".repeat(pad)),
+                Span::styled(version, badge_style),
+            ]);
+            frame.render_widget(Paragraph::new(line), rect);
         }
     }
 }
 
-/// Where the version goes in a footer without `? more` (Help, prompts): the
-/// right end, when it fits after the hints with two spaces to spare.
+/// Where the version goes in a footer without `? more` (Help, prompts): the right end,
+/// when it fits after the hints with two spaces to spare. The rect runs from just after
+/// the last hint to the right end, so its blank lead-in is drawn with the version.
 fn lone_version_rect(area: Rect, placed: &[PlacedHint], update: Option<&Release>) -> Option<Rect> {
     let width = version_badges(update).last()?.chars().count() as u16;
     let used = placed
         .last()
         .map_or(area.x, |hint| hint.rect.x + hint.rect.width);
     let start = area.x + area.width.checked_sub(width)?;
-    (start >= used + 2).then(|| Rect::new(start, area.y, width, 1))
+    (start >= used + 2).then(|| Rect::new(used, area.y, area.right() - used, 1))
 }
 
 /// The version badges to try after `? more`, longest first: the running

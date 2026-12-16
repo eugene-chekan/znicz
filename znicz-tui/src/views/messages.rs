@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, List, ListItem, Paragraph};
+use ratatui::widgets::{List, ListItem, Paragraph};
 
 use crate::app::App;
 use crate::format;
@@ -17,22 +17,15 @@ use crate::views;
 /// Mark, space, three-column age, two spaces.
 const PREFIX: usize = 7;
 
-pub fn render_modal(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    app.hits.close = views::close_button_rect(popup);
-    frame.render_widget(Clear, popup);
-
+pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
     let len = app.toasts.history_len();
-    let block = views::pane_block("Messages", true, Some("C clear · Esc close".into()))
-        .title(views::close_title());
+    let inner = views::draw_popup(frame, popup, "Messages", "C clear · Esc close");
     if len == 0 {
         let empty = views::placeholder("No messages yet");
-        frame.render_widget(Paragraph::new(empty).block(block), popup);
+        frame.render_widget(Paragraph::new(empty), inner);
         return;
     }
 
-    let inner = block.inner(popup);
     let text_w = usize::from(inner.width).saturating_sub(PREFIX);
     let selected = app.message_cursor.selected(len);
     let longest = selected
@@ -55,11 +48,9 @@ pub fn render_modal(frame: &mut Frame, list: Rect, app: &mut App) {
         })
         .collect();
 
-    let list_widget = List::new(items)
-        .block(block)
-        .highlight_style(views::highlight(true));
+    let list_widget = List::new(items).highlight_style(views::highlight(true));
     app.messages_list_state.select(selected);
-    frame.render_stateful_widget(list_widget, popup, &mut app.messages_list_state);
+    frame.render_stateful_widget(list_widget, inner, &mut app.messages_list_state);
     app.hits.overlay_list = Some(ListHit {
         inner,
         offset: app.messages_list_state.offset(),
