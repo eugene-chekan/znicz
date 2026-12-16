@@ -230,7 +230,9 @@ impl App {
     /// Not while Spotify is unavailable: the stop says why, and asking again
     /// would only repeat it.
     pub(crate) fn refresh_spotify_queue(&mut self) {
-        if !self.in_spotify_mode() || !self.queue_open || self.spotify_unavailable.is_some() {
+        // The wide shape's panel shows the queue all the time, so it is read then too.
+        let shown = self.queue_open || self.frame_shape == Some(crate::layout::FrameShape::Wide);
+        if !self.in_spotify_mode() || !shown || self.spotify_unavailable.is_some() {
             return;
         }
         let due = self

@@ -117,13 +117,18 @@ pub struct FrameLayout {
     pub bar: Option<Rect>,
 }
 
-/// Frame geometry for `area`. Every rect lies inside `area`.
-pub fn frame_layout(area: Rect, input: FrameInput) -> FrameLayout {
-    let shape = if area.width >= WIDE_MIN_WIDTH {
+/// The shape `area` gets: wide from `WIDE_MIN_WIDTH` columns.
+pub fn shape_for(area: Rect) -> FrameShape {
+    if area.width >= WIDE_MIN_WIDTH {
         FrameShape::Wide
     } else {
         FrameShape::Narrow
-    };
+    }
+}
+
+/// Frame geometry for `area`. Every rect lies inside `area`.
+pub fn frame_layout(area: Rect, input: FrameInput) -> FrameLayout {
+    let shape = shape_for(area);
     // The area inside the outer border; zero-size when the area is too small.
     let body = Rect::new(
         area.x.saturating_add(area.width.min(1)),

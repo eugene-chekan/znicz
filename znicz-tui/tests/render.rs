@@ -399,11 +399,11 @@ fn a_fresh_screen_is_the_library_with_no_tab_bar() {
 }
 
 #[test]
-fn the_queue_drawer_covers_the_right_on_a_wide_screen() {
+fn the_queue_drawer_covers_the_right_on_a_narrow_screen() {
     let mut app = App::with_library(player(), None);
     app.queue_open = true;
     app.focus = Focus::Queue;
-    let screen = draw(&mut app, 100, 24);
+    let screen = draw(&mut app, 80, 24);
     assert!(screen.contains("Queue"), "{screen}");
     assert!(
         screen.contains("Library"),

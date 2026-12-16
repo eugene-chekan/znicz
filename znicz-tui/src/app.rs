@@ -368,6 +368,8 @@ pub struct App {
     pub help: HelpState,
     pub list_width: u16,
     pub list_height: u16,
+    /// The shape the last frame was drawn in; `None` before the first frame.
+    pub(crate) frame_shape: Option<layout::FrameShape>,
     pub title_slot: usize,
     pub queue_h_offset: usize,
     pub queue_title_slot: usize,
@@ -825,6 +827,7 @@ impl App {
             help: HelpState::default(),
             list_width: 100,
             list_height: 0,
+            frame_shape: None,
             title_slot: 0,
             queue_h_offset: 0,
             queue_title_slot: 0,
@@ -1385,15 +1388,18 @@ impl App {
             return;
         }
 
-        if self.queue_open {
-            if let Some(hit) = self.hits.queue {
-                if let Some(index) = hit.row_at(column, row) {
-                    let len = self.player.state().queue.len();
-                    self.queue_cursor.set(index, len);
-                    self.focus = Focus::Queue;
-                    return;
-                }
-            }
+        // The queue's rows: the drawer's, or the panel's in the wide shape.
+        if let Some(hit) = self.hits.queue
+            && let Some(index) = hit.row_at(column, row)
+        {
+            let len = self.player.state().queue.len();
+            self.queue_cursor.set(index, len);
+            self.focus = Focus::Queue;
+            self.queue_open = true;
+            return;
+        }
+
+        if self.drawer_over_main() {
             let list = Rect::new(0, 0, self.list_width, self.list_height);
             if matches!(layout::drawer(list, true), layout::Drawer::Overlay(_)) {
                 self.library_click_at(column, row);
@@ -1411,6 +1417,7 @@ impl App {
         }
 
         self.library_click_at(column, row);
+        self.mirror_wide_focus();
     }
 
     /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
@@ -1985,13 +1992,46 @@ impl App {
             && !self.library.is_typing()
         {
             self.library.cycle_column(forward);
+        } else if self.view == View::Stage {
+            // Stage has no library to move to.
+        } else if self.frame_shape == Some(layout::FrameShape::Wide) {
+            // The panel's queue is always shown, so Tab moves focus between it and the library.
+            self.swap_focus();
+            self.mirror_wide_focus();
         } else if !self.queue_open {
             // `]` opens the drawer; Tab only moves focus
-        } else if layout::is_sheet(self.list_width, true) || self.view == View::Stage {
-            // no-op in sheet mode, and on Stage (the library is hidden)
+        } else if layout::is_sheet(self.list_width, true) {
+            // no-op in sheet mode
         } else {
             self.swap_focus();
         }
+    }
+
+    /// Applies the frame shape's rules to `queue_open`, before the frame is drawn.
+    /// Wide: the panel always shows the queue, so the queue is open exactly while it has focus.
+    /// Narrow: coming from Wide, the drawer opens only when the queue has focus. Resizing keeps focus.
+    pub(crate) fn apply_shape(&mut self, shape: layout::FrameShape) {
+        let previous = self.frame_shape.replace(shape);
+        match shape {
+            layout::FrameShape::Wide => self.mirror_wide_focus(),
+            layout::FrameShape::Narrow if previous == Some(layout::FrameShape::Wide) => {
+                self.queue_open = self.focus == Focus::Queue;
+            }
+            layout::FrameShape::Narrow => {}
+        }
+    }
+
+    /// In the wide shape `queue_open` follows the focus: the queue is open while it has focus.
+    fn mirror_wide_focus(&mut self) {
+        if self.frame_shape == Some(layout::FrameShape::Wide) {
+            self.queue_open = self.focus == Focus::Queue;
+        }
+    }
+
+    /// Whether the queue drawer sits over the main area. Only the narrow shape draws it;
+    /// the wide shape's queue is the panel.
+    pub(crate) fn drawer_over_main(&self) -> bool {
+        self.queue_open && self.frame_shape != Some(layout::FrameShape::Wide)
     }
 
     fn open_queue(&mut self) {
@@ -2075,7 +2115,7 @@ impl App {
 
     fn library_strip(&self) -> usize {
         let list = Rect::new(0, 0, self.list_width.max(2), self.list_height.max(3));
-        layout::strip_inner(list, self.queue_open)
+        layout::strip_inner(list, self.drawer_over_main())
     }
 
     fn title_slot(&self) -> usize {

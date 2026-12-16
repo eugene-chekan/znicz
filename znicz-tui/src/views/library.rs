@@ -54,7 +54,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle {
         }
     }
 
-    let strip = crate::layout::strip_inner(list_area, app.queue_open);
+    let strip = crate::layout::strip_inner(list_area, app.drawer_over_main());
     let focused = app.focus == Focus::Library && !app.modal.blocks_list_focus();
 
     match app.library.mode() {

@@ -187,3 +187,149 @@ fn the_top_edge_line_has_the_frame_style_over_the_sidebar_and_the_main_area() {
         "the frame's own edges share the style"
     );
 }
+
+/// Draws `app` with `state` (the engine's state, with a playing track set on it).
+fn draw_state(app: &mut App, state: &znicz_core::PlayerState, width: u16, height: u16) -> Buffer {
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+    terminal
+        .draw(|frame| views::render(frame, app, state))
+        .expect("draw");
+    terminal.backend().buffer().clone()
+}
+
+fn press(app: &mut App, code: crossterm::event::KeyCode) {
+    app.on_key(crossterm::event::KeyEvent::new(
+        code,
+        crossterm::event::KeyModifiers::NONE,
+    ));
+}
+
+/// Queues `names` as files, then returns the engine's state with `title` playing.
+fn queued_and_playing(app: &mut App, names: &[&str], title: &str) -> znicz_core::PlayerState {
+    use znicz_core::{Command, PlaybackStatus, QueueItem, TrackInfo};
+    let items: Vec<QueueItem> = names
+        .iter()
+        .map(|name| QueueItem::file(format!("/music/{name}.flac")))
+        .collect();
+    app.player
+        .send_blocking(Command::QueueAdd(items))
+        .expect("queue add");
+    let mut state = app.state();
+    state.status = PlaybackStatus::Playing;
+    state.current_track = Some(TrackInfo {
+        path: Some(std::path::PathBuf::from("/music/so-what.flac")),
+        url: None,
+        icy_stream_url: None,
+        title: title.into(),
+        codec: "FLAC".into(),
+        sample_rate: 44_100,
+        channels: 2,
+        bits_per_sample: Some(16),
+        bitrate_kbps: None,
+        duration: Some(std::time::Duration::from_secs(561)),
+        tags: Default::default(),
+    });
+    state
+}
+
+#[test]
+fn the_wide_panel_shows_the_now_playing_text_and_the_whole_queue() {
+    let mut app = library_app();
+    let state = queued_and_playing(&mut app, &["q1", "q2", "q3", "q4"], "So What");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    let title = column_of(&buf, 1, "So What").expect("the title on row 1");
+    assert!(title >= 81, "the title sits in the panel, at {title}");
+    let divider = column_of(&buf, 6, "Queue · 4").expect("the queue divider on row 6");
+    assert!(divider >= 81, "the divider sits in the panel, at {divider}");
+    for (row, name) in (7..).zip(["q1", "q2", "q3", "q4"]) {
+        assert!(
+            column_of(&buf, row, name).is_some_and(|x| x >= 81),
+            "{name} in the panel's queue on row {row}: {:?}",
+            row_text(&buf, row)
+        );
+    }
+}
+
+#[test]
+fn bracket_moves_focus_between_the_library_and_the_panel_queue_in_wide() {
+    let mut app = library_app();
+    draw(&mut app, 120, 40);
+    press(&mut app, crossterm::event::KeyCode::Char(']'));
+    assert_eq!(app.focus, Focus::Queue);
+    assert!(app.queue_open);
+    let buf = draw(&mut app, 120, 40);
+    assert!(
+        column_of(&buf, 1, "Artists").is_some_and(|x| (20..80).contains(&x)),
+        "the library keeps its columns under the panel: {:?}",
+        row_text(&buf, 1)
+    );
+
+    press(&mut app, crossterm::event::KeyCode::Char(']'));
+    assert_eq!(app.focus, Focus::Library);
+    assert!(!app.queue_open);
+}
+
+#[test]
+fn bracket_opens_the_drawer_in_narrow() {
+    let mut app = library_app();
+    press(&mut app, crossterm::event::KeyCode::Char(']'));
+    assert!(app.queue_open);
+    let buf = draw(&mut app, 80, 24);
+    assert!(
+        all_text(&buf).contains("tracks"),
+        "the drawer's summary is drawn over main"
+    );
+}
+
+#[test]
+fn resize_wide_to_narrow_with_queue_focus_opens_the_drawer() {
+    let mut app = library_app();
+    draw(&mut app, 120, 40);
+    press(&mut app, crossterm::event::KeyCode::Char(']'));
+    draw(&mut app, 80, 24);
+    assert!(app.queue_open);
+    assert_eq!(app.focus, Focus::Queue);
+}
+
+#[test]
+fn resize_narrow_to_wide_keeps_queue_focus() {
+    let mut app = library_app();
+    press(&mut app, crossterm::event::KeyCode::Char(']'));
+    draw(&mut app, 80, 24);
+    let buf = draw(&mut app, 120, 40);
+    assert_eq!(app.focus, Focus::Queue);
+    assert!(app.queue_open);
+    assert!(
+        column_of(&buf, 1, "Artists").is_some_and(|x| (20..80).contains(&x)),
+        "no drawer over the library at 120 columns"
+    );
+}
+
+#[test]
+fn a_long_title_in_the_panel_is_cut_at_the_panel_edge() {
+    let mut app = library_app();
+    let title = "x".repeat(200);
+    let state = queued_and_playing(&mut app, &["q1"], &title);
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(buf[(119, 1)].symbol(), "│", "the frame's right border");
+    assert_eq!(
+        buf[(118, 1)].symbol(),
+        "…",
+        "the cut title ends in the panel's last column"
+    );
+}
+
+#[test]
+fn tab_away_from_the_panel_queue_in_wide_reconciles_queue_open() {
+    let mut app = library_app();
+    draw(&mut app, 120, 40);
+    press(&mut app, crossterm::event::KeyCode::Char(']'));
+    press(&mut app, crossterm::event::KeyCode::Tab);
+    let buf = draw(&mut app, 120, 40);
+    assert_eq!(app.focus, Focus::Library);
+    assert!(!app.queue_open);
+    assert!(
+        column_of(&buf, 1, "Artists").is_some_and(|x| (20..80).contains(&x)),
+        "the library kept its three columns"
+    );
+}

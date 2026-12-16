@@ -26,7 +26,6 @@ pub fn render(
 ) {
     app.hits.close = views::close_button_rect(area);
     let focused = app.focus == Focus::Queue && !app.modal.blocks_list_focus();
-    let width = views::inner_width(area);
 
     if state.queue.is_empty() {
         let block = views::pane_block("Queue", focused, None).title(views::close_title());
@@ -42,6 +41,31 @@ pub fn render(
     };
     let block = views::pane_block("Queue", focused, Some(summary)).title(views::close_title());
     let inner = block.inner(area);
+    frame.render_widget(block, area);
+    render_rows(frame, inner, app, state, focused);
+}
+
+/// The queue's rows alone, in `area`, with no frame: the wide shape's panel draws
+/// its queue this way. An empty queue shows its hint.
+pub(crate) fn render_body(
+    frame: &mut Frame,
+    area: Rect,
+    app: &mut App,
+    state: &PlayerState,
+    focused: bool,
+) {
+    if state.queue.is_empty() {
+        let hint = views::placeholder("Queue is empty. Add tracks from the library with a or A.");
+        frame.render_widget(Paragraph::new(hint), area);
+        return;
+    }
+    render_rows(frame, area, app, state, focused);
+}
+
+/// Draws the visible rows of a non-empty queue into `inner` and records the hit.
+fn render_rows(frame: &mut Frame, inner: Rect, app: &mut App, state: &PlayerState, focused: bool) {
+    let width = usize::from(inner.width);
+    let len = state.queue.len();
 
     // Build rows only for what is on screen; the rest of a long queue is never touched.
     let selected = app.queue_cursor.selected(len);
@@ -118,10 +142,15 @@ pub fn render(
             .filter(|s| window.contains(s))
             .map(|s| s - window.start),
     );
-    let list = List::new(items)
-        .block(block)
-        .highlight_style(views::highlight(focused));
-    frame.render_stateful_widget(list, area, &mut list_state);
+    // The visible rows are the list's first rows, so the selection is relative to the window.
+    let mut list_state = ListState::default();
+    list_state.select(
+        selected
+            .filter(|s| window.contains(s))
+            .map(|s| s - window.start),
+    );
+    let list = List::new(items).highlight_style(views::highlight(focused));
+    frame.render_stateful_widget(list, inner, &mut list_state);
 
     *app.queue_list_state.offset_mut() = window.start;
     app.queue_list_state.select(selected);

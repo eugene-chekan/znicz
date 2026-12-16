@@ -143,13 +143,7 @@ fn chrome_line(
     let sym = status_marker(model.status);
     let title = model.title.as_str();
 
-    let times = model.seek.as_ref().map_or_else(String::new, |seek| {
-        format!(
-            " {} / {}",
-            format::duration(seek.position()),
-            format::duration_opt(seek.total())
-        )
-    });
+    let times = times_text(model);
 
     let sym_len = sym.chars().count();
     let times_len = times.chars().count();
@@ -170,31 +164,8 @@ fn chrome_line(
 
     let subtitle = model.subtitle.as_ref().map(|s| format!(" {s}"));
 
-    let volume = model.volume.map(|v| {
-        let icon = format::volume_icon(icons, v.volume, v.muted);
-        let bar = format::volume_bar(v.volume, 6);
-        if v.muted {
-            format!(" {icon} {bar} muted")
-        } else {
-            format!(" {icon} {bar} {:>3.0}%", v.volume * 100.0)
-        }
-    });
-
-    let mut toggle_text = String::new();
-    if model.repeat != RepeatMode::Off {
-        toggle_text.push_str(repeat_label(model.repeat));
-    }
-    if model.shuffle {
-        if !toggle_text.is_empty() {
-            toggle_text.push_str("  ");
-        }
-        toggle_text.push_str("shuffle");
-    }
-    let toggles = if toggle_text.is_empty() {
-        None
-    } else {
-        Some(format!(" {toggle_text}"))
-    };
+    let volume = volume_text(model, icons);
+    let toggles = toggles_text(model);
 
     let mut include_volume = volume.is_some();
     let mut include_toggles = toggles.is_some();
@@ -332,6 +303,117 @@ fn chrome_line(
     );
 
     Line::from(spans)
+}
+
+/// The seek times with their leading space, or nothing when there is no seek.
+fn times_text(model: &TransportModel) -> String {
+    model.seek.as_ref().map_or_else(String::new, |seek| {
+        format!(
+            " {} / {}",
+            format::duration(seek.position()),
+            format::duration_opt(seek.total())
+        )
+    })
+}
+
+/// The volume with its leading space: icon, bar and percentage, or `muted`.
+fn volume_text(model: &TransportModel, icons: IconSet) -> Option<String> {
+    model.volume.map(|v| {
+        let icon = format::volume_icon(icons, v.volume, v.muted);
+        let bar = format::volume_bar(v.volume, 6);
+        if v.muted {
+            format!(" {icon} {bar} muted")
+        } else {
+            format!(" {icon} {bar} {:>3.0}%", v.volume * 100.0)
+        }
+    })
+}
+
+/// Repeat and shuffle with their leading space; `None` when both are off.
+fn toggles_text(model: &TransportModel) -> Option<String> {
+    let mut toggle_text = String::new();
+    if model.repeat != RepeatMode::Off {
+        toggle_text.push_str(repeat_label(model.repeat));
+    }
+    if model.shuffle {
+        if !toggle_text.is_empty() {
+            toggle_text.push_str("  ");
+        }
+        toggle_text.push_str("shuffle");
+    }
+    if toggle_text.is_empty() {
+        None
+    } else {
+        Some(format!(" {toggle_text}"))
+    }
+}
+
+/// The wide panel's now-playing text, one row each: title, artist · album, seek
+/// and times, volume and toggles, signal path. Rows past the area's height are dropped.
+pub(crate) fn render_now_playing_block(
+    frame: &mut Frame,
+    area: Rect,
+    app: &App,
+    model: &TransportModel,
+) {
+    if area.height == 0 || area.width == 0 {
+        return;
+    }
+    let width = usize::from(area.width);
+    let sym = status_marker(model.status);
+    let sym_len = sym.chars().count();
+    let indent = " ".repeat(sym_len);
+    let text_width = width.saturating_sub(sym_len);
+
+    let title = Line::from(vec![
+        Span::styled(sym, status_style(model.status)),
+        Span::styled(format::truncate(&model.title, text_width), theme::title()),
+    ]);
+    let subtitle = match &model.subtitle {
+        Some(sub) => Line::from(vec![
+            Span::raw(indent.clone()),
+            Span::styled(format::truncate(sub, text_width), theme::subtitle()),
+        ]),
+        None => Line::from(""),
+    };
+
+    let mut seek = Vec::new();
+    if model.seek.is_some() {
+        let times = times_text(model);
+        // One space before the bar, then the times (which carry their own leading space).
+        let bar = width.saturating_sub(times.chars().count() + 1);
+        push_tail(&mut seek, model, bar, times, false, &None, false, &None);
+    }
+
+    let volume = volume_text(model, app.tui.icons);
+    let toggles = toggles_text(model);
+    let mut tail = Vec::new();
+    push_tail(
+        &mut tail,
+        model,
+        0,
+        String::new(),
+        volume.is_some(),
+        &volume,
+        toggles.is_some(),
+        &toggles,
+    );
+
+    let lines = [
+        title,
+        subtitle,
+        Line::from(seek),
+        Line::from(tail),
+        signal_line(model, width),
+    ];
+    for (i, line) in lines.into_iter().take(usize::from(area.height)).enumerate() {
+        let row = Rect {
+            y: area.y + i as u16,
+            height: 1,
+            ..area
+        };
+        frame.render_widget(Paragraph::new(line), row);
+    }
 }
 
 /// Seek bar, times, volume, and toggles: everything right of the title.

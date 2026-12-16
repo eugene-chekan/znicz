@@ -6,6 +6,7 @@ mod help;
 mod library;
 mod messages;
 mod now_playing;
+mod panel;
 mod playlist_picker;
 mod playlists;
 pub(crate) mod queue;
@@ -50,6 +51,8 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     app.poll_library();
     let area = frame.area();
     let stage = app.view == crate::app::View::Stage;
+    // The shape's rules fix `queue_open` before the layout that depends on it.
+    app.apply_shape(crate::layout::shape_for(area));
     let layout = crate::layout::frame_layout(
         area,
         FrameInput {
@@ -69,13 +72,15 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     app.list_width = list.width;
     app.list_height = list.height;
     if !stage {
-        app.hits.queue_toggle = list.width.checked_sub(1).map(|w| Rect {
-            x: list.x + w,
-            y: list.y,
-            width: 1,
-            height: list.height,
-        });
-        let lib_w = crate::layout::strip_width(list, app.queue_open);
+        // The narrow frame's right border opens the drawer; the wide panel is always there.
+        app.hits.queue_toggle =
+            (layout.shape == crate::layout::FrameShape::Narrow && area.width > 0).then(|| Rect {
+                x: area.right() - 1,
+                y: list.y,
+                width: 1,
+                height: list.height,
+            });
+        let lib_w = crate::layout::strip_width(list, app.drawer_over_main());
         app.hits.library_pane = Some(Rect {
             x: list.x,
             y: list.y,
@@ -150,11 +155,11 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         app.stage_frozen = None;
         app.title_slot = library::title_slot(
             &app.library,
-            crate::layout::strip_inner(list, app.queue_open),
+            crate::layout::strip_inner(list, app.drawer_over_main()),
         );
         app.library.clamp_pan(
             app.title_slot,
-            crate::layout::strip_inner(list, app.queue_open),
+            crate::layout::strip_inner(list, app.drawer_over_main()),
             app.playing.as_ref(),
         );
 
@@ -164,16 +169,11 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             library::render(frame, list, app)
         };
         if let Some(bar) = layout.bar {
-            let transport = if app.in_spotify_mode() {
-                crate::stage_model::TransportModel::from_spotify(
-                    &app.spotify_state,
-                    crate::spotify_mode::now_unix_ms(),
-                    app.spotify_mute_restore.is_some(),
-                )
-            } else {
-                crate::stage_model::TransportModel::from_player(state)
-            };
+            let transport = panel::transport_model(app, state);
             now_playing::render_transport(frame, bar, app, &transport, !compact);
+        }
+        if layout.shape == crate::layout::FrameShape::Wide {
+            panel::render(frame, &layout, app, state);
         }
         Some(title)
     };
@@ -181,8 +181,13 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         draw_main_title(frame.buffer_mut(), layout.top_edge, list, &title);
     }
 
+    // The drawer is drawn over the main area in the narrow shape; Stage keeps its own queue
+    // drawer at every width.
+    let drawer_here = stage || layout.shape == crate::layout::FrameShape::Narrow;
     match crate::layout::drawer(list, app.queue_open) {
-        crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect) => {
+        crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect)
+            if drawer_here =>
+        {
             frame.render_widget(Clear, rect);
             if app.in_spotify_mode() {
                 spotify::render_queue(frame, rect, app);
@@ -194,7 +199,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
                 queue::render(frame, rect, app, state, &stats);
             }
         }
-        crate::layout::Drawer::Closed => {}
+        _ => {}
     }
 
     status::render_footer(frame, chrome::edge_text_area(layout.bottom_edge), app);
