@@ -972,6 +972,55 @@ fn a_click_on_a_queue_row_focuses_it_on_a_page() {
 }
 
 #[test]
+fn esc_with_the_queue_focused_leaves_an_open_playlist_alone() {
+    for (width, height) in [(80, 24), (120, 40)] {
+        let (mut app, _dir) = fixture();
+        write_playlist(&app, "evening");
+        draw(&mut app, width, height);
+        press_char(&mut app, 'P');
+        press_char(&mut app, 'o');
+        assert!(row_text(&draw_buffer(&mut app, width, height), 0).contains('›'));
+        press_char(&mut app, ']');
+        assert_eq!(app.focus, Focus::Queue, "at {width}x{height}");
+        press(&mut app, KeyCode::Esc);
+        let at = format!("at {width}x{height}");
+        assert!(!app.queue_open, "Esc closes the queue {at}");
+        assert_eq!(app.focus, Focus::Library, "Esc returns focus {at}");
+        let buf = draw_buffer(&mut app, width, height);
+        assert!(
+            row_text(&buf, 0).contains("Playlists › evening"),
+            "Esc leaves the playlist open {at}: {:?}",
+            row_text(&buf, 0)
+        );
+        assert_eq!(app.page, Page::Playlists, "{at}");
+    }
+}
+
+#[test]
+fn a_click_on_a_narrow_drawer_row_over_a_page_does_not_reach_the_page_row() {
+    let (mut app, _dir) = fixture();
+    for name in ["alpha", "beta", "gamma"] {
+        write_playlist(&app, name);
+    }
+    queue_three(&mut app);
+    press_char(&mut app, 'P');
+    press_char(&mut app, ']');
+    draw(&mut app, 80, 24);
+    let queue = app.hits.queue.expect("the drawer shows the queue");
+    // The drawer's first row sits over the page's second row, "beta".
+    app.on_mouse(click(queue.inner.x + 1, queue.inner.y));
+    assert_eq!(app.focus, Focus::Queue, "the drawer row focuses the queue");
+    assert_eq!(app.queue_cursor.selected(3), Some(0));
+    let buf = draw_buffer(&mut app, 80, 24);
+    assert!(
+        !row_text(&buf, 0).contains('›'),
+        "the page row under the drawer (beta) did not open: {:?}",
+        row_text(&buf, 0)
+    );
+    assert_eq!(app.page, Page::Playlists);
+}
+
+#[test]
 fn playback_keys_work_over_every_page() {
     // Space reaches playback on Playlists, Radio, Devices and Messages. An empty queue
     // makes playback say so, which shows the key got through without an audio device.

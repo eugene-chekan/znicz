@@ -1446,20 +1446,27 @@ impl App {
             return;
         }
 
-        // A page takes the clicks in the main area: its rows. A queue row still counts, since
-        // the queue is reachable from every page; anything else in the main area does nothing.
+        // A page takes the clicks in the main area: its rows. The queue is reachable from
+        // every page, and a narrow drawer draws over the page's rows, so a click on the
+        // drawer's rows is the queue's, and a click on its blank part does nothing.
         if self.shown_page() != Page::Library && !self.in_spotify_mode() {
-            if let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row)) {
-                self.focus = Focus::Library;
-                self.on_page_row_click(index);
-                return;
-            }
-            if self
+            let on_queue_row = self
                 .hits
                 .queue
                 .and_then(|hit| hit.row_at(column, row))
-                .is_none()
-            {
+                .is_some();
+            if !on_queue_row {
+                let in_drawer = self.drawer_over_main()
+                    && self
+                        .hits
+                        .queue
+                        .is_some_and(|hit| point_in(hit.inner, column, row));
+                if !in_drawer
+                    && let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row))
+                {
+                    self.focus = Focus::Library;
+                    self.on_page_row_click(index);
+                }
                 return;
             }
         }
@@ -1797,7 +1804,10 @@ impl App {
             return;
         }
         // Esc first drops the focused list's marks; a second Esc goes back as before.
-        if self.shown_page() == Page::Playlists && self.on_playlist_view_esc() {
+        if self.shown_page() == Page::Playlists
+            && self.focus == Focus::Library
+            && self.on_playlist_view_esc()
+        {
             return;
         }
         if self.clear_marks_on_esc() {
