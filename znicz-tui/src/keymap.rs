@@ -632,7 +632,7 @@ pub const TABLE: &[Entry] = &[
     // Playback and Library
     ent(SPACE_HINT, ch(' '), Action::PlayPause, Some("Space pause"), row(PLAYBACK_G, "Space", "play / pause")),
     ent(LIB, ch('/'), Action::LibrarySearch, Some("/ search"), row(LIBRARY_G, "/", "search the library")),
-    ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(LIBRARY_G, "Enter", "open / expand, or play track")),
+    ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(LIBRARY_G, "Enter", "replace the queue and play from here")),
     // Space plays or pauses; in a tree it expands or collapses a parent first.
     ent(TREE, ch(' '), Action::PlayPause, None, row(LIBRARY_G, "Space / o", "expand or collapse (tree)")),
     ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(LIBRARY_G, "a", "add marked tracks, or the selection")),
@@ -1112,7 +1112,7 @@ mod tests {
     }
 
     #[test]
-    fn library_enter_activates_and_o_expands_only_in_the_tree() {
+    fn library_enter_plays_the_row() {
         assert_eq!(
             action_for(Context::Library, press(KeyCode::Enter)),
             Some(Action::Activate)
@@ -1121,6 +1121,10 @@ mod tests {
             action_for(Context::LibraryTree, press(KeyCode::Enter)),
             Some(Action::Activate)
         );
+    }
+
+    #[test]
+    fn o_expands_only_in_the_tree() {
         assert_eq!(
             action_for(Context::LibraryTree, press(KeyCode::Char('o'))),
             Some(Action::Expand)

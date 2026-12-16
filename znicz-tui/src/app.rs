@@ -15,8 +15,8 @@ use ratatui_image::picker::ProtocolType;
 use znicz_core::{
     AudioDeviceInfo, AudioOutput, Command, FadeTimes, IpcClient, LibraryHost, LibraryOp,
     LibraryStatus, PlaybackStatus, PlayerEvent, PlayerHandle, PlayerOps, PlayerState, QueueItem,
-    RepeatMode, SpotifyConfig, SpotifyHost, SpotifyState, apply_to_player, list_saved, load_path,
-    sanitize_stem, saved_path, skipped_notice, write_path,
+    RepeatMode, SpotifyConfig, SpotifyHost, SpotifyState, list_saved, load_path, sanitize_stem,
+    saved_path, skipped_notice, write_path,
 };
 use znicz_library::{Library, Track};
 use znicz_spotify::browser::OpenBrowser;
@@ -41,6 +41,7 @@ use crate::views::sidebar::SidebarEntry;
 
 mod marking;
 mod pages;
+mod play;
 mod playlist_picker;
 mod playlist_view;
 mod settings_ui;
@@ -2616,26 +2617,33 @@ impl App {
             self.toasts.error(format!("no playlist named {name}"));
             return;
         };
-        match load_path(&path) {
-            Ok(result) => match apply_to_player(&self.player, &result, append) {
-                Ok(()) => {
-                    if let Some(message) = skipped_notice(&result) {
-                        self.toasts.warn(message);
-                    } else if append {
-                        self.toasts.success(format!(
-                            "added {} from {name}",
-                            match result.items.len() {
-                                1 => "1 track".to_string(),
-                                n => format!("{n} tracks"),
-                            }
-                        ));
-                    } else {
-                        self.toasts.success(format!("playing {name}"));
-                    }
-                }
-                Err(e) => self.toasts.error(e.to_string()),
-            },
-            Err(e) => self.toasts.error(e.to_string()),
+        let result = match load_path(&path) {
+            Ok(result) => result,
+            Err(e) => {
+                self.toasts.error(e.to_string());
+                return;
+            }
+        };
+        let skipped = skipped_notice(&result);
+        if append {
+            if result.items.is_empty() {
+                self.toasts.error("playlist had no playable files");
+                return;
+            }
+            let added = match result.items.len() {
+                1 => "1 track".to_string(),
+                n => format!("{n} tracks"),
+            };
+            self.apply(
+                Command::QueueAdd(result.items),
+                Some(format!("added {added} from {name}")),
+            );
+        } else {
+            self.play_items(result.items, 0, &name);
+        }
+        // The skipped-rows notice replaces the success toast, as it always has.
+        if let Some(message) = skipped {
+            self.toasts.warn(message);
         }
     }
 
@@ -2807,6 +2815,7 @@ impl App {
     }
 
     /// `h` / `l`: move left or right in the library. Ignored anywhere else.
+    /// In search, `l` on an artist or album hit lands in browse at it; `Enter` plays it instead.
     fn library_horizontal(&mut self, forward: bool) {
         if self.view != View::Browse
             || self.focus != Focus::Library
@@ -2816,6 +2825,20 @@ impl App {
             return;
         }
         let strip = self.library_strip();
+        if forward && matches!(self.library.mode(), Mode::Search(_)) {
+            match self.library.selected(strip) {
+                Some(Item::Artist(artist)) => {
+                    let name = artist.name.clone();
+                    self.library.focus_artist(&name);
+                }
+                Some(Item::Album(album)) => {
+                    let (name, album_artist) = (album.album.clone(), album.album_artist.clone());
+                    self.library.focus_album(&name, album_artist.as_deref());
+                }
+                _ => {}
+            }
+            return;
+        }
         self.library.move_horizontal(forward, strip);
     }
 
@@ -2904,58 +2927,11 @@ impl App {
         self.devices.len() + usize::from(self.modal == Modal::DefaultDevice)
     }
 
-    /// Enter in the library: land from search, drill browse, or play a track.
+    /// Enter in the library: replace the queue with the row's list and play from the row (spec, Play).
     fn library_enter(&mut self) {
         let strip = self.library_strip();
-        enum Action {
-            FocusArtist(String),
-            FocusAlbum {
-                album: String,
-                album_artist: Option<String>,
-            },
-            BrowseEnter,
-            Play(Track),
-        }
-        let action = match self.library.selected(strip) {
-            Some(Item::Artist(artist)) => {
-                if matches!(self.library.mode(), Mode::Search(_)) {
-                    Action::FocusArtist(artist.name.clone())
-                } else {
-                    Action::BrowseEnter
-                }
-            }
-            Some(Item::Album(album)) => {
-                if matches!(self.library.mode(), Mode::Search(_)) {
-                    Action::FocusAlbum {
-                        album: album.album.clone(),
-                        album_artist: album.album_artist.clone(),
-                    }
-                } else {
-                    Action::BrowseEnter
-                }
-            }
-            Some(Item::Track(track)) => Action::Play(track.clone()),
-            None => return,
-        };
-        match action {
-            Action::FocusArtist(name) => {
-                self.library.focus_artist(&name);
-            }
-            Action::FocusAlbum {
-                album,
-                album_artist,
-            } => {
-                self.library.focus_album(&album, album_artist.as_deref());
-            }
-            Action::BrowseEnter => {
-                let _ = self.library.enter(strip);
-            }
-            Action::Play(track) => {
-                let path = track.path.clone();
-                let entry = entry_from_track(&track);
-                self.meta.insert(path.clone(), entry);
-                self.apply(Command::Play(znicz_core::QueueItem::file(path)), None);
-            }
+        if let Some(list) = self.library.play_selection(strip) {
+            self.play_tracks(list);
         }
     }
 

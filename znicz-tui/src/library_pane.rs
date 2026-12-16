@@ -155,6 +155,40 @@ fn same_artist(a: &str, b: &str) -> bool {
     a.trim().to_lowercase() == b.trim().to_lowercase()
 }
 
+/// What `Enter` plays: the tracks, the one to start at, and the name the toast gives.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PlayList {
+    pub tracks: Vec<Track>,
+    pub start: usize,
+    pub label: String,
+}
+
+/// A flat list (search hits, all tracks): labelled by its one track's title, or by how many.
+fn flat_list(tracks: Vec<Track>, start: usize) -> PlayList {
+    let label = match tracks.as_slice() {
+        [only] => only.title.clone(),
+        many => format!("{} tracks", many.len()),
+    };
+    PlayList {
+        tracks,
+        start,
+        label,
+    }
+}
+
+/// One album's tracks, labelled with the album's name.
+fn album_list(tracks: Vec<Track>, start: usize) -> PlayList {
+    let label = tracks
+        .get(start)
+        .and_then(|track| track.album.clone())
+        .unwrap_or_default();
+    PlayList {
+        tracks,
+        start,
+        label,
+    }
+}
+
 pub struct LibraryPane {
     library: Option<Library>,
     mode: Mode,
@@ -474,6 +508,59 @@ impl LibraryPane {
                         .iter()
                         .flat_map(|a| self.artist_tracks(&a.name))
                         .collect()
+                }
+            },
+        }
+    }
+
+    /// What `Enter` plays from the cursor: the list the row belongs to, starting at the row (spec, Play).
+    pub fn play_selection(&self, strip_inner: usize) -> Option<PlayList> {
+        match self.selected(strip_inner)? {
+            Item::Artist(artist) => Some(PlayList {
+                tracks: self.artist_tracks(&artist.name),
+                start: 0,
+                label: artist.name.clone(),
+            }),
+            Item::Album(album) => Some(PlayList {
+                tracks: self.album_tracks(&album.album),
+                start: 0,
+                label: album.album.clone(),
+            }),
+            Item::Track(_) => self.track_play_list(strip_inner),
+        }
+    }
+
+    /// The list a selected track sits in: its album under a browse row, or the flat list it is in.
+    fn track_play_list(&self, strip_inner: usize) -> Option<PlayList> {
+        match self.mode {
+            Mode::Search(_) => {
+                let index = self.list_cursor.selected(self.search_hits.len())?;
+                // `listed_tracks` holds only the track hits, so the start counts the ones above.
+                let start = self.search_hits[..index]
+                    .iter()
+                    .filter(|hit| matches!(hit, SearchHit::Track(_)))
+                    .count();
+                Some(flat_list(self.listed_tracks(strip_inner), start))
+            }
+            Mode::AllTracks => {
+                let start = self.list_cursor.selected(self.tracks.len())?;
+                Some(flat_list(self.tracks.clone(), start))
+            }
+            Mode::Browse => match self.effective_layout(strip_inner) {
+                EffectiveLayout::Tree => {
+                    let rows = self.tree_rows();
+                    let TreeRow::Track {
+                        album_key, index, ..
+                    } = rows.get(self.tree_cursor.selected(rows.len())?)?
+                    else {
+                        return None;
+                    };
+                    let tracks = self.tree_track_cache.get(album_key)?.clone();
+                    Some(album_list(tracks, *index))
+                }
+                EffectiveLayout::Columns | EffectiveLayout::Paging => {
+                    let start = self.selected_track_index()?;
+                    Some(album_list(self.tracks.clone(), start))
                 }
             },
         }
@@ -2336,6 +2423,95 @@ mod tests {
         assert!(!pane.move_horizontal(true, wide()));
         assert!(!pane.move_horizontal(false, wide()));
         assert!(matches!(pane.mode(), Mode::Search(_)));
+    }
+
+    /// A bare track, for search hits: only its title matters to these tests.
+    fn titled(title: &str) -> Track {
+        Track {
+            id: 0,
+            path: std::path::PathBuf::from(format!("/music/{title}.flac")),
+            title: title.into(),
+            artist: None,
+            album: None,
+            album_artist: None,
+            genre: None,
+            year: None,
+            track_number: None,
+            disc_number: None,
+            codec: None,
+            sample_rate: None,
+            channels: None,
+            bits_per_sample: None,
+            duration_secs: None,
+        }
+    }
+
+    #[test]
+    fn play_selection_of_a_column_track_is_its_album_from_that_track() {
+        let mut pane = LibraryPane::new(Some(two_artist_library()));
+        // Miles, then Kind of Blue, then the track column: So What is the second track.
+        assert!(pane.move_horizontal(true, wide()));
+        assert!(pane.move_horizontal(true, wide()));
+        pane.step(1, wide());
+
+        let list = pane.play_selection(wide()).expect("a track is selected");
+        assert_eq!(list.tracks.len(), 2, "the album, not the one track");
+        assert_eq!(list.start, 1);
+        assert_eq!(list.tracks[list.start].title, "So What");
+        assert_eq!(list.label, "Kind of Blue");
+    }
+
+    #[test]
+    fn play_selection_of_an_artist_is_every_album_from_the_first_track() {
+        let pane = LibraryPane::new(Some(two_artist_library()));
+        let list = pane.play_selection(wide()).expect("Miles is selected");
+        assert_eq!(list.label, "Miles");
+        assert_eq!(list.start, 0);
+        assert_eq!(list.tracks.len(), 2);
+    }
+
+    #[test]
+    fn play_selection_in_search_lists_the_track_hits_and_starts_at_the_hit() {
+        let mut pane = LibraryPane::new(None);
+        pane.inject_search_hits_for_test(
+            "q",
+            vec![
+                SearchHit::Artist(ArtistSummary {
+                    name: "Q".into(),
+                    track_count: 3,
+                }),
+                SearchHit::Track(titled("One")),
+                SearchHit::Album(AlbumSummary {
+                    album: "Q".into(),
+                    album_artist: None,
+                    year: None,
+                    track_count: 1,
+                    total_secs: None,
+                }),
+                SearchHit::Track(titled("Two")),
+                SearchHit::Track(titled("Three")),
+            ],
+        );
+        // Hit 3 is "Two": the second track hit.
+        pane.set_index(3, wide());
+
+        let list = pane
+            .play_selection(wide())
+            .expect("a track hit is selected");
+        let titles: Vec<&str> = list.tracks.iter().map(|t| t.title.as_str()).collect();
+        assert_eq!(titles, ["One", "Two", "Three"]);
+        assert_eq!(list.start, 1);
+        assert_eq!(list.label, "3 tracks");
+    }
+
+    #[test]
+    fn play_selection_of_a_single_listed_track_is_labelled_with_its_title() {
+        let mut pane = LibraryPane::new(None);
+        pane.inject_search_hits_for_test("solo", vec![SearchHit::Track(titled("Solo"))]);
+        let list = pane.play_selection(wide()).expect("the track hit");
+        assert_eq!(list.label, "Solo");
+        assert_eq!(list.start, 0);
+        assert_eq!(list.tracks.len(), 1);
     }
 }
 

@@ -4,7 +4,7 @@ hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyMo
 more: ? more
 help: Library
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -132,7 +132,7 @@ hints: / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifier
 more: ? more
 help: Library
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -260,7 +260,7 @@ hints: Enter search | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers
 more: none
 help: Library
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -416,7 +416,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -554,7 +554,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -676,7 +676,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -809,7 +809,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -928,7 +928,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1065,7 +1065,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1193,7 +1193,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1314,7 +1314,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1449,7 +1449,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1578,7 +1578,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1696,7 +1696,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1833,7 +1833,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -1955,7 +1955,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2080,7 +2080,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2208,7 +2208,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2336,7 +2336,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2466,7 +2466,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2592,7 +2592,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2742,7 +2742,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2870,7 +2870,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -2998,7 +2998,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -3126,7 +3126,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
@@ -3254,7 +3254,7 @@ help: Navigation
   g / G | first / last row
 help: Library [dim]
   / | search the library
-  Enter | open / expand, or play track
+  Enter | replace the queue and play from here
   Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
