@@ -259,13 +259,17 @@ fn chrome_line(
             .unwrap_or(0)
     };
 
+    // The title keeps up to half the room left after the rest, and the seek bar is
+    // dropped (before it could shrink below four cells) rather than squeezed.
+    let title_len = title.chars().count();
     loop {
         let tail = if include_volume { volume_len() } else { 0 }
             + if include_toggles { toggles_len() } else { 0 };
-        let middle_extra = if include_subtitle { subtitle_len() } else { 0 }
-            + if include_seek { 1 + 4 } else { 0 }; // space + minimal seek bar
-
-        if sym_len + times_len + tail + middle_extra <= width {
+        let middle = width.saturating_sub(sym_len + times_len + tail);
+        let title_room = title_len.min(middle / 2);
+        let subtitle_need = if include_subtitle { subtitle_len() } else { 0 };
+        let seek_need = if include_seek { 1 + 4 + title_room } else { 0 }; // space + minimal seek bar
+        if subtitle_need + seek_need <= middle {
             break;
         }
 
@@ -273,10 +277,10 @@ fn chrome_line(
             include_toggles = false;
         } else if include_volume {
             include_volume = false;
-        } else if include_seek {
-            include_seek = false;
         } else if include_subtitle {
             include_subtitle = false;
+        } else if include_seek {
+            include_seek = false;
         } else {
             break;
         }
@@ -294,7 +298,6 @@ fn chrome_line(
     } else {
         0
     };
-    // The title keeps up to half the room before the seek bar takes the rest.
     let title_room = title.chars().count().min(middle_budget / 2);
     let seek_len = if include_seek && middle_budget > sub_len + 1 + title_room {
         (middle_budget.saturating_sub(sub_len + 1 + title_room)).min(40)
@@ -901,7 +904,7 @@ mod tests {
         "                                                                                                    ",
     ];
     const GOLDEN_NARROW_TRANSPORT: &[&str] = &[
-        "▶ Sour Times Portishead — Dummy ╾─ 1:23 / 4:11",
+        "▶ Sour Times ━━━━━━━────────────── 1:23 / 4:11",
         "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz s",
         "                                              ",
     ];
@@ -977,5 +980,24 @@ mod tests {
             transport_rows(&state, 100, 3, true, Some("hello")),
             GOLDEN_TRANSPORT_WITH_A_MESSAGE
         );
+    }
+
+    #[test]
+    fn with_an_artist_the_seek_is_absent_or_at_least_four_cells_and_the_title_shows() {
+        let state = at_fixed_time(playing(false));
+        let model = transport_of(&state);
+        for width in [46usize, 52] {
+            let line = chrome_line(&model, width, IconSet::Unicode, None);
+            let plain = text(&line);
+            let seek: usize = line
+                .spans
+                .iter()
+                .filter(|s| s.style == theme::progress() || s.style == theme::progress_track())
+                .map(|s| s.content.chars().count())
+                .sum();
+            assert!(seek == 0 || seek >= 4, "{width}: seek {seek} in {plain:?}");
+            assert!(plain.contains("Sour Times"), "{width}: title in {plain:?}");
+            assert!(line_width(&line) <= width, "{width}: {plain:?}");
+        }
     }
 }

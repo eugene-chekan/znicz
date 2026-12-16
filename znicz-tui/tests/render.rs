@@ -423,13 +423,26 @@ fn a_narrow_screen_opens_the_queue_as_a_sheet() {
 #[test]
 fn transport_sits_at_the_bottom_and_drops_the_signal_line_when_short() {
     let mut app = App::with_library(player(), None);
+    // Two bar rows at 24 rows: the transport on row 21, the signal path on row 22,
+    // the bottom edge on row 23.
     let tall = draw(&mut app, 90, 24);
+    let lines: Vec<&str> = tall.lines().collect();
+    assert!(lines[21].contains("Nothing playing"), "{tall}");
     assert!(
-        tall.contains("stopped") || tall.contains("Nothing playing"),
+        lines[22].starts_with('│') && lines[22].contains('—'),
         "{tall}"
     );
+    assert!(lines[23].starts_with("╰─"), "{tall}");
+    // One bar row at 16 rows: the divider on row 13, the transport alone on row 14.
     let short = draw(&mut app, 90, 16);
     assert_eq!(short.lines().count(), 16);
+    let lines: Vec<&str> = short.lines().collect();
+    assert!(lines[13].starts_with('├'), "{short}");
+    assert!(lines[14].contains("Nothing playing"), "{short}");
+    assert!(
+        !short.lines().any(|line| line.starts_with("│—")),
+        "no signal row when short:\n{short}"
+    );
 }
 
 #[test]
@@ -470,9 +483,10 @@ fn a_message_sits_in_the_transport_not_over_the_list() {
         .iter()
         .position(|line| line.contains("x could not open device"))
         .expect("message row");
-    assert!(
-        row >= usize::from(app.list_height) && row < lines.len() - 1,
-        "message must be in the transport, row {row}:\n{screen}"
+    // The bar's second row at 24 rows: the signal path row, under the transport.
+    assert_eq!(
+        row, 22,
+        "message must sit on the bar's second row:\n{screen}"
     );
     assert!(lines[lines.len() - 1].contains("search"), "hints remain");
 }
@@ -774,7 +788,7 @@ fn the_footer_while_typing_a_help_filter_offers_keep_and_clear() {
     assert!(!row.contains("Esc close"), "{row}");
 }
 
-/// Rows from the top of the transport to the bottom of the screen.
+/// Rows from the bar's divider to the bottom of the screen.
 fn below_list(screen: &str, list_height: u16) -> Vec<String> {
     screen
         .lines()
@@ -841,9 +855,9 @@ fn the_footer_counts_unread_alerts() {
     let mut app = App::with_library(player(), None);
     app.toasts.warn("stream dropped");
     app.toasts.error("device refused");
-    // The bottom edge's blank cells beside the hints take four columns, so the
-    // footer needs four more to keep this hint.
-    let screen = draw(&mut app, 124, 24);
+    // The bottom edge's blank cell beside the hints takes two columns (one on each
+    // side), so the footer needs two more than before to keep this hint.
+    let screen = draw(&mut app, 122, 24);
     let row = screen.lines().last().unwrap();
     assert!(row.contains("M messages (2)"), "{row}");
 }
