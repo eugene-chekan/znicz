@@ -696,10 +696,11 @@ fn a_very_long_title_is_cut_rather_than_wrapped() {
     }
 }
 
-/// The hints in the bottom edge, without the frame's corners and dashes.
+/// The hints in the bottom edge, without the frame's corners, dashes and the blank
+/// cell beside each corner.
 fn footer(screen: &str) -> &str {
     let row = screen.lines().last().expect("a footer row");
-    row.trim_start_matches("╰─").trim_end_matches("─╯")
+    row.trim_start_matches("╰─ ").trim_end_matches(" ─╯")
 }
 
 #[test]
@@ -840,7 +841,9 @@ fn the_footer_counts_unread_alerts() {
     let mut app = App::with_library(player(), None);
     app.toasts.warn("stream dropped");
     app.toasts.error("device refused");
-    let screen = draw(&mut app, 120, 24);
+    // The bottom edge's blank cells beside the hints take four columns, so the
+    // footer needs four more to keep this hint.
+    let screen = draw(&mut app, 124, 24);
     let row = screen.lines().last().unwrap();
     assert!(row.contains("M messages (2)"), "{row}");
 }

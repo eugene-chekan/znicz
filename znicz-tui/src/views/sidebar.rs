@@ -113,12 +113,13 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
         };
         let buf = frame.buffer_mut();
         buf.set_style(row, style);
-        buf.set_string(row.x, row.y, &label, style);
+        // One blank column after the frame's border, and one before the divider.
+        buf.set_string(row.x + 1, row.y, &label, style);
         if let Some(count) = count {
             let width = count.chars().count() as u16;
-            if width < row.width {
+            if width + 2 <= row.width {
                 let count_style = if selected { style } else { theme::dim() };
-                buf.set_string(row.right() - width, row.y, count, count_style);
+                buf.set_string(row.right() - 1 - width, row.y, count, count_style);
             }
         }
         app.hits.sidebar.push((row, entry));

@@ -78,15 +78,14 @@ Spotify Stage footer is in [Spotify mode](#spotify-mode-o).
 │  tracks                                                  │
 └──────────────────────────────────────────────────────────┘
 ▶ So What  ━━━●━━━━  1:02 / 9:22  70%
-FLAC 24/96 → DAC  ● bit perfect
-● added 4 tracks
+FLAC 24/96 → DAC  ● bit perfect            ● added 4 tracks
 Space pause · / search · a add · ] queue · P playlists · R radio · M messages
 ```
 
 The library is the Browse view and always fills the list region. The queue is an
 overlay drawer on the right (`]` toggles it). Every modal (help, devices,
 playlists, radio, messages) opens **inside the list region**, so the
-transport and the footer are never covered. The transport ends in a message row;
+bar and the footer are never covered. The bar's second row ends in the message;
 toasts no longer float over the list. Long titles pan horizontally with
 `Alt-←` and `Alt-→` on the highlighted row only. `<` and `>` are unbound.
 Browse transport is text only (no cover). Hints stay on their own line and are
@@ -96,13 +95,14 @@ written with the defaults on first start; see the README's Configuration section
 
 ### Responsive behaviour
 
-The list region is `Min(3)`; the footer is 1 row and the transport takes the
-rest of the fixed rows. The last transport row is always the message row.
+The list region is `Min(3)`; the footer is 1 row and the bar takes the rest of
+the fixed rows, with a divider row above it. The bar is the narrow shape's
+now-playing bar (the wide shape has a panel instead).
 
-| Window height | Transport rows |
+| Window height | Bar rows |
 | --- | --- |
-| ≥ 20 | 3: title + seek, signal, message |
-| < 20 | 2: title + seek, message |
+| ≥ 20 | 2: title, artist, seek, volume, toggles; then signal path, with the latest message right-aligned |
+| < 20 | 1: title, seek, volume, toggles, with the latest message at the right end |
 
 When the list region is shorter than 10 rows, a modal takes the whole list
 region instead of 70 % of it (`layout::modal_rect`).

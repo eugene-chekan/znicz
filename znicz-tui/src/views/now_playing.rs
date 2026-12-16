@@ -1,6 +1,6 @@
 //! The transport: what is playing, how far in, and how it reaches the speakers.
 use ratatui::Frame;
-use ratatui::layout::{Constraint, Direction, Layout, Rect};
+use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use znicz_core::{PlaybackStatus, RepeatMode};
@@ -12,7 +12,15 @@ use crate::theme;
 use crate::tui_config::IconSet;
 use crate::views::stage::tone_style;
 
-pub fn render_transport(
+/// Columns the bar's message keeps clear of the bar's right edge.
+const BAR_MESSAGE_INSET: usize = 1;
+/// Columns between the transport or signal path and the message beside it.
+const BAR_GAP: usize = 2;
+
+/// The narrow bottom bar: the transport on the first row and, when `show_signal`
+/// and two rows fit, the signal path with the latest message right-aligned below it.
+/// With one row the message shares the transport's row at the right end.
+pub fn render_bar(
     frame: &mut Frame,
     area: Rect,
     app: &mut App,
@@ -22,40 +30,100 @@ pub fn render_transport(
     if area.height == 0 || area.width == 0 {
         return;
     }
-
-    let width = area.width as usize;
-    let rows = Layout::default()
-        .direction(Direction::Vertical)
-        .constraints(vec![Constraint::Length(1); area.height as usize])
-        .split(area);
-    let last = rows.len().saturating_sub(1);
-    let marquee_on = app.tui.marquee;
-    for (i, row) in rows.iter().enumerate() {
-        let line = if i == 0 {
-            chrome_line(
-                model,
-                width,
-                app.tui.icons,
-                if marquee_on {
-                    Some((&mut app.transport_marquee, std::time::Instant::now()))
-                } else {
-                    None
-                },
-            )
-        } else if i == last {
-            message_line(
-                &app.toasts,
-                app.library_status.scanning.as_ref(),
-                spotify_message(app).as_deref(),
-                width,
-            )
-        } else if show_signal {
-            signal_line(model, width)
-        } else {
-            Line::from("")
+    let width = usize::from(area.width);
+    let first = Rect { height: 1, ..area };
+    if show_signal && area.height >= 2 {
+        frame.render_widget(Paragraph::new(chrome_row(app, model, width)), first);
+        let second = Rect {
+            y: area.y + 1,
+            height: 1,
+            ..area
         };
-        frame.render_widget(Paragraph::new(line), *row);
+        frame.render_widget(Paragraph::new(signal_row(app, model, width)), second);
+    } else {
+        frame.render_widget(Paragraph::new(one_row(app, model, width)), first);
     }
+}
+
+/// The transport alone, in the full row.
+fn chrome_row(app: &mut App, model: &TransportModel, width: usize) -> Line<'static> {
+    let marquee_on = app.tui.marquee;
+    let icons = app.tui.icons;
+    chrome_line(
+        model,
+        width,
+        icons,
+        if marquee_on {
+            Some((&mut app.transport_marquee, std::time::Instant::now()))
+        } else {
+            None
+        },
+    )
+}
+
+/// The signal path on the left, the message right-aligned after it.
+fn signal_row(app: &App, model: &TransportModel, width: usize) -> Line<'static> {
+    let signal = signal_line(model, width);
+    let signal_w = spans_width(&signal);
+    let budget = width.saturating_sub(signal_w + BAR_GAP + BAR_MESSAGE_INSET);
+    let (message, message_w) = message_text(app, budget);
+    let pad = width.saturating_sub(signal_w + message_w + BAR_MESSAGE_INSET);
+    let mut spans = signal.spans;
+    spans.push(Span::raw(" ".repeat(pad)));
+    spans.extend(message);
+    spans.push(Span::raw(" ".repeat(BAR_MESSAGE_INSET)));
+    Line::from(spans)
+}
+
+/// The transport with the message at its right end, for a one-row bar. The message
+/// takes at most half the row.
+fn one_row(app: &mut App, model: &TransportModel, width: usize) -> Line<'static> {
+    let (message, message_w) = message_text(app, width / 2);
+    if message_w == 0 {
+        return chrome_row(app, model, width);
+    }
+    let chrome_w = width.saturating_sub(message_w + BAR_GAP + BAR_MESSAGE_INSET);
+    let transport = chrome_row(app, model, chrome_w);
+    let pad = width.saturating_sub(chrome_w + message_w + BAR_MESSAGE_INSET);
+    let mut spans = transport.spans;
+    spans.push(Span::raw(" ".repeat(pad)));
+    spans.extend(message);
+    spans.push(Span::raw(" ".repeat(BAR_MESSAGE_INSET)));
+    Line::from(spans)
+}
+
+/// The message row's text fitted to `budget` columns, without its trailing padding:
+/// its spans and their width.
+fn message_text(app: &App, budget: usize) -> (Vec<Span<'static>>, usize) {
+    let line = message_line(
+        &app.toasts,
+        app.library_status.scanning.as_ref(),
+        spotify_message(app).as_deref(),
+        budget,
+    );
+    let mut spans = line.spans;
+    while let Some(last) = spans.last_mut() {
+        let kept = last.content.trim_end().to_string();
+        if kept.is_empty() {
+            spans.pop();
+        } else {
+            last.content = kept.into();
+            break;
+        }
+    }
+    let width = spans
+        .iter()
+        .map(|span| format::display_width(&span.content))
+        .sum();
+    (spans, width)
+}
+
+/// The width of a line's spans in columns.
+fn spans_width(line: &Line) -> usize {
+    line.spans
+        .iter()
+        .map(|span| format::display_width(&span.content))
+        .sum()
 }
 
 /// What Spotify plays, for the message row, in Znicz mode only. In Spotify
@@ -226,8 +294,10 @@ fn chrome_line(
     } else {
         0
     };
-    let seek_len = if include_seek && middle_budget > sub_len + 1 {
-        (middle_budget.saturating_sub(sub_len + 1)).min(40)
+    // The title keeps up to half the room before the seek bar takes the rest.
+    let title_room = title.chars().count().min(middle_budget / 2);
+    let seek_len = if include_seek && middle_budget > sub_len + 1 + title_room {
+        (middle_budget.saturating_sub(sub_len + 1 + title_room)).min(40)
     } else {
         0
     };
@@ -813,7 +883,7 @@ mod tests {
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
         terminal
-            .draw(|frame| render_transport(frame, frame.area(), &mut app, &model, show_signal))
+            .draw(|frame| render_bar(frame, frame.area(), &mut app, &model, show_signal))
             .unwrap();
         terminal
             .backend()
@@ -827,11 +897,11 @@ mod tests {
     const GOLDEN_WIDE_TRANSPORT: &[&str] = &[
         "▶ Sour Times Portishead — Dummy ━━━━━━━━━━━━━─────────────────────────── 1:23 / 4:11 ◢ ████▎▁  70%  ",
         "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                                    ",
-        "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                                    ",
+        "                                                                                                    ",
         "                                                                                                    ",
     ];
     const GOLDEN_NARROW_TRANSPORT: &[&str] = &[
-        "▶ Sour Times Portishe ━━━━──────── 1:23 / 4:11",
+        "▶ Sour Times Portishead — Dummy ╾─ 1:23 / 4:11",
         "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz s",
         "                                              ",
     ];
@@ -852,8 +922,8 @@ mod tests {
     ];
     const GOLDEN_TRANSPORT_WITH_A_MESSAGE: &[&str] = &[
         "▶ Sour Times Portishead — Dummy ━━━━━━━━━━━━━─────────────────────────── 1:23 / 4:11 ◢ ████▎▁  70%  ",
-        "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                                    ",
-        "● hello                                                                                             ",
+        "FLAC 96 kHz 24-bit 2882 kbps stereo → 48 kHz stereo  ▲ resampled                            ● hello ",
+        "                                                                                                    ",
     ];
 
     #[test]

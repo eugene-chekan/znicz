@@ -19,11 +19,6 @@ pub const COMPACT_HEIGHT: u16 = 20;
 /// Below this list-region height a modal takes the whole list region.
 pub const MODAL_FULL_BELOW: u16 = 10;
 
-/// Transport rows, including the message row.
-pub fn transport_height(window: u16) -> u16 {
-    if window < COMPACT_HEIGHT { 2 } else { 3 }
-}
-
 /// A `want_w` × `want_h` box centred in the list region and clamped to it.
 ///
 /// A short list region gives the modal all of it.
@@ -514,14 +509,6 @@ mod tests {
         let small = Rect::new(0, 0, 50, 10);
         let rect = list_modal_rect(small);
         assert_eq!((rect.width, rect.height), (40, 8));
-    }
-
-    #[test]
-    fn the_transport_is_text_with_a_message_row() {
-        assert_eq!(transport_height(30), 3);
-        assert_eq!(transport_height(20), 3);
-        assert_eq!(transport_height(19), 2);
-        assert_eq!(transport_height(15), 2);
     }
 
     /// Recorded from the layout before cover size existed (`(x, y, w, h)`),

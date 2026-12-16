@@ -380,3 +380,80 @@ fn the_latest_message_is_right_aligned_on_the_last_panel_queue_row() {
         "the frame border is untouched"
     );
 }
+
+#[test]
+fn the_narrow_bar_has_two_rows_title_and_signal_path_above_the_bottom_edge() {
+    let mut app = library_app();
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    app.toasts.info("hello");
+    let buf = draw_state(&mut app, &state, 80, 24);
+    // The bar is rows 21 and 22; the bottom edge is row 23.
+    assert!(
+        row_text(&buf, 21).contains("So What"),
+        "{}",
+        row_text(&buf, 21)
+    );
+    assert!(
+        row_text(&buf, 21).contains("100%"),
+        "{}",
+        row_text(&buf, 21)
+    );
+    let row = row_text(&buf, 22);
+    let start = column_of(&buf, 22, "hello").expect("the message on the signal row");
+    assert_eq!(
+        start + 4,
+        77,
+        "the message ends one cell inside the bar: {row:?}"
+    );
+}
+
+#[test]
+fn the_narrow_bar_is_one_row_below_compact_height() {
+    let mut app = library_app();
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let buf = draw_state(&mut app, &state, 48, 14);
+    // The bar is row 12 alone; the bottom edge is row 13.
+    let row = row_text(&buf, 12);
+    assert!(row.contains("So What"), "{row:?}");
+    assert!(row.contains("9:21"), "{row:?}");
+    assert!(!all_text(&buf).contains("bit perfect"), "no signal row");
+}
+
+#[test]
+fn there_is_no_bar_in_the_wide_shape() {
+    let mut app = library_app();
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    for y in 37..=38 {
+        for x in 1..=78 {
+            assert_ne!(buf[(x, y)].symbol(), "━", "seek glyph at ({x}, {y})");
+        }
+    }
+}
+
+#[test]
+fn the_bottom_edge_has_a_blank_cell_beside_the_hints_and_the_right_end() {
+    let mut app = library_app();
+    let buf = draw(&mut app, 80, 24);
+    let edge = 23;
+    assert_eq!(buf[(0, edge)].symbol(), "╰");
+    assert_eq!(buf[(2, edge)].symbol(), " ", "one blank after ╰─");
+    assert_eq!(buf[(3, edge)].symbol(), "S", "the first hint starts there");
+    assert_eq!(buf[(77, edge)].symbol(), " ", "one blank before ─╯");
+    assert_eq!(buf[(78, edge)].symbol(), "─");
+    assert_eq!(buf[(79, edge)].symbol(), "╯");
+}
+
+#[test]
+fn the_sidebar_leaves_a_blank_cell_after_the_border_and_before_the_divider() {
+    let mut app = library_app();
+    let buf = draw(&mut app, 80, 24);
+    // The Library row: its label starts one cell after the frame's border, its
+    // count ends one cell before the sidebar's divider at column 19.
+    let row = (1..10)
+        .find(|&y| column_of(&buf, y, "Library") == Some(2))
+        .expect("the Library row");
+    assert_eq!(buf[(18, row)].symbol(), " ", "{:?}", row_text(&buf, row));
+    assert_eq!(buf[(17, row)].symbol(), "3", "{:?}", row_text(&buf, row));
+    assert_eq!(buf[(19, row)].symbol(), "│", "{:?}", row_text(&buf, row));
+}

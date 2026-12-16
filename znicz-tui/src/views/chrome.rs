@@ -237,14 +237,26 @@ pub fn selection_style(focused: bool) -> Style {
     }
 }
 
-/// The text span of a bottom edge: inset past the corners and one cell beside them.
+/// The text span of a bottom edge: inset past the corner glyphs (`╰─`, `─╯`) and one
+/// blank cell beside each of them.
 pub fn edge_text_area(edge: Rect) -> Rect {
     Rect {
-        x: edge.x + 2,
+        x: edge.x + 3,
         y: edge.y,
-        width: edge.width.saturating_sub(4),
+        width: edge.width.saturating_sub(6),
         height: 1,
     }
+}
+
+/// Blanks the cell on each side of a bottom edge's text span. The edge's dashes run
+/// under those cells, so without this the text would sit against a dash, not a space.
+pub fn blank_edge_gaps(buf: &mut Buffer, edge: Rect) {
+    let text = edge_text_area(edge);
+    if text.width == 0 || edge.height == 0 {
+        return;
+    }
+    buf[(text.x - 1, edge.y)].set_symbol(" ");
+    buf[(text.right(), edge.y)].set_symbol(" ");
 }
 
 #[cfg(test)]
@@ -332,7 +344,7 @@ mod tests {
     fn edge_text_area_leaves_the_corners_and_one_cell_each_side() {
         assert_eq!(
             edge_text_area(Rect::new(0, 23, 80, 1)),
-            Rect::new(2, 23, 76, 1)
+            Rect::new(3, 23, 74, 1)
         );
     }
 

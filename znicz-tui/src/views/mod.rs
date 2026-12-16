@@ -61,7 +61,6 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             cover_rows: 0,
         },
     );
-    let compact = area.height < crate::layout::COMPACT_HEIGHT;
 
     // The list region: the main area in Browse, the Stage area in Stage.
     let list = if stage {
@@ -170,7 +169,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         };
         if let Some(bar) = layout.bar {
             let transport = panel::transport_model(app, state);
-            now_playing::render_transport(frame, bar, app, &transport, !compact);
+            now_playing::render_bar(frame, bar, app, &transport, bar.height >= 2);
         }
         if layout.shape == crate::layout::FrameShape::Wide {
             panel::render(frame, &layout, app, state);
@@ -202,6 +201,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         _ => {}
     }
 
+    chrome::blank_edge_gaps(frame.buffer_mut(), layout.bottom_edge);
     status::render_footer(frame, chrome::edge_text_area(layout.bottom_edge), app);
 
     match app.modal {
