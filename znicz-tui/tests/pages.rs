@@ -9,7 +9,7 @@ use znicz_core::{AudioConfig, PlayerHandle, Station, save_stations, spawn_player
 use znicz_tui::app::{Page, View};
 use znicz_tui::settings::{self, Row, Tab};
 use znicz_tui::views::sidebar::SidebarEntry;
-use znicz_tui::{App, Focus, Modal, RadioPrompt, views};
+use znicz_tui::{App, ConfigFile, Focus, Modal, RadioPrompt, views};
 
 fn player() -> PlayerHandle {
     let (player, _thread) = spawn_player(AudioConfig::default());
@@ -578,16 +578,17 @@ fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
 }
 
 #[test]
-fn the_explanation_strip_is_the_last_row_of_the_settings_page() {
+fn the_explanation_strip_is_the_bottom_of_the_settings_page() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, 'S');
     let buf = draw_buffer(&mut app, 120, 40);
     let explanation = settings::rows(Tab::Display, &[])[0].explanation();
     let head: String = explanation.chars().take(20).collect();
+    // The strip is the page's last one or two rows above the bottom edge (y = 39).
+    let strip: Vec<String> = [37, 38].iter().map(|&y| row_text(&buf, y)).collect();
     assert!(
-        row_text(&buf, 38).contains(&head),
-        "row 38 holds the explanation {head:?}: {:?}",
-        row_text(&buf, 38)
+        strip.iter().any(|row| row.contains(&head)),
+        "the strip holds the explanation {head:?}: {strip:?}"
     );
 }
 
@@ -682,4 +683,61 @@ fn stage_over_the_settings_page_leaves_its_keys_inert() {
         column_of(&row_text(&buf, 0), "Settings").is_some(),
         "the page is drawn again"
     );
+}
+
+#[test]
+fn the_config_path_is_the_settings_pages_top_right_note() {
+    let (app, dir) = fixture();
+    let mut app = app.with_config_file(ConfigFile::new(dir.path().join("config.toml")));
+    press_char(&mut app, 'S');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let top = row_text(&buf, 0);
+    assert!(top.contains("Settings › Display"), "{top:?}");
+    assert!(
+        top.contains("config.toml"),
+        "the path's tail is in the top edge: {top:?}"
+    );
+}
+
+#[test]
+fn the_explanation_takes_two_rows_on_a_tall_settings_page() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, 'S');
+    press_char(&mut app, '3');
+    press_char(&mut app, 'G');
+    draw_buffer(&mut app, 80, 24);
+    let rows = app.hits.page_list.expect("the rows are drawn").inner;
+    let words: Vec<String> = (rows.bottom()..rows.bottom() + 2)
+        .flat_map(|y| {
+            let buf = draw_buffer(&mut app, 80, 24);
+            (rows.x..rows.right())
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+                .split_whitespace()
+                .map(str::to_string)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    // Two rows, each a full line of the explanation: the second is not blank, and the words
+    // the two rows hold are the explanation's own, in order, until the last one is cut.
+    let explanation = znicz_tui::settings::Row::Crossfade.explanation();
+    let expected: Vec<&str> = explanation.split_whitespace().collect();
+    let got: Vec<&str> = words.iter().map(String::as_str).collect();
+    assert!(got.len() > expected.len() / 2, "{got:?}");
+    let shared = got.len().min(expected.len()) - 1;
+    assert_eq!(
+        got[..shared],
+        expected[..shared],
+        "the rows hold the explanation's start"
+    );
+    let second = (rows.bottom() + 1..=rows.bottom() + 1)
+        .map(|y| {
+            let buf = draw_buffer(&mut app, 80, 24);
+            (rows.x..rows.right())
+                .map(|x| buf[(x, y)].symbol().to_string())
+                .collect::<String>()
+        })
+        .next()
+        .unwrap_or_default();
+    assert!(!second.trim().is_empty(), "the second row is drawn");
 }

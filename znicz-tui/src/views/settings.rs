@@ -24,6 +24,9 @@ const TAB_BAR_HELP: &str =
     "←/→ choose a tab, ↓ or Enter go to its settings. Tab and 1–6 switch tabs from anywhere.";
 
 /// Columns the row's label is indented by.
+/// Below this height the explanation takes one row instead of two.
+const TWO_LINE_STRIP_MIN_HEIGHT: u16 = 8;
+
 const INDENT: &str = "    ";
 
 /// Cells in a slider row's bar, and the fewest worth drawing.
@@ -40,16 +43,21 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
             &["Settings", app.settings_tab.label()],
             views::title_width(main),
         ),
-        right: None,
+        right: config_path_label(app, usize::from(main.width) / 2),
         focused: true,
     };
+    let strip_lines: u16 = if main.height < TWO_LINE_STRIP_MIN_HEIGHT {
+        1
+    } else {
+        2
+    };
     let list_area = Rect {
-        height: main.height.saturating_sub(1),
+        height: main.height.saturating_sub(strip_lines),
         ..main
     };
     let strip = Rect {
         y: main.y + list_area.height,
-        height: main.height.min(1),
+        height: main.height.min(strip_lines),
         ..main
     };
 
@@ -87,11 +95,15 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
     frame.render_widget(Paragraph::new(lines), list_area);
 
     let explanation = strip_explanation(app, &values);
-    let text = wrap(&explanation, usize::from(strip.width), 1)
-        .into_iter()
-        .next()
-        .unwrap_or_default();
-    frame.render_widget(Paragraph::new(Span::styled(text, theme::dim())), strip);
+    let text: Vec<Line> = wrap(
+        &explanation,
+        usize::from(strip.width),
+        usize::from(strip_lines),
+    )
+    .into_iter()
+    .map(|line| Line::from(Span::styled(line, theme::dim())))
+    .collect();
+    frame.render_widget(Paragraph::new(text), strip);
     title
 }
 
@@ -135,12 +147,25 @@ pub fn render_login_popup(frame: &mut Frame, main: Rect, app: &mut App) {
         "c copy · Enter paste · Esc cancel the login"
     };
     let inner = views::draw_popup(frame, popup, "Spotify login", hints);
-    let mut lines = login_panel_body(panel);
-    if let Some(paste) = &panel.paste {
-        lines.push(paste_prompt_line(paste));
-    }
+    // The paste prompt keeps the popup's bottom row; the body above it clips, never the prompt.
+    let prompt_rows = u16::from(panel.paste.is_some() && inner.height > 0);
+    let body = Rect {
+        height: inner.height - prompt_rows,
+        ..inner
+    };
     // The URL is one long word: the paragraph breaks it at the width.
-    frame.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }), inner);
+    frame.render_widget(
+        Paragraph::new(login_panel_body(panel)).wrap(Wrap { trim: false }),
+        body,
+    );
+    if let Some(paste) = panel.paste.as_ref().filter(|_| prompt_rows == 1) {
+        let row = Rect {
+            y: inner.bottom() - 1,
+            height: 1,
+            ..inner
+        };
+        frame.render_widget(Paragraph::new(paste_prompt_line(paste)), row);
+    }
     app.hits.overlay = Some(popup);
     app.hits.close = views::close_button_rect(popup);
 }
@@ -283,6 +308,16 @@ fn bar_cells(width: usize, label: usize, tail: usize) -> Option<usize> {
     (cells >= MIN_BAR_CELLS).then_some(cells)
 }
 
+/// The config file's path for the top edge: `~` for home, cut from the left to `room` columns.
+fn config_path_label(app: &App, room: usize) -> Option<String> {
+    let file = app.config_file.as_ref()?;
+    let path = match dirs::home_dir() {
+        Some(home) => folder_complete::tilde(file.path(), &home),
+        None => file.path().display().to_string(),
+    };
+    Some(cut_left(&path, room))
+}
+
 /// The question a folder removal asks. The keys come first, so they stay
 /// visible when a one-line strip cuts the end. The count is left out when the
 /// library could not be read.
@@ -296,6 +331,19 @@ fn removal_question(path: &Path, tracks: Option<usize>) -> String {
         None => "tracks".to_string(),
     };
     format!("Enter remove · Esc keep — Remove {shown} and its {tracks} from the library?")
+}
+
+/// Keep the end of `text` that fits in `max` columns, marked with a leading `…`.
+fn cut_left(text: &str, max: usize) -> String {
+    let count = text.chars().count();
+    if count <= max {
+        return text.to_string();
+    }
+    if max == 0 {
+        return String::new();
+    }
+    let kept: String = text.chars().skip(count - (max - 1)).collect();
+    format!("…{kept}")
 }
 
 /// Word-wrap `text` to `width` columns and at most `max_lines` lines. Whatever
@@ -358,6 +406,41 @@ mod tests {
     }
 
     #[test]
+    fn a_long_login_url_keeps_the_paste_prompt_and_its_caret_inside_the_popup() {
+        use ratatui::Terminal;
+        use ratatui::backend::TestBackend;
+
+        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
+        let mut app = App::new(player);
+        app.page = crate::app::Page::Settings;
+        let url = format!("https://accounts.example.com/authorize?{}", "x".repeat(300));
+        app.spotify_login = Some(LoginPanel {
+            url,
+            listening: true,
+            paste: Some(SpotifyPaste {
+                text: LineEdit::from_text("https://"),
+                error: None,
+            }),
+            notice: None,
+        });
+        let state = app.state();
+        let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
+        terminal
+            .draw(|frame| crate::views::render(frame, &mut app, &state))
+            .expect("draw");
+        let popup = app.hits.overlay.expect("the login panel records its box");
+        let buf = terminal.backend().buffer();
+        let inside: String = (popup.y..popup.bottom())
+            .flat_map(|y| (popup.x..popup.right()).map(move |x| buf[(x, y)].symbol().to_string()))
+            .collect();
+        assert!(
+            inside.contains("Address:"),
+            "the prompt is inside the popup"
+        );
+        assert!(inside.contains('█'), "the caret is inside the popup");
+    }
+
+    #[test]
     fn wrap_breaks_at_words_and_keeps_the_text_whole_when_it_fits() {
         assert_eq!(wrap("one two three", 20, 2), ["one two three"]);
         assert_eq!(wrap("one two three", 7, 2), ["one two", "three"]);
@@ -368,6 +451,13 @@ mod tests {
         let lines = wrap("one two three four five six", 7, 2);
         assert_eq!(lines, ["one two", "three …"]);
         assert_eq!(wrap("one two three four", 9, 1), ["one two …"]);
+    }
+
+    #[test]
+    fn cut_left_keeps_the_end_of_a_long_path() {
+        assert_eq!(cut_left("~/Music", 20), "~/Music");
+        assert_eq!(cut_left("~/Music/Archive/config.toml", 12), "…config.toml");
+        assert_eq!(cut_left("abc", 0), "");
     }
 
     #[test]
