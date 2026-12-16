@@ -1164,18 +1164,13 @@ impl App {
         self.should_quit = true;
     }
 
+    /// What is drawn over the view. In the wide shape the queue is a column (the panel, or
+    /// Stage's right column) that covers nothing, so focusing it is not an overlay closing.
     pub(crate) fn overlays(&self) -> Overlays {
         Overlays {
             modal: self.modal != Modal::None,
-            drawer: self.queue_drawer_drawn(),
+            drawer: self.drawer_over_main(),
         }
-    }
-
-    /// Whether a queue drawer is drawn over the view this frame: the narrow shape's drawer,
-    /// over the main area or Stage. In the wide shape the queue is a column (the panel, or
-    /// Stage's right column), which covers nothing, so focusing it is not an overlay closing.
-    pub(crate) fn queue_drawer_drawn(&self) -> bool {
-        self.queue_open && self.frame_shape != Some(layout::FrameShape::Wide)
     }
 
     fn run_loop(&mut self, terminal: &mut ratatui::DefaultTerminal) -> color_eyre::Result<()> {

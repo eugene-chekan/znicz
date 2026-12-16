@@ -247,6 +247,8 @@ pub fn popup(frame: &mut Frame, area: Rect, title: Line<'static>, hints: &str) -
             Paragraph::new(Line::from(Span::styled(hints.to_string(), theme::dim()))),
             edge_text_area(edge),
         );
+        // The same blank cell either side of the hints as the frame's own bottom edge.
+        blank_edge_gaps(frame.buffer_mut(), edge);
     }
     inner
 }

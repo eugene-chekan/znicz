@@ -151,7 +151,8 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
                 crate::layout::Drawer::Closed => None,
             }
         } else {
-            layout.panel
+            // The wide column sits beside the cover and never overlaps it.
+            None
         };
         let covered = popup.is_some_and(|rect| stage_cover.is_some_and(|c| c.intersects(rect)))
             || queue_rect.is_some_and(|rect| stage_cover.is_some_and(|c| c.intersects(rect)));
@@ -418,7 +419,12 @@ pub(crate) fn close_button_rect(area: Rect) -> Option<Rect> {
 /// A popup's box: its title in the top edge, the `X` close control at the top right,
 /// and `hints` in the bottom edge. Returns the inner rect the body is drawn in.
 pub(crate) fn draw_popup(frame: &mut Frame, area: Rect, title: &str, hints: &str) -> Rect {
-    let title = Line::from(Span::styled(format!(" {title} "), theme::title()));
+    // `─ Title ─`, as the frame's own titles read in its top edge.
+    let title = Line::from(vec![
+        Span::styled("─ ", theme::border_active()),
+        Span::styled(title.to_string(), theme::title()),
+        Span::styled(" ─", theme::border_active()),
+    ]);
     let inner = chrome::popup(frame, area, title, hints);
     if let Some(x) = close_button_rect(area) {
         frame.render_widget(Paragraph::new(Span::styled("X", theme::key())), x);

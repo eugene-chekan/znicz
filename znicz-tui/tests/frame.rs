@@ -751,6 +751,40 @@ fn the_popup_bottom_edge_shows_its_hints() {
 }
 
 #[test]
+fn a_popup_names_itself_and_sets_its_hints_off_like_the_frame_does() {
+    let mut app = library_app();
+    app.modal = Modal::Devices;
+    let buf = draw(&mut app, 120, 40);
+    let popup = app.hits.overlay.expect("the devices box");
+    let top = popup_row(&buf, popup, popup.y);
+    assert!(
+        top.starts_with("╭─ Devices ─"),
+        "the frame's `╭─ znicz ─` look: {top:?}"
+    );
+    let edge = popup_row(&buf, popup, popup.bottom() - 1);
+    assert!(edge.starts_with("╰─ "), "a blank after ╰─: {edge:?}");
+    assert!(edge.ends_with(" ─╯"), "a blank before ─╯: {edge:?}");
+}
+
+#[test]
+fn a_lone_version_in_the_frame_edge_keeps_a_gap_from_the_hints_while_a_popup_is_open() {
+    let mut app = library_app();
+    app.modal = Modal::Help;
+    let buf = draw(&mut app, 80, 24);
+    let bottom = row_text(&buf, 23);
+    assert!(bottom.contains("Esc close"), "{bottom:?}");
+    assert!(
+        !bottom.contains("close─"),
+        "a blank after the hints: {bottom:?}"
+    );
+    assert!(
+        !bottom.contains("─v0.23.0"),
+        "a gap before the version: {bottom:?}"
+    );
+    assert!(bottom.ends_with("v0.23.0 ─╯"), "{bottom:?}");
+}
+
+#[test]
 fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
     let mut app = library_app();
     app.modal = Modal::Devices;
