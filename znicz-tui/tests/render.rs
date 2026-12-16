@@ -213,7 +213,7 @@ fn every_view_draws_at_every_size() {
 
     for &(width, height) in SIZES {
         let mut app = App::with_library(player(), None);
-        app.modal = Modal::Playlists;
+        app.page = Page::Playlists;
         let screen = draw(&mut app, width, height);
         assert_eq!(
             screen.lines().count(),
@@ -627,7 +627,7 @@ fn the_focused_view_is_the_one_shown() {
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Library"));
 
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlists = vec!["evening".into(), "weekend-jazz".into()];
     let screen = draw(&mut app, 90, 24);
     assert!(screen.contains("Playlists"), "{screen}");
@@ -671,7 +671,7 @@ fn the_radio_add_prompt_draws_the_caret_in_the_middle() {
 #[test]
 fn the_playlist_save_prompt_draws_the_caret_in_the_middle() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     let mut edit = LineEdit::from_text("songs");
     edit.home();
     edit.right();
@@ -763,7 +763,7 @@ fn the_queue_footer_lists_queue_keys() {
 #[test]
 fn a_typing_prompt_footer_says_save_and_cancel() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(LineEdit::from_text("x")));
     let screen = draw(&mut app, 100, 24);
     let row = footer(&screen);
@@ -773,7 +773,7 @@ fn a_typing_prompt_footer_says_save_and_cancel() {
 #[test]
 fn a_prompt_footer_has_no_more_hint() {
     let mut app = App::with_library(player(), None);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(LineEdit::from_text("x")));
     let screen = draw(&mut app, 100, 24);
     let row = footer(&screen);
@@ -805,7 +805,6 @@ fn no_modal_covers_the_transport_or_footer() {
     let modals = [
         Modal::Help,
         Modal::DefaultDevice,
-        Modal::Playlists,
         Modal::Radio,
         Modal::Settings,
     ];
@@ -827,7 +826,7 @@ fn no_modal_covers_the_transport_or_footer() {
                 "{modal:?} at {width}x{height} covered the transport:\n{screen}"
             );
         }
-        for page in [Page::Devices, Page::Messages] {
+        for page in [Page::Playlists, Page::Devices, Page::Messages] {
             app.page = page;
             let screen = draw(&mut app, width, height);
             let rows = below_list(&screen, app.list_height + 1);

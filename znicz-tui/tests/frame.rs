@@ -703,7 +703,6 @@ fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
     let modals = [
         (Modal::Help, "Keys"),
         (Modal::DefaultDevice, "Default output"),
-        (Modal::Playlists, "Playlists"),
         (Modal::Radio, "Radio"),
         (Modal::Update, "Update"),
         (Modal::Settings, "Settings"),

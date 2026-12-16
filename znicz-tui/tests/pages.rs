@@ -229,25 +229,147 @@ fn the_devices_page_is_a_page_not_a_popup() {
     assert!(app.hits.overlay.is_none());
 }
 
+/// A playlist file in the fixture's folder, so the Playlists page has a row to open.
+fn write_playlist(app: &App, name: &str) {
+    std::fs::create_dir_all(&app.playlists_dir).unwrap();
+    std::fs::write(
+        app.playlists_dir.join(format!("{name}.m3u")),
+        "#EXTM3U\n/music/alpha.flac\n",
+    )
+    .unwrap();
+}
+
 #[test]
 fn every_page_draws_at_tiny_sizes() {
-    for key in ['M', ','] {
+    type Open = fn(&mut App);
+    let scenarios: [(&str, Open); 6] = [
+        ("messages", |app| press_char(app, 'M')),
+        ("devices", |app| press_char(app, ',')),
+        ("playlists", |app| press_char(app, 'P')),
+        ("playlist view", |app| {
+            press_char(app, 'P');
+            press_char(app, 'o');
+        }),
+        ("save prompt", |app| {
+            press_char(app, 'P');
+            press_char(app, 'n');
+        }),
+        ("rename prompt", |app| {
+            press_char(app, 'P');
+            press_char(app, 'e');
+        }),
+    ];
+    for (name, open) in scenarios {
         for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14)] {
-            let mut app = new_app();
+            let (mut app, _dir) = fixture();
+            write_playlist(&app, "evening");
+            app.player
+                .send_blocking(znicz_core::Command::QueueAdd(vec![
+                    znicz_core::QueueItem::file("/music/alpha.flac"),
+                ]))
+                .expect("queue add");
             app.toasts.info("a message");
-            press_char(&mut app, key);
+            open(&mut app);
             draw_buffer(&mut app, width, height);
             let frame = Rect::new(0, 0, width, height);
             if let Some(rows) = app.hits.page_list {
                 assert!(
                     rows.inner.x + rows.inner.width <= frame.width
                         && rows.inner.y + rows.inner.height <= frame.height,
-                    "{key}: the rows {:?} lie outside {width}x{height}",
+                    "{name}: the rows {:?} lie outside {width}x{height}",
                     rows.inner
                 );
             }
         }
     }
+}
+
+#[test]
+fn the_playlists_page_title_is_the_breadcrumb() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "evening");
+    press_char(&mut app, 'P');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let top = row_text(&buf, 0);
+    let column = column_of(&top, "Playlists").expect("the top edge names the page");
+    assert!(
+        column >= 20,
+        "the title sits over the main area, at {column}"
+    );
+    assert!(
+        app.hits.overlay.is_none(),
+        "a page draws no popup box: {top}"
+    );
+}
+
+#[test]
+fn an_open_playlist_breadcrumb_reads_playlists_then_the_name() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "evening");
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        row_text(&buf, 0).contains("Playlists › evening"),
+        "{:?}",
+        row_text(&buf, 0)
+    );
+}
+
+#[test]
+fn a_long_breadcrumb_is_cut_before_the_top_right_corner() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, &"x".repeat(60));
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    let buf = draw_buffer(&mut app, 80, 24);
+    let top = row_text(&buf, 0);
+    assert_eq!(buf[(79, 0)].symbol(), "╮", "the corner stays: {top:?}");
+    assert_ne!(
+        buf[(78, 0)].symbol(),
+        "x",
+        "the breadcrumb stops short of the corner: {top:?}"
+    );
+    assert!(top.contains("Playlists › xxx"), "{top:?}");
+}
+
+#[test]
+fn esc_on_an_open_playlist_returns_to_the_list_then_to_the_library() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "evening");
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    press(&mut app, KeyCode::Esc);
+    let buf = draw_buffer(&mut app, 120, 40);
+    assert!(
+        !row_text(&buf, 0).contains("›"),
+        "back to the list: {:?}",
+        row_text(&buf, 0)
+    );
+    assert_eq!(app.page, Page::Playlists);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.page, Page::Library);
+}
+
+#[test]
+fn the_save_prompt_is_a_popup_over_the_playlists_page() {
+    let (mut app, _dir) = fixture();
+    app.player
+        .send_blocking(znicz_core::Command::QueueAdd(vec![
+            znicz_core::QueueItem::file("/music/alpha.flac"),
+        ]))
+        .expect("queue add");
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'n');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let popup = app.hits.overlay.expect("the prompt records its box");
+    assert_eq!(app.page, Page::Playlists);
+    assert_eq!(app.modal, Modal::None);
+    assert!(
+        row_text(&buf, popup.y).contains("save"),
+        "the popup's top edge says save: {:?}",
+        row_text(&buf, popup.y)
+    );
 }
 
 #[test]

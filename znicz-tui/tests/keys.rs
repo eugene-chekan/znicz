@@ -535,7 +535,7 @@ fn capital_p_toggles_the_playlists_modal() {
     assert_eq!(app.modal, Modal::None);
 
     press_char(&mut app, 'P');
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
@@ -547,7 +547,7 @@ fn s_still_stops_while_playlists_are_open() {
     queue(&mut app, 1);
     press_char(&mut app, 'P');
     press_char(&mut app, 's');
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
     assert!(!app.should_quit);
 }
 
@@ -644,7 +644,7 @@ fn save_prompt_treats_s_as_a_letter() {
         app.playlist_prompt.as_ref().map(PlaylistPrompt::as_str),
         Some("songs")
     );
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
@@ -1580,7 +1580,7 @@ fn alt_arrows_move_a_list_overlay_cursor_like_plain_arrows() {
     let mut app = new_app();
     queue(&mut app, 3);
     open_queue(&mut app);
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlists = vec!["a".into(), "b".into(), "c".into()];
     press_alt(&mut app, KeyCode::Down);
     assert_eq!(app.playlist_cursor.selected(3), Some(1));

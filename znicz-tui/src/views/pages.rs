@@ -7,10 +7,10 @@ use znicz_core::PlayerState;
 
 use crate::app::{App, Page};
 use crate::format;
-use crate::views::{MainTitle, devices, messages};
+use crate::views::{MainTitle, devices, messages, playlists};
 
 /// Draws the open page in `main` and returns its title. Library and Spotify never reach
-/// it: the caller draws them, and the popup pages (Playlists, Radio, Settings) draw over the library.
+/// it: the caller draws them, and the popup pages (Radio, Settings) draw over the library.
 pub(crate) fn render_page(
     frame: &mut Frame,
     main: Rect,
@@ -18,9 +18,10 @@ pub(crate) fn render_page(
     state: &PlayerState,
 ) -> MainTitle {
     match app.page {
+        Page::Playlists => playlists::render_page(frame, main, app),
         Page::Messages => messages::render_page(frame, main, app),
         Page::Devices => devices::render_page(frame, main, app, state),
-        Page::Library | Page::Playlists | Page::Radio | Page::Settings => {
+        Page::Library | Page::Radio | Page::Settings => {
             unreachable!("the caller draws the library, Spotify and the popup pages")
         }
     }

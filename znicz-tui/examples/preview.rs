@@ -138,7 +138,7 @@ fn main() {
     );
     app.view = znicz_tui::View::Browse;
 
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlists = vec!["evening".into(), "weekend-jazz".into()];
     show(
         "Playlists",

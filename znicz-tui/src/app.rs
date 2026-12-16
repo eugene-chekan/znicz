@@ -191,7 +191,6 @@ pub enum Modal {
     Help,
     /// Settings' Default output device chooser; row 0 is System default.
     DefaultDevice,
-    Playlists,
     /// Choose a saved playlist to append the selection to; see `playlist_picker`.
     PlaylistPicker,
     Radio,
@@ -306,7 +305,6 @@ impl Modal {
             self,
             Self::Help
                 | Self::DefaultDevice
-                | Self::Playlists
                 | Self::PlaylistPicker
                 | Self::Radio
                 | Self::Update
@@ -395,7 +393,7 @@ pub struct App {
     pub(crate) playlist_picker: Option<playlist_picker::PlaylistPicker>,
     /// The playlist the last `L` added to; the next picker opens on it.
     pub(crate) last_playlist: Option<String>,
-    /// The rows of the playlist `o` opened, while the Playlists overlay shows them.
+    /// The rows of the playlist `o` opened, while the Playlists page shows them.
     pub(crate) playlist_view: Option<playlist_view::PlaylistView>,
     pub(crate) picker_list_state: ratatui::widgets::ListState,
     pub stations_path: PathBuf,
@@ -1303,10 +1301,6 @@ impl App {
                 let len = self.device_rows();
                 self.device_cursor.step(delta, len);
             }
-            Modal::Playlists => {
-                let len = self.playlists_rows();
-                self.playlists_cursor_mut().step(delta, len);
-            }
             Modal::PlaylistPicker => self.step_playlist_picker(delta),
             Modal::Radio => self.station_cursor.step(delta, self.stations.len()),
             Modal::Help => self.help.scroll_by(delta),
@@ -1321,6 +1315,10 @@ impl App {
             // The open Spotify drawer is read-only: the wheel moves nothing.
             Modal::None if self.spotify_drawer_blocks_moves() => {}
             Modal::None if self.in_spotify_browser() => self.spotify_browser.step(delta),
+            Modal::None if self.shown_page() == Page::Playlists => {
+                let len = self.playlists_rows();
+                self.playlists_cursor_mut().step(delta, len);
+            }
             Modal::None if self.shown_page() == Page::Devices => {
                 let len = self.device_rows();
                 self.device_cursor.step(delta, len);
@@ -1377,6 +1375,9 @@ impl App {
             }
             if self.modal != Modal::None {
                 self.close_modal();
+            } else if self.playlist_prompt.is_some() {
+                // The prompt's own close control cancels it; the page stays open.
+                self.playlist_prompt = None;
             } else if self.queue_open {
                 self.close_queue();
             }
@@ -1533,10 +1534,6 @@ impl App {
                         let len = self.device_rows();
                         self.device_cursor.set(index, len);
                     }
-                    Modal::Playlists => {
-                        let len = self.playlists_rows();
-                        self.playlists_cursor_mut().set(index, len);
-                    }
                     Modal::PlaylistPicker => self.set_playlist_picker_cursor(index),
                     Modal::Radio => self.station_cursor.set(index, self.stations.len()),
                     Modal::Settings if index < self.settings_rows.len() => {
@@ -1648,7 +1645,11 @@ impl App {
 
         // Named-list overlays steal a/n/e/c/d (and Enter) from the global map
         // so new/edit are not next/repeat while P or R is open.
-        if self.modal == Modal::Playlists && self.on_playlists_key(key) {
+        if self.modal == Modal::None
+            && self.shown_page() == Page::Playlists
+            && self.focus == Focus::Library
+            && self.on_playlists_key(key)
+        {
             return;
         }
         if self.modal == Modal::Radio && self.on_radio_key(key) {
@@ -1738,7 +1739,7 @@ impl App {
             return;
         }
         // Esc first drops the focused list's marks; a second Esc goes back as before.
-        if self.modal == Modal::Playlists && self.on_playlist_view_esc() {
+        if self.shown_page() == Page::Playlists && self.on_playlist_view_esc() {
             return;
         }
         if self.clear_marks_on_esc() {
@@ -1760,7 +1761,6 @@ impl App {
         if matches!(
             self.modal,
             Modal::DefaultDevice
-                | Modal::Playlists
                 | Modal::Radio
                 | Modal::Update
                 | Modal::Settings
@@ -2131,8 +2131,6 @@ impl App {
             Modal::Settings if self.settings_prompt.is_some() => Context::SettingsPrompt,
             Modal::Settings if self.settings_on_tab_bar => Context::SettingsTabs,
             Modal::Settings => Context::Settings,
-            Modal::Playlists if self.playlist_view.is_some() => Context::PlaylistView,
-            Modal::Playlists => Context::Playlists,
             Modal::PlaylistPicker if self.picker_naming() => Context::Prompt,
             Modal::PlaylistPicker => Context::PlaylistPicker,
             Modal::Radio => Context::Radio,
@@ -2143,6 +2141,10 @@ impl App {
             }
             Modal::None if self.spotify_mode && self.queue_open => Context::SpotifyQueue,
             Modal::None if self.spotify_mode => Context::SpotifyBrowse,
+            Modal::None if self.shown_page() == Page::Playlists && self.playlist_view.is_some() => {
+                Context::PlaylistView
+            }
+            Modal::None if self.shown_page() == Page::Playlists => Context::Playlists,
             Modal::None if self.shown_page() == Page::Messages => Context::Messages,
             Modal::None if self.shown_page() == Page::Devices => Context::Devices,
             Modal::None
@@ -2258,11 +2260,11 @@ impl App {
         match self.modal {
             Modal::Radio => self.reload_stations(),
             Modal::Update | Modal::Settings => {}
-            Modal::Playlists => {
+            Modal::DefaultDevice => self.reload_devices(),
+            Modal::None if self.shown_page() == Page::Playlists => {
                 self.reload_playlists();
                 self.reload_playlist_view();
             }
-            Modal::DefaultDevice => self.reload_devices(),
             Modal::None if self.shown_page() == Page::Devices => self.reload_devices(),
             Modal::None if self.shown_page() == Page::Messages => {}
             _ if self.view == View::Stage => {}
@@ -2893,7 +2895,7 @@ impl App {
     fn list_len(&self) -> usize {
         if self.modal == Modal::Radio {
             self.stations.len()
-        } else if self.modal == Modal::Playlists {
+        } else if self.shown_page() == Page::Playlists {
             self.playlists_rows()
         } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_rows()
@@ -2919,7 +2921,7 @@ impl App {
         let len = self.list_len();
         if self.modal == Modal::Radio {
             self.station_cursor.step(delta, len);
-        } else if self.modal == Modal::Playlists {
+        } else if self.shown_page() == Page::Playlists {
             self.playlists_cursor_mut().step(delta, len);
         } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_cursor.step(delta, len);
@@ -2950,7 +2952,7 @@ impl App {
         let len = self.list_len();
         if self.modal == Modal::Radio {
             self.station_cursor.page(delta, len);
-        } else if self.modal == Modal::Playlists {
+        } else if self.shown_page() == Page::Playlists {
             self.playlists_cursor_mut().page(delta, len);
         } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_cursor.page(delta, len);
@@ -2982,7 +2984,7 @@ impl App {
         }
         if self.modal == Modal::Radio {
             self.station_cursor.first();
-        } else if self.modal == Modal::Playlists {
+        } else if self.shown_page() == Page::Playlists {
             self.playlists_cursor_mut().first();
         } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_cursor.first();
@@ -3015,7 +3017,7 @@ impl App {
         let len = self.list_len();
         if self.modal == Modal::Radio {
             self.station_cursor.last(len);
-        } else if self.modal == Modal::Playlists {
+        } else if self.shown_page() == Page::Playlists {
             self.playlists_cursor_mut().last(len);
         } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_cursor.last(len);

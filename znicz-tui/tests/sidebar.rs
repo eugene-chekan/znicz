@@ -6,6 +6,7 @@ use ratatui::backend::TestBackend;
 use ratatui::layout::Rect;
 use znicz_core::{AudioConfig, PlayerHandle, Station, spawn_player};
 use znicz_library::ArtistSummary;
+use znicz_tui::app::Page;
 use znicz_tui::views::sidebar::{self, SidebarEntry};
 use znicz_tui::{App, Modal, views};
 
@@ -115,11 +116,12 @@ fn counts_show_only_numbers_that_are_already_known() {
 }
 
 #[test]
-fn a_click_on_playlists_opens_the_playlists_popup() {
+fn a_click_on_playlists_opens_the_playlists_page() {
     let mut app = new_app();
     draw(&mut app, 80, 24);
     click_entry(&mut app, SidebarEntry::Playlists);
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
+    assert_eq!(app.modal, Modal::None);
 }
 
 #[test]

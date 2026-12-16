@@ -13,6 +13,7 @@ use znicz_core::{
     AudioConfig, Command, LibraryHost, LibraryOp, QueueItem, spawn_player, wait_for_library,
 };
 use znicz_library::{Library, LibraryService};
+use znicz_tui::app::Page;
 use znicz_tui::{App, Focus, Modal};
 
 fn new_app() -> App {
@@ -80,12 +81,12 @@ fn slash_a_f_and_u_do_nothing_behind_playlists() {
     // Library focus with the Playlists popup open: the library behind it is hidden.
     let mut app = new_app();
     press_char(&mut app, 'P');
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
     assert!(app.toasts.is_empty(), "opening Playlists should not toast");
 
     press_char(&mut app, '/');
     assert!(!app.library.is_typing(), "/ must not open a search prompt");
-    assert_eq!(app.modal, Modal::Playlists, "the popup stays open");
+    assert_eq!(app.page, Page::Playlists, "the popup stays open");
 
     press_char(&mut app, 'A');
     assert!(
@@ -104,7 +105,7 @@ fn slash_a_f_and_u_do_nothing_behind_playlists() {
         app.toasts.is_empty(),
         "U must not start a rescan (it toasts when it reaches the library)"
     );
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]

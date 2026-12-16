@@ -6,7 +6,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use znicz_core::Command;
 use znicz_library::Track;
 
-use super::{App, Focus, Modal, View};
+use super::{App, Focus, Modal, Page, View};
 use crate::footer_hits::FooterLabel;
 use crate::keymap::{self, Action};
 use crate::marks::Marks;
@@ -29,7 +29,7 @@ impl App {
         // Spotify mode shows Spotify's browser and queue, not Znicz's lists.
         !self.spotify_mode
             && self.modal == Modal::None
-            && self.page == super::Page::Library
+            && self.page == Page::Library
             && !self.library.is_typing()
             && self.folder_prompt.is_none()
             && ((self.focus == Focus::Queue && self.queue_open)
@@ -166,7 +166,7 @@ impl App {
 
     /// The footer's `N marked · X clear`, while the focused list has marks.
     pub(crate) fn marks_footer(&self) -> Option<FooterLabel> {
-        if self.modal == Modal::Playlists {
+        if self.modal == Modal::None && self.shown_page() == Page::Playlists {
             return self.playlist_view_marks_footer();
         }
         if !self.marking_list_visible() {

@@ -455,9 +455,9 @@ fn a_click_on_the_search_line_does_not_type_or_select() {
 }
 
 #[test]
-fn a_click_on_close_dismisses_a_playlist_prompt_and_modal() {
+fn a_click_on_close_dismisses_a_playlist_prompt_and_keeps_the_page() {
     let mut app = new_app();
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(
         znicz_tui::line_edit::LineEdit::from_text("x"),
     ));
@@ -465,13 +465,13 @@ fn a_click_on_close_dismisses_a_playlist_prompt_and_modal() {
     app.hits.close = Some(Rect::new(48, 4, 1, 1));
     app.on_mouse(left_click(48, 4));
     assert!(app.playlist_prompt.is_none());
-    assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
 fn a_footer_esc_hit_dismisses_a_playlist_prompt() {
     let mut app = new_app();
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(
         znicz_tui::line_edit::LineEdit::from_text("x"),
     ));
@@ -482,20 +482,20 @@ fn a_footer_esc_hit_dismisses_a_playlist_prompt() {
     }];
     app.on_mouse(left_click(12, 23));
     assert!(app.playlist_prompt.is_none());
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
 fn a_click_outside_a_playlist_form_cancels_the_form_and_keeps_the_overlay() {
     let mut app = new_app();
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlist_prompt = Some(PlaylistPrompt::Save(
         znicz_tui::line_edit::LineEdit::from_text("x"),
     ));
     app.hits.overlay = Some(Rect::new(10, 4, 40, 12));
     app.on_mouse(left_click(0, 0));
     assert!(app.playlist_prompt.is_none());
-    assert_eq!(app.modal, Modal::Playlists);
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
@@ -518,7 +518,7 @@ fn wheel_up_wraps_like_k() {
 fn wheel_steps_a_list_overlay_not_the_library() {
     let mut app = new_app();
     app.library.inject_albums_for_test(albums(5));
-    app.modal = Modal::Playlists;
+    app.page = Page::Playlists;
     app.playlists = vec!["a".into(), "b".into(), "c".into()];
     app.on_mouse(wheel(false));
     assert_eq!(app.playlist_cursor.selected(3), Some(1));

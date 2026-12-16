@@ -17,12 +17,11 @@ pub enum Page {
     Settings,
 }
 
-/// The legacy `Modal` a page opens with while the old popups still draw. Messages and
-/// Devices have none; Playlists, Radio and Settings keep theirs until their tasks remove them.
+/// The legacy `Modal` a page opens with while the old popups still draw. Playlists,
+/// Messages and Devices have none; Radio and Settings keep theirs until their tasks remove them.
 fn bridged_modal(page: Page) -> Modal {
     match page {
-        Page::Library | Page::Devices | Page::Messages => Modal::None,
-        Page::Playlists => Modal::Playlists,
+        Page::Library | Page::Playlists | Page::Devices | Page::Messages => Modal::None,
         Page::Radio => Modal::Radio,
         Page::Settings => Modal::Settings,
     }
@@ -81,10 +80,14 @@ impl App {
         self.modal = bridged_modal(page);
     }
 
-    /// The page's own rows took a click: Messages moves its cursor to the row, Devices
-    /// moves its device cursor. The rows of the other pages are added as they are built.
+    /// The page's own rows took a click: Playlists moves its cursor to the row, Messages
+    /// moves its message cursor, Devices moves its device cursor.
     pub(crate) fn on_page_row_click(&mut self, index: usize) {
         match self.page {
+            Page::Playlists => {
+                let len = self.playlists_rows();
+                self.playlists_cursor_mut().set(index, len);
+            }
             Page::Messages => {
                 self.message_cursor.set(index, self.toasts.history_len());
                 self.message_h_offset = 0;
@@ -93,7 +96,7 @@ impl App {
                 let len = self.device_rows();
                 self.device_cursor.set(index, len);
             }
-            Page::Library | Page::Playlists | Page::Radio | Page::Settings => {}
+            Page::Library | Page::Radio | Page::Settings => {}
         }
     }
 
@@ -186,7 +189,7 @@ mod tests {
         assert_eq!(app.modal, Modal::Help);
         assert_eq!(app.page, Page::Playlists);
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::Playlists);
+        assert_eq!(app.modal, Modal::None);
         assert_eq!(app.page, Page::Playlists);
     }
 
