@@ -441,6 +441,7 @@ const NO_BROWSE_QUEUE: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
+    Context::Devices,
     Context::Settings,
     Context::Sidebar,
     Context::SettingsLogin,
@@ -1550,8 +1551,8 @@ mod tests {
 
     #[test]
     fn devices_has_no_entry_for_keys_that_do_nothing_there() {
-        // h, l and ] do nothing on the Devices page; Tab moves focus to the sidebar.
-        for code in [KeyCode::Char('h'), KeyCode::Char('l'), KeyCode::Char(']')] {
+        // h and l do nothing on the Devices page; Tab moves focus to the sidebar.
+        for code in [KeyCode::Char('h'), KeyCode::Char('l')] {
             assert_eq!(action_for(Context::Devices, press(code)), None, "{code:?}");
         }
         assert_eq!(

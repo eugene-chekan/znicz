@@ -1481,8 +1481,7 @@ fn another_modal_replacing_messages_ends_the_viewing() {
 
 #[test]
 fn tab_and_bracket_work_behind_a_page() {
-    // Devices has no `]` entry (its help has none), so only Tab reaches the queue there.
-    for page_key in ['M', 'P', 'R'] {
+    for page_key in ['M', 'P', 'R', ','] {
         let mut app = new_app();
         press_char(&mut app, page_key);
         let page = app.page;
@@ -1504,15 +1503,6 @@ fn tab_and_bracket_work_behind_a_page() {
         assert_eq!(app.focus, Focus::Library, "BackTab {page:?}");
         assert_eq!(app.page, page);
     }
-    let mut app = new_app();
-    press_char(&mut app, ',');
-    assert_eq!(app.page, Page::Devices);
-    press(&mut app, KeyCode::Char(']'));
-    assert!(!app.queue_open, "] does nothing on Devices");
-    assert_eq!(app.focus, Focus::Library);
-    press(&mut app, KeyCode::Tab);
-    assert_eq!(app.focus, Focus::Sidebar, "Tab still moves on Devices");
-    assert_eq!(app.page, Page::Devices);
 }
 
 #[test]

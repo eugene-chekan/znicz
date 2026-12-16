@@ -869,16 +869,13 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
             press_char(&mut app, page_key);
             draw(&mut app, width, height);
             let at = format!("on {page:?} at {width}x{height}");
-            // Devices has no `]` entry, so only Tab reaches the queue there.
-            if page != Page::Devices {
-                press(&mut app, KeyCode::Char(']'));
-                assert!(app.queue_open, "] {at} opens the queue");
-                assert_eq!(app.focus, Focus::Queue, "] {at} focuses the queue");
-                assert_eq!(app.page, page, "] {at} keeps the page");
-                press(&mut app, KeyCode::Char(']'));
-                assert!(!app.queue_open, "] {at} closes the queue");
-                assert_eq!(app.focus, Focus::Library, "] {at} returns to the main area");
-            }
+            press(&mut app, KeyCode::Char(']'));
+            assert!(app.queue_open, "] {at} opens the queue");
+            assert_eq!(app.focus, Focus::Queue, "] {at} focuses the queue");
+            assert_eq!(app.page, page, "] {at} keeps the page");
+            press(&mut app, KeyCode::Char(']'));
+            assert!(!app.queue_open, "] {at} closes the queue");
+            assert_eq!(app.focus, Focus::Library, "] {at} returns to the main area");
             press(&mut app, KeyCode::Tab);
             let next = if wide { Focus::Queue } else { Focus::Sidebar };
             assert_eq!(app.focus, next, "Tab {at}");
@@ -908,6 +905,26 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
         assert_eq!(app.focus, if wide { Focus::Queue } else { Focus::Sidebar });
         assert_eq!(app.page, Page::Settings);
     }
+}
+
+#[test]
+fn bracket_on_the_devices_page_reaches_the_queue() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, ',');
+    assert_eq!(app.page, Page::Devices);
+    press_char(&mut app, ']');
+    assert!(app.queue_open, "narrow: ] opens the drawer over Devices");
+    assert_eq!(app.focus, Focus::Queue);
+    assert_eq!(app.page, Page::Devices);
+
+    let (mut app, _dir) = fixture();
+    draw(&mut app, 120, 40);
+    press_char(&mut app, ',');
+    draw(&mut app, 120, 40);
+    press_char(&mut app, ']');
+    assert_eq!(app.focus, Focus::Queue, "wide: ] focuses the panel queue");
+    assert!(app.queue_open);
+    assert_eq!(app.page, Page::Devices);
 }
 
 #[test]
