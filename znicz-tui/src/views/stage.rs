@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
@@ -11,7 +12,7 @@ use ratatui_image::picker::Picker;
 use ratatui_image::{Resize, StatefulImage};
 use znicz_core::{PlaybackStatus, PlayerState, RepeatMode, TrackInfo};
 
-use crate::app::{App, Focus, repeat_label};
+use crate::app::{App, repeat_label};
 use crate::cover::{CoverKey, CoverReady};
 use crate::format;
 use crate::stage_model::{SeekModel, StageModel, Tone, VolumeModel};
@@ -22,25 +23,17 @@ use crate::views::chrome;
 /// Column where signal values start (`  file    …`).
 const LABEL: usize = 10;
 
-/// Stage's area under its `Now playing` title row.
-pub(crate) fn stage_body(area: Rect) -> Rect {
-    let title_h = area.height.min(1);
-    Rect {
-        y: area.y + title_h,
-        height: area.height - title_h,
-        ..area
-    }
+/// Stage's `Now playing` title in the frame's top edge, over the Stage's columns (`top` is
+/// that edge row). The frame draws it; the Stage body sits below the edge.
+pub(crate) fn draw_title(buf: &mut Buffer, top: Rect, focused: bool) {
+    chrome::edge_divider_title(buf, top, "Now playing", focused);
 }
 
-/// Draws the Stage in `area`: the `Now playing` title row, then the cover and details below it.
+/// Draws the Stage in `area`: the cover and details.
 pub fn render(frame: &mut Frame, area: Rect, app: &mut App, model: &StageModel) {
     if area.width == 0 || area.height == 0 {
         return;
     }
-    let focused = !(app.queue_open && app.focus == Focus::Queue);
-    let title_row = Rect { height: 1, ..area };
-    chrome::divider_title(frame.buffer_mut(), title_row, "Now playing", focused);
-    let area = stage_body(area);
     let layout = stage_layout_for(area, app, app.shown_tui());
     if let Some(cover) = layout.cover {
         render_cover(frame, cover, app, model.cover.as_ref());
@@ -776,7 +769,17 @@ pub(crate) mod tests {
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
         let model = model_for(&app, state);
         terminal
-            .draw(|frame| render(frame, frame.area(), &mut app, &model))
+            .draw(|frame| {
+                // The frame's top edge carries the title; the body is the rows below it.
+                let area = frame.area();
+                draw_title(frame.buffer_mut(), Rect { height: 1, ..area }, true);
+                let body = Rect {
+                    y: area.y + 1,
+                    height: area.height - 1,
+                    ..area
+                };
+                render(frame, body, &mut app, &model)
+            })
             .unwrap();
         terminal
             .backend()
@@ -991,7 +994,17 @@ pub(crate) mod tests {
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
         let model = model_for(&app, &PlayerState::default());
         terminal
-            .draw(|frame| render(frame, frame.area(), &mut app, &model))
+            .draw(|frame| {
+                // The frame's top edge carries the title; the body is the rows below it.
+                let area = frame.area();
+                draw_title(frame.buffer_mut(), Rect { height: 1, ..area }, true);
+                let body = Rect {
+                    y: area.y + 1,
+                    height: area.height - 1,
+                    ..area
+                };
+                render(frame, body, &mut app, &model)
+            })
             .unwrap();
         terminal
             .backend()

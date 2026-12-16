@@ -200,7 +200,7 @@ fn the_queue_sheet_covers_the_whole_stage_area() {
     app.view = View::Stage;
     app.queue_open = true;
     let screen = draw_with(&mut app, &playing(), 60, 24);
-    // Stage spans rows 0..22 (20 list + 3 transport - the message row).
+    // Stage spans rows 1..21: below the top edge, above the message row (22) and the bottom edge.
     let last_stage_row = screen.lines().nth(21).unwrap();
     // The drawer is a popup box now: its bottom-left corner is rounded.
     assert!(last_stage_row.contains('╰'), "{screen}");
@@ -276,8 +276,9 @@ fn stage_at_120x40_has_no_sidebar_and_no_main_area() {
     let screen = draw_with(&mut app, &playing(), 120, 40);
     assert!(!screen.contains("Library"), "{screen}");
     assert!(!screen.contains("znicz"), "{screen}");
-    let title = column_of(&screen, 1, "Now playing").expect("the Stage title");
-    assert!(title >= 1, "{screen}");
+    // The title is in the top edge, row 0: the corner, one dash, a space, then the text.
+    let title = column_of(&screen, 0, "Now playing").expect("the Stage title in the top edge");
+    assert_eq!(title, 3, "{screen}");
 }
 
 #[test]
@@ -287,9 +288,10 @@ fn stage_with_the_queue_shows_it_in_the_right_part() {
     press(&mut app, ']');
     let state = queued_and_playing(&mut app, &["q1", "q2", "q3", "q4"]);
     let screen = draw_with(&mut app, &state, 120, 40);
-    let queue = column_of(&screen, 1, "Queue · 4").expect("the queue title in row 1");
+    let queue = column_of(&screen, 0, "Queue · 4").expect("the queue title in the top edge");
     assert!(queue >= 81, "the queue is in the right part, at {queue}");
-    let details = column_of(&screen, 2, "Sour Times").expect("the Stage title");
+    // The body starts under the top edge, so the details are on row 1.
+    let details = column_of(&screen, 1, "Sour Times").expect("the Stage details");
     assert!(details < 80, "the Stage details stay left, at {details}");
 }
 

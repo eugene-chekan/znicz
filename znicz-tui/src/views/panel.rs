@@ -2,6 +2,7 @@
 //! under a `Queue · N · total` divider.
 
 use ratatui::Frame;
+use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::widgets::Paragraph;
 use znicz_core::PlayerState;
@@ -41,17 +42,25 @@ pub fn render(
     let (Some(title_row), Some(queue_rect)) = (layout.panel_title, layout.panel_queue) else {
         return;
     };
-    render_queue_column(frame, title_row, queue_rect, app, state);
+    render_queue_column(
+        frame,
+        title_row,
+        chrome::joined_divider_title,
+        queue_rect,
+        app,
+        state,
+    );
     draw_message(frame, queue_rect, app);
 }
 
-/// The queue column: its `Queue · N · total` divider on `title_row`, then the queue's rows
-/// in `queue_rect`. Spotify mode shows Spotify's queue as `Queue · N` (no total: its rows
-/// are only counted, never summed per frame). Shared by the wide Browse panel and the
-/// Stage queue column.
+/// The queue column: its `Queue · N · total` title drawn by `draw_title` on `title_row`, then
+/// the queue's rows in `queue_rect`. Spotify mode shows Spotify's queue as `Queue · N` (no
+/// total: its rows are only counted, never summed per frame). The wide Browse panel draws
+/// the title in its own divider row, and Stage's queue column in the top edge.
 pub(crate) fn render_queue_column(
     frame: &mut Frame,
     title_row: Rect,
+    draw_title: fn(&mut Buffer, Rect, &str, bool),
     queue_rect: Rect,
     app: &mut App,
     state: &PlayerState,
@@ -59,13 +68,13 @@ pub(crate) fn render_queue_column(
     let focused = app.focus == Focus::Queue;
     if app.in_spotify_mode() {
         let title = spotify_queue_title(app);
-        chrome::divider_title(frame.buffer_mut(), title_row, &title, focused);
+        draw_title(frame.buffer_mut(), title_row, &title, focused);
         spotify::render_queue_rows(frame, queue_rect, app);
         return;
     }
     let stats = app.queue_stats(state);
     let title = queue_title(state.queue.len(), &stats);
-    chrome::divider_title(frame.buffer_mut(), title_row, &title, focused);
+    draw_title(frame.buffer_mut(), title_row, &title, focused);
     app.queue_title_slot =
         queue::title_slot(&stats, state.queue.len(), usize::from(queue_rect.width));
     app.clamp_queue_pan(state);

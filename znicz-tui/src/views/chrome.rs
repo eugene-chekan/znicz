@@ -160,6 +160,29 @@ pub fn edge_divider_title(buf: &mut Buffer, row: Rect, title: &str, focused: boo
     divider_title_within(buf, row, title, focused, 0, theme::border_active());
 }
 
+/// A divider row that joins the frame: `row` starts on the column's left divider, which
+/// becomes `├`, and its last cell is the frame's right border, which becomes `┤`. The title
+/// sits after one `─`, as in `divider_title`.
+pub fn joined_divider_title(buf: &mut Buffer, row: Rect, title: &str, focused: bool) {
+    if row.width < 2 || row.height == 0 {
+        return;
+    }
+    let inner = Rect {
+        x: row.x + 1,
+        width: row.width - 1,
+        ..row
+    };
+    divider_title_within(buf, inner, title, focused, 0, pane_line(focused));
+    let style = theme::border_active();
+    let chrome = Chrome::default();
+    let left = junction_glyph(&chrome, true, true, false, true);
+    buf.set_string(row.x, row.y, left, style);
+    if row.right() < buf.area.right() {
+        let right = junction_glyph(&chrome, true, true, true, false);
+        buf.set_string(row.right(), row.y, right, style);
+    }
+}
+
 /// Draws a pane header on the first row of `area` and returns the body below it.
 pub fn pane(buf: &mut Buffer, area: Rect, title: &str, focused: bool, right: Option<&str>) -> Rect {
     pane_with_line(buf, area, title, focused, right, pane_line(focused))

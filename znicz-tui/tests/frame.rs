@@ -488,6 +488,83 @@ fn the_sidebar_leaves_a_blank_cell_after_the_border_and_before_the_divider() {
     assert_eq!(buf[(19, row)].symbol(), "│", "{:?}", row_text(&buf, row));
 }
 
+#[test]
+fn the_wide_panel_is_named_in_the_top_edge_over_its_column() {
+    let mut app = library_app();
+    let buf = draw(&mut app, 120, 40);
+    let title = column_of(&buf, 0, "Now playing").expect("Now playing in the top edge");
+    assert!(title >= 81, "over the panel's column, at {title}");
+    assert_eq!(
+        buf[(80, 0)].symbol(),
+        "┬",
+        "the panel's divider joins the edge"
+    );
+    assert_eq!(buf[(119, 0)].symbol(), "╮");
+}
+
+#[test]
+fn the_panel_queue_divider_row_joins_the_panel_divider_and_the_frame_border() {
+    let mut app = library_app();
+    let state = queued_and_playing(&mut app, &["q1", "q2", "q3", "q4"], "So What");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    let row = (0..40)
+        .find(|&y| column_of(&buf, y, "Queue · 4").is_some_and(|x| x >= 81))
+        .expect("the queue divider row");
+    assert_eq!(buf[(80, row)].symbol(), "├", "{:?}", row_text(&buf, row));
+    assert_eq!(buf[(119, row)].symbol(), "┤", "{:?}", row_text(&buf, row));
+    assert_eq!(buf[(81, row)].symbol(), "─", "one dash, then the title");
+}
+
+#[test]
+fn the_panel_text_keeps_a_blank_cell_after_its_divider() {
+    let mut app = library_app();
+    let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    let row = (0..40)
+        .find(|&y| column_of(&buf, y, "So What").is_some_and(|x| x >= 81))
+        .expect("the panel's title row");
+    assert_eq!(buf[(80, row)].symbol(), "│", "the divider");
+    assert_eq!(buf[(81, row)].symbol(), " ", "{:?}", row_text(&buf, row));
+    // The playing marker takes the column after the blank, and the title follows it.
+    assert_eq!(buf[(82, row)].symbol(), "▶", "{:?}", row_text(&buf, row));
+    assert_eq!(column_of(&buf, row, "So What"), Some(84));
+}
+
+#[test]
+fn stage_names_itself_in_the_top_edge_and_its_body_starts_below_it() {
+    let mut app = library_app();
+    app.view = View::Stage;
+    let buf = draw(&mut app, 120, 40);
+    assert!(
+        row_text(&buf, 0).starts_with("╭─ Now playing ─"),
+        "{:?}",
+        row_text(&buf, 0)
+    );
+    assert_eq!(buf[(0, 1)].symbol(), "│", "the body starts under the edge");
+}
+
+#[test]
+fn stage_with_the_queue_titles_the_column_in_the_top_edge_after_a_junction() {
+    let mut app = library_app();
+    app.view = View::Stage;
+    app.queue_open = true;
+    app.focus = Focus::Queue;
+    let state = queued_and_playing(&mut app, &["q1", "q2", "q3", "q4"], "So What");
+    let buf = draw_state(&mut app, &state, 120, 40);
+    assert_eq!(buf[(80, 0)].symbol(), "┬", "the junction in the top edge");
+    let queue = column_of(&buf, 0, "Queue · 4").expect("the queue title in the top edge");
+    assert!(queue >= 81, "over the column, at {queue}");
+    assert!(
+        column_of(&buf, 1, "q1").is_some_and(|x| x >= 82),
+        "the queue rows start under the edge: {:?}",
+        row_text(&buf, 1)
+    );
+    assert!(
+        !all_text(&buf).contains("─ Queue · 4 ─") || row_text(&buf, 0).contains("Queue · 4"),
+        "one title, in the edge"
+    );
+}
+
 /// The panel's signal row: the row under the now-playing text that shows the file's format.
 fn panel_signal_row(buf: &Buffer) -> String {
     (0..buf.area.height)
@@ -538,9 +615,10 @@ fn the_wide_panel_signal_row_keeps_the_resampled_badge() {
     );
 }
 
-/// The wide panel's cover rows: the cover is square at the panel's inner width, 10x20 cells.
+/// The wide panel's cover rows: the cover is square at the panel's text width (37 columns),
+/// 10x20 cells, so 18 rows of 20 px are 36 cells of 10 px wide.
 fn panel_cover_rows_at_120x40() -> u16 {
-    znicz_tui::layout::panel_cover_rows(38, 38, 10, 20)
+    znicz_tui::layout::panel_cover_rows(37, 38, 10, 20)
 }
 
 /// Whether a cell has anything drawn in it: a symbol other than blank, or a background.
@@ -556,7 +634,7 @@ fn the_wide_browse_panel_draws_the_cover_when_show_cover_is_on() {
     let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");
     let buf = draw_state(&mut app, &state, 120, 40);
     let rows = panel_cover_rows_at_120x40();
-    assert_eq!(rows, 19, "half the 38-row body, the square at 38 columns");
+    assert_eq!(rows, 18, "the square at the 37 text columns");
     // The cover fills the panel's top rows, so the text starts below it.
     let title_row = 1 + rows;
     assert!(
@@ -568,9 +646,10 @@ fn the_wide_browse_panel_draws_the_cover_when_show_cover_is_on() {
         .flat_map(|y| (81..119).map(move |x| (x, y)))
         .filter(|&(x, y)| painted(&buf, x, y))
         .count();
+    // Two cells wide per row at 10x20 cells: 36 columns of the 37-column text width.
     assert_eq!(
         painted_cover,
-        (rows as usize) * 38,
+        (rows as usize) * 36,
         "every cell of the square cover is painted"
     );
 }

@@ -66,7 +66,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     let cover_rows = if panel_shows_cover {
         let (font_w, font_h) = stage::cover_font(app);
         crate::layout::panel_cover_rows(
-            (crate::layout::PANEL_WIDTH - 1).max(1),
+            crate::layout::PANEL_TEXT_WIDTH,
             area.height.saturating_sub(2),
             font_w,
             font_h,
@@ -141,8 +141,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     let cover_on_screen: bool;
     let main_title = if stage {
         // Stage keeps the cover it showed before a queue or a modal covered it.
-        let stage_cover =
-            stage::stage_layout_for(stage::stage_body(list), app, app.shown_tui()).cover;
+        let stage_cover = stage::stage_layout_for(list, app, app.shown_tui()).cover;
         // The queue covers the cover only as a narrow drawer; the wide column sits beside it.
         let queue_rect = if layout.shape == crate::layout::FrameShape::Narrow {
             match crate::layout::drawer(list, app.queue_open) {
@@ -158,10 +157,28 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             || queue_rect.is_some_and(|rect| stage_cover.is_some_and(|c| c.intersects(rect)));
         app.stage_frozen = frozen_after(covered, app.stage_frozen, app.tui);
         cover_on_screen = stage_cover.is_some();
+        // Stage's title is in the top edge over its columns, with the queue's after the junction.
+        let focused = !(app.queue_open && app.focus == crate::app::Focus::Queue);
+        stage::draw_title(
+            frame.buffer_mut(),
+            Rect {
+                y: layout.top_edge.y,
+                height: layout.top_edge.height,
+                ..list
+            },
+            focused,
+        );
         let model = stage::model_for(app, state);
         stage::render(frame, list, app, &model);
         if let (Some(title_row), Some(queue_rect)) = (layout.panel_title, layout.panel_queue) {
-            panel::render_queue_column(frame, title_row, queue_rect, app, state);
+            panel::render_queue_column(
+                frame,
+                title_row,
+                chrome::edge_divider_title,
+                queue_rect,
+                app,
+                state,
+            );
         }
         if let Some(message_row) = layout.message_row {
             // The queue column's divider runs through the message row, so the text stops short of it.
@@ -212,6 +229,20 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         if layout.shape == crate::layout::FrameShape::Wide {
             let cover = panel_cover_rect.map(|rect| (rect, panel_key.as_ref()));
             panel::render(frame, &layout, app, state, cover);
+            // The panel's own title sits in the top edge, over its columns.
+            if let Some(panel) = layout.panel {
+                chrome::edge_divider_title(
+                    frame.buffer_mut(),
+                    Rect {
+                        x: panel.x + 1,
+                        y: layout.top_edge.y,
+                        width: panel.width - 1,
+                        height: layout.top_edge.height,
+                    },
+                    "Now playing",
+                    false,
+                );
+            }
         }
         Some(title)
     };

@@ -64,8 +64,10 @@ pub fn cover_width(cover_rows: u16, font_w: u16, font_h: u16, area_width: u16) -
 pub const SIDEBAR_MIN_WIDTH: u16 = 70;
 /// Sidebar width, including its right divider.
 pub const SIDEBAR_WIDTH: u16 = 19;
-/// Now-playing panel width, including its left divider (inner width 38).
+/// Now-playing panel width, including its left divider.
 pub const PANEL_WIDTH: u16 = 39;
+/// The panel's text width: its divider, one blank cell, then the text to the frame's border.
+pub const PANEL_TEXT_WIDTH: u16 = PANEL_WIDTH - 2;
 /// Frame width where the wide shape starts: the main area holds the three-column library.
 pub const WIDE_MIN_WIDTH: u16 = 2 + SIDEBAR_WIDTH + MIN_COLUMNS_STRIP as u16 + PANEL_WIDTH;
 /// Now-playing text rows under the cover.
@@ -172,18 +174,13 @@ pub fn frame_layout(area: Rect, input: FrameInput) -> FrameLayout {
             message_h,
         ));
         if shape == FrameShape::Wide && input.queue_open {
-            // Wide is at least 120 columns, so the panel always fits.
+            // Wide is at least 120 columns, so the panel always fits. Its title is in the
+            // top edge, after the junction where the column's divider meets it.
             let panel_x = body.right().saturating_sub(PANEL_WIDTH).max(body.x);
-            let title_h = stage_h.min(1);
             layout.stage = Some(Rect::new(body.x, body.y, panel_x - body.x, stage_h));
             layout.panel = Some(Rect::new(panel_x, body.y, PANEL_WIDTH, stage_h));
-            layout.panel_title = Some(Rect::new(panel_x + 1, body.y, PANEL_WIDTH - 1, title_h));
-            layout.panel_queue = Some(Rect::new(
-                panel_x + 1,
-                body.y + title_h,
-                PANEL_WIDTH - 1,
-                stage_h - title_h,
-            ));
+            layout.panel_title = Some(Rect::new(panel_x + 1, area.y, PANEL_WIDTH - 1, edge_h));
+            layout.panel_queue = Some(Rect::new(panel_x + 2, body.y, PANEL_TEXT_WIDTH, stage_h));
         } else {
             layout.stage = Some(Rect::new(body.x, body.y, body.width, stage_h));
         }
@@ -198,24 +195,21 @@ pub fn frame_layout(area: Rect, input: FrameInput) -> FrameLayout {
         layout.main = Rect::new(main_x, body.y, panel_x.saturating_sub(main_x), body.height);
         layout.panel = Some(Rect::new(panel_x, body.y, PANEL_WIDTH, body.height));
 
-        let inner_x = panel_x + 1;
+        // The text sits one blank cell right of the divider, as the sidebar's does.
+        let inner_x = panel_x + 2;
         let text_h = input
             .cover_rows
             .saturating_add(PANEL_TEXT_ROWS)
             .min(body.height.saturating_sub(2));
         let rest = body.height - text_h;
         let title_h = rest.min(1);
-        layout.panel_now_playing = Some(Rect::new(inner_x, body.y, PANEL_WIDTH - 1, text_h));
-        layout.panel_title = Some(Rect::new(
-            inner_x,
-            body.y + text_h,
-            PANEL_WIDTH - 1,
-            title_h,
-        ));
+        layout.panel_now_playing = Some(Rect::new(inner_x, body.y, PANEL_TEXT_WIDTH, text_h));
+        // The divider row keeps the panel's column: it joins the divider on its left.
+        layout.panel_title = Some(Rect::new(panel_x, body.y + text_h, PANEL_WIDTH, title_h));
         layout.panel_queue = Some(Rect::new(
             inner_x,
             body.y + text_h + title_h,
-            PANEL_WIDTH - 1,
+            PANEL_TEXT_WIDTH,
             rest - title_h,
         ));
         return layout;
@@ -694,9 +688,10 @@ mod tests {
         assert_eq!(l.main, Rect::new(20, 1, 60, 38));
         assert!(columns_usable(usize::from(l.main.width)));
         assert_eq!(l.panel, Some(Rect::new(80, 1, 39, 38)));
-        assert_eq!(l.panel_now_playing, Some(Rect::new(81, 1, 38, 5)));
-        assert_eq!(l.panel_title, Some(Rect::new(81, 6, 38, 1)));
-        assert_eq!(l.panel_queue, Some(Rect::new(81, 7, 38, 32)));
+        // The text is one blank cell right of the divider; the divider row keeps the column.
+        assert_eq!(l.panel_now_playing, Some(Rect::new(82, 1, 37, 5)));
+        assert_eq!(l.panel_title, Some(Rect::new(80, 6, 39, 1)));
+        assert_eq!(l.panel_queue, Some(Rect::new(82, 7, 37, 32)));
         assert_eq!(l.bar, None);
         assert_eq!(l.bottom_edge, Rect::new(0, 39, 120, 1));
     }
@@ -707,7 +702,7 @@ mod tests {
         assert_eq!(l.sidebar, Some(Rect::new(1, 1, 19, 58)));
         assert_eq!(l.main, Rect::new(20, 1, 140, 58));
         assert_eq!(l.panel, Some(Rect::new(160, 1, 39, 58)));
-        assert_eq!(l.panel_queue, Some(Rect::new(161, 7, 38, 52)));
+        assert_eq!(l.panel_queue, Some(Rect::new(162, 7, 37, 52)));
     }
 
     #[test]
@@ -746,8 +741,9 @@ mod tests {
         let l = frame_layout(Rect::new(0, 0, 120, 40), STAGE_QUEUE);
         assert_eq!(l.stage, Some(Rect::new(1, 1, 79, 37)));
         assert_eq!(l.panel, Some(Rect::new(80, 1, 39, 37)));
-        assert_eq!(l.panel_title, Some(Rect::new(81, 1, 38, 1)));
-        assert_eq!(l.panel_queue, Some(Rect::new(81, 2, 38, 36)));
+        // The title is in the top edge (row 0), the queue takes every body row.
+        assert_eq!(l.panel_title, Some(Rect::new(81, 0, 38, 1)));
+        assert_eq!(l.panel_queue, Some(Rect::new(82, 1, 37, 37)));
     }
 
     #[test]
