@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.22.0 - 2026-12-15
+
+- Internal: the keys come from one table, which drives key handling, the
+  footer hints and the help screen. No new keys; the hints and the help are
+  unchanged.
+- Modified keys match exactly. Alt with a letter, and Shift or Alt with PageUp,
+  PageDown, Home or End, no longer acts as the plain key. A modified key now
+  either does what the plain key does or nothing. Shift is still ignored for
+  letters, and plain keys behave as before.
+  - Queue: Alt-d, Alt-Enter, Shift-Del and Shift-Enter do nothing.
+  - Settings: Alt with a letter, Alt-Space and Alt-Enter do nothing. Shift and
+    Alt with ←/→ still change a value or switch tabs.
+  - Help and the update notice: Ctrl-Alt-d and Ctrl-Alt-u do not page. In the
+    help filter, Ctrl-Enter is typed text.
+  - Station form: Ctrl or Alt with Tab, ↑, ↓, Enter or Esc does nothing.
+    Shift-Tab still moves back a field.
+  - Spotify mode: Shift or Alt with ↑, ↓, Enter, g, G, Home, End, PageUp or
+    PageDown does nothing in the browser and the device list. Alt-h, Alt-l and
+    Alt-r do nothing in the browser. Shift or Alt with Enter or Esc does nothing
+    in the search box. Shift-←/→ still seek 30s.
+- Keys no longer act on a list hidden behind a popup. With the queue focused
+  and the Radio or Playlists popup open, C, o and Del do not touch the hidden
+  queue. In the Spotify device list, Ctrl-d and Ctrl-u do not page the library
+  behind it.
+
 ## 0.21.0 - 2026-11-30
 
 - Playlist view: `o` on a saved playlist in the `P` overlay opens its rows.

@@ -899,6 +899,32 @@ pub const TABLE: &[Entry] = &[
     ent(NAV_HELP, ch('g'), Action::First, None, row(NAV_G, "g / G", "first / last row")),
 ];
 
+/// Today's intentional clashes. Step 4 of the TUI redesign empties this list.
+///
+/// A `(context, key)` pair here is allowed to have more than one action in that
+/// context, or to mean something other than the shared action of its key. Every
+/// entry needs a comment saying why its two meanings agree or never meet.
+pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[
+    // Settings: Space and ←/→ change the value or switch the tab; playback is not bound here.
+    (Context::Settings, KeyCode::Char(' ')),
+    (Context::Settings, KeyCode::Left),
+    (Context::Settings, KeyCode::Right),
+    // Settings tab bar: ←/→ switch tabs and Space changes a value; playback is not bound here.
+    (Context::SettingsTabs, KeyCode::Char(' ')),
+    (Context::SettingsTabs, KeyCode::Left),
+    (Context::SettingsTabs, KeyCode::Right),
+    // Playlists overlay: `n` is new and `e` is rename; Next and Repeat are not bound there.
+    (Context::Playlists, KeyCode::Char('n')),
+    (Context::Playlists, KeyCode::Char('e')),
+    // Radio overlay: `n` is new and `e` is edit; Next and Repeat are not bound there.
+    (Context::Radio, KeyCode::Char('n')),
+    (Context::Radio, KeyCode::Char('e')),
+    // Spotify browser, stage and queue: `s` is refused with a toast (Space pauses); Stop is not bound in Spotify.
+    (Context::SpotifyBrowse, KeyCode::Char('s')),
+    (Context::SpotifyStage, KeyCode::Char('s')),
+    (Context::SpotifyQueue, KeyCode::Char('s')),
+];
+
 /// The action a key sends in a context, from the first table entry that
 /// matches. SHIFT is ignored for `KeyCode::Char` on both sides, since terminals
 /// send `G` with or without it. Every other key must match exactly.
@@ -2076,6 +2102,125 @@ mod tests {
         for c in [Context::SpotifyStage, Context::SpotifyQueue] {
             assert_eq!(action_for(c, press(KeyCode::Char('r'))), None, "{c:?}");
             assert_eq!(action_for(c, press(KeyCode::Char('/'))), None, "{c:?}");
+        }
+    }
+
+    /// Keys whose meaning is the same wherever they are bound: the playback keys.
+    const SHARED_KEYS: &[(KeyEvent, Action)] = &[
+        (ch(' '), Action::PlayPause),
+        (ch('s'), Action::Stop),
+        (ch('n'), Action::NextTrack),
+        (ch('p'), Action::PreviousTrack),
+        (key(KeyCode::Left), Action::SeekBackward5),
+        (key(KeyCode::Right), Action::SeekForward5),
+        (
+            with(KeyCode::Left, KeyModifiers::SHIFT),
+            Action::SeekBackward30,
+        ),
+        (
+            with(KeyCode::Right, KeyModifiers::SHIFT),
+            Action::SeekForward30,
+        ),
+        (ch('+'), Action::VolumeUp),
+        (ch('-'), Action::VolumeDown),
+        (ch('m'), Action::Mute),
+        (ch('e'), Action::CycleRepeat),
+        (ch('z'), Action::ToggleShuffle),
+    ];
+
+    /// The distinct actions the table gives `key` in `c`, in table order.
+    fn actions_in(c: Context, key: KeyEvent) -> Vec<Action> {
+        let mut found = Vec::new();
+        for e in TABLE
+            .iter()
+            .filter(|e| e.contexts.contains(&c) && same_key(e.key, key))
+        {
+            if !found.contains(&e.action) {
+                found.push(e.action);
+            }
+        }
+        found
+    }
+
+    /// Keys with two actions in one context: (context, key code, description).
+    fn two_action_clashes() -> Vec<(Context, KeyCode, String)> {
+        let mut clashes = Vec::new();
+        for &c in KEY_CONTEXTS {
+            for e in TABLE.iter().filter(|e| e.contexts.contains(&c)) {
+                let actions = actions_in(c, e.key);
+                if actions.len() > 1 {
+                    clashes.push((
+                        c,
+                        e.key.code,
+                        format!("{c:?}: {:?} is {actions:?}", e.key.code),
+                    ));
+                }
+            }
+        }
+        clashes
+    }
+
+    /// Entries that bind a shared key to another action than its shared one.
+    fn shared_key_clashes() -> Vec<(Context, KeyCode, String)> {
+        let mut clashes = Vec::new();
+        for &c in KEY_CONTEXTS {
+            for e in TABLE.iter().filter(|e| e.contexts.contains(&c)) {
+                for &(shared, want) in SHARED_KEYS {
+                    if same_key(e.key, shared) && e.action != want {
+                        clashes.push((
+                            c,
+                            e.key.code,
+                            format!(
+                                "{c:?}: {:?} is {:?}, its shared action is {want:?}",
+                                e.key.code, e.action
+                            ),
+                        ));
+                    }
+                }
+            }
+        }
+        clashes
+    }
+
+    #[test]
+    fn no_key_has_two_actions_in_one_context() {
+        let failures: Vec<String> = two_action_clashes()
+            .into_iter()
+            .filter(|(c, code, _)| !CLASH_ALLOW_LIST.contains(&(*c, *code)))
+            .map(|(_, _, msg)| msg)
+            .collect();
+        assert!(
+            failures.is_empty(),
+            "two actions for one key:\n{}",
+            failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn a_shared_key_means_its_shared_action_everywhere_it_is_bound() {
+        let failures: Vec<String> = shared_key_clashes()
+            .into_iter()
+            .filter(|(c, code, _)| !CLASH_ALLOW_LIST.contains(&(*c, *code)))
+            .map(|(_, _, msg)| msg)
+            .collect();
+        assert!(
+            failures.is_empty(),
+            "shared key with another meaning:\n{}",
+            failures.join("\n")
+        );
+    }
+
+    #[test]
+    fn shared_keys_appear_in_the_allow_list_only_when_they_clash() {
+        let clashes: Vec<(Context, KeyCode, String)> = two_action_clashes()
+            .into_iter()
+            .chain(shared_key_clashes())
+            .collect();
+        for &(c, code) in CLASH_ALLOW_LIST {
+            assert!(
+                clashes.iter().any(|(cc, cd, _)| *cc == c && *cd == code),
+                "{c:?} {code:?} is allow-listed but does not clash"
+            );
         }
     }
 }
