@@ -72,16 +72,16 @@ at most three columns, and the shape depends on the width (`layout::shape_for`,
 
 ```
 Wide, 120 columns or more
-╭ znicz ───┬ Library ─────────────────────────┬──────────────────────────────╮
-│ Library 0│ artists · albums · tracks        │ ▶ In My Time of Dying        │
-│ Playlists│                                  │   Led Zeppelin — Physical…   │
-│ Radio    │                                  │ ━━━━━━╾──────── 3:32 / 11:04 │
-│ Spotify  │                                  │ ◢ ████▎▁  70%  repeat  shuf  │
-│──────────│                                  │ FLAC 96 kHz → … ● bit perfect│
-│ Devices  │                                  │─ Queue · 4 · 33:43 ──────────│
-│ Messages │                                  │ 1   Kashmir          8:28    │
-│ Settings │                                  │ 2 ▶ In My Time of Dying 11:04│
-╰──────────┴──────────────────────────────────┴──────────────────────────────╯
+╭─ znicz ────────────┬─ Library ───────────────────────┬─ Now playing ────────────────────────╮
+│ Library        0   │ artists · albums · tracks       │ ▶ In My Time of Dying                │
+│ Playlists      0   │                                 │ ━━━━━━╾──────── 3:32 / 11:04         │
+│ Radio          0   │                                 │ ◢ ████▎▁  70%  repeat  shuf          │
+│ Spotify            │                                 │ FLAC 96 kHz → 96 kHz  ● bit perfect  │
+├────────────────────┤                                 │                                      │
+│                    │                                 ├─ Queue · 4 · 33:43 ──────────────────┤
+│ Devices            │                                 │ 1   Kashmir            8:28          │
+│ Settings           │                                 │ 2 ▶ In My Time of Dying              │
+╰────────────────────┴─────────────────────────────────┴──────────────────────────────────────╯
  ] hints …                                                  ? more · v0.23.0
 
 Narrow, under 120 columns (80 × 24 shown)
@@ -102,13 +102,18 @@ The diagrams are schematic: the real rects come from `layout::frame_layout`, and
 
 - **Sidebar**: 19 columns with its right divider (`SIDEBAR_WIDTH`).
 - **Main area**: the library, between the sidebar and the panel.
-- **Now-playing panel**: 39 columns with its left divider (`PANEL_WIDTH`, 38
-  inside), the full height of the frame. Its top rows are the now-playing block:
-  the cover (when `show_cover` is on and the view is Browse; see below), then
-  five text rows (`PANEL_TEXT_ROWS`): title, artist · album, seek and times,
-  volume and toggles, and the signal path. Under them is the divider
-  `Queue · N · total` (`Queue · N` in Spotify mode), then the rows of the whole
-  queue down to the bottom edge.
+- **Now-playing panel**: 39 columns with its left divider (`PANEL_WIDTH`), the
+  full height of the frame. Its title, `─ Now playing ─`, is in the top edge over
+  its column, after a `┬` junction. Its text sits one blank cell right of the
+  divider, in 37 columns (`PANEL_TEXT_WIDTH`) up to the frame's border. Its top
+  rows are the now-playing block: the cover (when `show_cover` is on and the view
+  is Browse; see below), then five text rows (`PANEL_TEXT_ROWS`): title, artist ·
+  album, seek and times, volume and toggles, and the signal path. The signal path
+  always keeps its path badge (`● bit perfect` or `▲ resampled`); the signal before
+  it is cut to the room left. Under them is the divider `Queue · N · total`
+  (`Queue · N` in Spotify mode), joined to the panel's divider with `├` and to the
+  frame's border with `┤`, then the rows of the whole queue down to the bottom
+  edge.
 - **No bar.** The panel holds what the bar holds in the narrow shape. Messages
   show at the bottom right of the panel's queue rows, over the rows they leave.
 
@@ -124,7 +129,7 @@ The diagrams are schematic: the real rects come from `layout::frame_layout`, and
   columns or fewer. Opening it moves focus to the queue.
 
 **Cover in the panel.** In Browse, when `show_cover` is on, the wide panel draws
-the cover above its text. It is square, as many rows as its 38 inner columns
+the cover above its text. It is square, as many rows as its 37 text columns
 need at the terminal's cell ratio, capped at half the body height
 (`layout::panel_cover_rows`). Below the cover the text rows and the queue keep
 what is left, and the queue always keeps at least one row. With the cover off,
@@ -139,8 +144,11 @@ panel; `]` is the way in. Resizing from wide to narrow keeps the queue open only
 when it has focus.
 
 **Stage.** Stage uses the body; with the queue open in the wide shape the body's
-right 39 columns become the queue column and Stage takes the rest. The message
-row runs along the bottom of Stage, and stops short of the queue column.
+right 39 columns become the queue column and Stage takes the rest. Stage's
+`Now playing` title is in the top edge over its columns, and its body starts
+under that edge. With the queue open, the queue column's `Queue · N · total`
+title is in the top edge too, after a `┬` junction. The message row runs along
+the bottom of Stage, and stops short of the queue column.
 
 ### Responsive behaviour
 
@@ -167,14 +175,16 @@ All box drawing is in `views/chrome.rs`, the only module that knows the border
 characters. It has one style, rounded corners with thin lines, and it writes:
 
 - the frame's outer border and the junctions where a divider meets an edge or
-  another divider (`junction_glyph`);
+  another divider (`junction_glyph`), including the panel's queue divider, which
+  joins the panel's divider and the frame's border (`joined_divider_title`);
 - divider titles, `─ title ─`, as the panel's queue divider and the sidebar's
   edge title do (`divider_title`, `edge_divider_title`);
 - pane headers, on a pane's first row or on the frame's top edge (`pane`,
   `edge_pane`), with the accent when the pane has focus and the frame's own line
   when it sits on the edge;
-- popup boxes, with the title in the top edge, `X` at the top right and the
-  hints in the bottom edge (`popup`, and `views::draw_popup` for the close
+- popup boxes, with `─ title ─` in the top edge, `X` at the top right and the
+  hints in the bottom edge, one blank cell in from each corner, as the frame's
+  own titles and hints are (`popup`, and `views::draw_popup` for the close
   control);
 - the selection style: solid when the list has focus, grey otherwise
   (`selection_style`);
@@ -236,7 +246,8 @@ under it. Terminals that never send mouse events keep working from the keyboard.
   cover does nothing.
 
 In Spotify mode the browser's rows follow the same rule: a click moves the
-cursor there, and nothing plays or loads. See [Spotify mode](#spotify-mode-o).
+cursor there and takes focus from the wide panel's queue, and nothing plays or
+loads. See [Spotify mode](#spotify-mode-o).
 
 ## Keys, footer, and help
 
@@ -677,8 +688,9 @@ renderer erases the cells before drawing, so nothing old shows through. Kitty
 keeps the opaque fill because it does not erase the cells. `cover_protocol`
 applies here.
 
-Kitty and Sixel images bypass ratatui's cell diff, so when a modal or the narrow
-shape's queue drawer closes over the Stage, the next frame clears the terminal and redraws
+Kitty and Sixel images bypass ratatui's cell diff, so when a modal or the queue
+drawer closes over a cover (Stage's, or the wide panel's), the next frame clears
+the terminal and redraws
 everything in one synchronized update (`needs_full_redraw`); otherwise the
 closed overlay would stay painted over the image. A modal closing while the
 drawer stays open counts. Sixel and iTerm2 covers are re-sent from their encoded
@@ -712,11 +724,12 @@ layout is the same. The parts that differ:
 
 ### Marquee
 
-A now-playing title too long for its row (the bar's or the panel's title line,
-which includes artist — album, and the Stage title) holds 2 s, scrolls one
-column per 200 ms, holds 2 s at the end, then jumps back. The offset resets when
-the text or width changes and when the view switches. `[tui] marquee = false`
-keeps `…` truncation. Logic lives in `marquee.rs`.
+A now-playing title too long for its row (the bar's title line, which includes
+artist — album, and the Stage title) holds 2 s, scrolls one column per 200 ms,
+holds 2 s at the end, then jumps back. The offset resets when the text or width
+changes and when the view switches. `[tui] marquee = false` keeps `…` truncation.
+Logic lives in `marquee.rs`. The wide panel does not scroll: its title is cut
+with `…`, and its artist · album is on its own row, cut the same way.
 
 ### Playlists
 

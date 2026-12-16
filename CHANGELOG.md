@@ -19,7 +19,7 @@
   opens the queue as a column on its right, beside Stage.
 - Popups share one look: a rounded box inside the main area, with the title on
   its top edge, `X` at the top right and the hints below. The sidebar and the
-  bar stay visible while a popup is open. At 80 columns the popups use the main
+  bar stay visible in Browse while a popup is open. At 80 columns the popups use the main
   area, and the Settings tab bar fits it.
 - Spotify mode uses the same frame, with Spotify's queue in the panel or drawer.
   The queue is still read-only there.
