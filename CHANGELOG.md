@@ -18,8 +18,9 @@
   do nothing there, and opening a page closes the narrow queue drawer, which does
   not come back on Esc. The queue is reached from the Library for now. Keys
   otherwise unchanged.
-- Opening a page from Stage shows the page in Browse. Pressing `P`, `R`, `M` or
-  `S` in Spotify mode leaves Spotify mode.
+- Opening a page from Stage shows the page in Browse, and so does its own key
+  (`P`, `R`, `M` or `S`) while Stage covers it. Pressing `P`, `R`, `M` or `S` in
+  Spotify mode leaves Spotify mode and shows the page.
 - A page open under Stage or Spotify mode stays open but hidden: its keys and
   clicks do nothing, and it comes back when Stage closes or Spotify mode is left.
 - A sidebar click on Spotify keeps the open page, and leaving the mode returns to

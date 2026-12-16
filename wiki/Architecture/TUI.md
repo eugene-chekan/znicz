@@ -245,9 +245,12 @@ as the Library's does, and its hints are the bottom edge's:
 A long title is cut before the top right corner, and never covers it.
 
 **Opening and closing.** The page's key opens the page, and the same key closes
-it. Over a popup on the page, the key closes the popup and opens the page again:
-`S` over Settings' default output chooser returns to Settings. Opening a page
-(by key or from the sidebar):
+it when the page is shown with nothing over it. A page hidden under Stage or
+Spotify mode is not shown, so its key shows it again instead (see below). Over
+Settings' default output chooser, the key closes the chooser and opens the page
+again: `S` returns to Settings, and `,` opens Devices. Help, Update and the
+playlist picker take no page keys, so the key does nothing until they close.
+Opening a page (by key or from the sidebar):
 
 - replaces the page that was open, and closes every popup;
 - moves focus to the main area and closes the narrow queue drawer. The drawer
@@ -280,8 +283,9 @@ Help closes back to the page it was opened on.
 is hidden: its keys and clicks do nothing, and it comes back when Stage closes
 or Spotify mode is left.
 
-- Stage (`v` / `i`): a page is not shown there. Opening a page from Stage leaves
-  Stage and shows the page in Browse.
+- Stage (`v` / `i`): a page is not shown there. Opening a page from Stage, or
+  pressing the page's own key over the hidden page, leaves Stage and shows the
+  page in Browse.
 - Spotify mode (`O`): `P`, `R`, `M` and `S` open their page and leave the mode.
   `,` in the mode opens the Spotify device list, not the Devices page. A sidebar
   click on Spotify keeps the open page, so leaving the mode returns to it. Any
