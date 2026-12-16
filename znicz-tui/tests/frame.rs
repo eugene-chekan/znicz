@@ -794,7 +794,7 @@ fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
 }
 
 #[test]
-fn a_page_never_freezes_the_panel_cover() {
+fn the_panel_cover_stays_drawn_beside_a_page() {
     let mut app = library_app();
     app.tui.show_cover = true;
     let state = queued_and_playing(&mut app, &["q1", "q2"], "So What");

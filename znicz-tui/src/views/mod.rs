@@ -559,6 +559,30 @@ mod tests {
     }
 
     #[test]
+    fn a_page_never_freezes_the_panel_cover() {
+        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
+        let mut app = App::new(player);
+        app.tui.show_cover = true;
+        draw_at_120x40(&mut app);
+        assert!(app.cover_on_screen_last_frame, "the panel draws its cover");
+
+        app.open_page(Page::Radio);
+        draw_at_120x40(&mut app);
+        assert_eq!(
+            app.stage_frozen, None,
+            "a page never freezes the panel cover"
+        );
+
+        // Unfrozen means the cover setting applies on the very next frame, with the page open.
+        app.tui.show_cover = false;
+        draw_at_120x40(&mut app);
+        assert!(
+            !app.shown_tui().show_cover,
+            "a cover setting change shows while the page is open"
+        );
+    }
+
+    #[test]
     fn a_popup_over_the_stage_cover_freezes_it_until_it_closes() {
         let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
         let mut app = App::new(player);
