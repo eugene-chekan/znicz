@@ -72,31 +72,31 @@ fn station(name: &str) -> Station {
 }
 
 #[test]
-fn pressing_p_opens_the_playlists_page_and_pressing_it_again_returns_to_the_library() {
+fn two_opens_the_playlists_page_and_two_again_keeps_it_open() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     assert_eq!(app.page, Page::Playlists);
-    press_char(&mut app, 'P');
-    assert_eq!(app.page, Page::Library);
+    press_char(&mut app, '2');
+    assert_eq!(app.page, Page::Playlists, "a digit never closes its page");
     assert_eq!(app.modal, Modal::None);
 }
 
 #[test]
 fn pressing_r_on_the_playlists_page_switches_to_radio() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'P');
-    press_char(&mut app, 'R');
+    press_char(&mut app, '2');
+    press_char(&mut app, '3');
     assert_eq!(app.page, Page::Radio);
 }
 
 #[test]
 fn esc_returns_to_the_library_from_each_page() {
     for (key, page) in [
-        ('P', Page::Playlists),
-        ('R', Page::Radio),
-        (',', Page::Devices),
-        ('M', Page::Messages),
-        ('S', Page::Settings),
+        ('2', Page::Playlists),
+        ('3', Page::Radio),
+        ('5', Page::Devices),
+        ('6', Page::Messages),
+        ('7', Page::Settings),
     ] {
         let (mut app, _dir) = fixture();
         press_char(&mut app, key);
@@ -110,7 +110,7 @@ fn esc_returns_to_the_library_from_each_page() {
 #[test]
 fn esc_closes_a_radio_station_prompt_first_and_keeps_the_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     assert!(matches!(app.radio_prompt, Some(RadioPrompt::Form { .. })));
     press(&mut app, KeyCode::Esc);
@@ -125,7 +125,7 @@ fn opening_a_page_moves_focus_to_the_main_area() {
     press_char(&mut app, ']');
     assert!(app.queue_open);
     assert_eq!(app.focus, Focus::Queue);
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     assert_eq!(app.focus, Focus::Library);
     assert!(!app.queue_open);
     assert_eq!(app.page, Page::Radio);
@@ -136,7 +136,7 @@ fn opening_a_page_from_stage_shows_it_in_browse() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     assert_eq!(app.view, View::Browse);
     assert_eq!(app.page, Page::Playlists);
 }
@@ -149,12 +149,11 @@ fn a_page_keeps_its_cursor_across_visits() {
         &[station("one"), station("two"), station("three")],
     )
     .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     app.station_cursor.set(2, 3);
-    press_char(&mut app, 'P');
-    press_char(&mut app, 'P');
+    press_char(&mut app, '1');
     assert_eq!(app.page, Page::Library);
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     assert_eq!(app.station_cursor.selected(3), Some(2));
 }
 
@@ -164,12 +163,12 @@ fn opening_messages_puts_the_cursor_on_the_newest_row_as_today() {
     for i in 0..3 {
         app.toasts.info(format!("m{i}"));
     }
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     press_char(&mut app, 'j');
     press_char(&mut app, 'j');
     assert_eq!(app.message_cursor.selected(3), Some(2));
     press(&mut app, KeyCode::Esc);
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     assert_eq!(app.message_cursor.selected(3), Some(0));
 }
 
@@ -197,7 +196,7 @@ fn column_of(row: &str, text: &str) -> Option<usize> {
 #[test]
 fn the_messages_page_has_no_popup_box_and_its_title_in_the_top_edge() {
     let mut app = new_app();
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     let buf = draw_buffer(&mut app, 120, 40);
     let column = column_of(&row_text(&buf, 0), "Messages").expect("the top edge names the page");
     assert!(
@@ -211,7 +210,7 @@ fn the_messages_page_has_no_popup_box_and_its_title_in_the_top_edge() {
 #[test]
 fn the_messages_page_hints_stay_in_the_bottom_edge() {
     let mut app = new_app();
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     let buf = draw_buffer(&mut app, 120, 40);
     assert!(
         row_text(&buf, 39).contains("Esc close"),
@@ -232,7 +231,7 @@ fn opening_messages_marks_them_read_and_the_sidebar_count_clears() {
             .and_then(|(_, _, count)| count)
     };
     assert_eq!(messages_count(&app).as_deref(), Some("1"));
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     assert!(app.toasts.unread_alerts().is_none());
     assert_eq!(messages_count(&app), None);
 }
@@ -241,7 +240,7 @@ fn opening_messages_marks_them_read_and_the_sidebar_count_clears() {
 fn the_devices_page_is_a_page_not_a_popup() {
     let mut app = new_app();
     draw_buffer(&mut app, 120, 40);
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     draw_buffer(&mut app, 120, 40);
     assert_eq!(app.page, Page::Devices);
     assert_eq!(app.modal, Modal::None);
@@ -262,28 +261,28 @@ fn write_playlist(app: &App, name: &str) {
 fn every_page_draws_at_tiny_sizes() {
     type Open = fn(&mut App);
     let scenarios: [(&str, Open); 9] = [
-        ("messages", |app| press_char(app, 'M')),
-        ("devices", |app| press_char(app, ',')),
-        ("playlists", |app| press_char(app, 'P')),
+        ("messages", |app| press_char(app, '6')),
+        ("devices", |app| press_char(app, '5')),
+        ("playlists", |app| press_char(app, '2')),
         ("playlist view", |app| {
-            press_char(app, 'P');
+            press_char(app, '2');
             press_char(app, 'o');
         }),
         ("save prompt", |app| {
-            press_char(app, 'P');
+            press_char(app, '2');
             press_char(app, 'n');
         }),
         ("rename prompt", |app| {
-            press_char(app, 'P');
+            press_char(app, '2');
             press_char(app, 'e');
         }),
-        ("radio", |app| press_char(app, 'R')),
+        ("radio", |app| press_char(app, '3')),
         ("station form", |app| {
-            press_char(app, 'R');
+            press_char(app, '3');
             press_char(app, 'n');
         }),
         ("copy prompt", |app| {
-            press_char(app, 'R');
+            press_char(app, '3');
             press_char(app, 'c');
         }),
     ];
@@ -323,7 +322,7 @@ fn every_page_draws_at_tiny_sizes() {
 fn the_playlists_page_title_is_the_breadcrumb() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, "evening");
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     let buf = draw_buffer(&mut app, 120, 40);
     let top = row_text(&buf, 0);
     let column = column_of(&top, "Playlists").expect("the top edge names the page");
@@ -341,7 +340,7 @@ fn the_playlists_page_title_is_the_breadcrumb() {
 fn an_open_playlist_breadcrumb_reads_playlists_then_the_name() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, "evening");
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'o');
     let buf = draw_buffer(&mut app, 120, 40);
     assert!(
@@ -355,7 +354,7 @@ fn an_open_playlist_breadcrumb_reads_playlists_then_the_name() {
 fn a_long_breadcrumb_is_cut_before_the_top_right_corner() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, &"x".repeat(60));
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'o');
     let buf = draw_buffer(&mut app, 80, 24);
     let top = row_text(&buf, 0);
@@ -383,7 +382,7 @@ fn write_long_playlist(app: &App, name: &str, rows: usize) {
 fn a_long_playlist_scrolls_with_its_cursor_and_clicks_land_on_the_rows_drawn() {
     let (mut app, _dir) = fixture();
     write_long_playlist(&app, "long", 200);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'o');
     for _ in 0..150 {
         press(&mut app, KeyCode::Down);
@@ -410,7 +409,7 @@ fn a_long_playlist_scrolls_with_its_cursor_and_clicks_land_on_the_rows_drawn() {
 fn esc_on_an_open_playlist_returns_to_the_list_then_to_the_library() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, "evening");
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'o');
     press(&mut app, KeyCode::Esc);
     let buf = draw_buffer(&mut app, 120, 40);
@@ -432,7 +431,7 @@ fn the_save_prompt_is_a_popup_over_the_playlists_page() {
             znicz_core::QueueItem::file("/music/alpha.flac"),
         ]))
         .expect("queue add");
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     let buf = draw_buffer(&mut app, 120, 40);
     let popup = app.hits.overlay.expect("the prompt records its box");
@@ -449,7 +448,7 @@ fn the_save_prompt_is_a_popup_over_the_playlists_page() {
 fn stage_over_the_messages_page_leaves_its_keys_inert() {
     let mut app = new_app();
     app.toasts.info("kept");
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
     press_char(&mut app, 'C');
@@ -476,7 +475,7 @@ fn stage_over_the_devices_page_does_not_switch_output() {
         name: "B".into(),
         is_default: false,
     }];
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
     let before = app.player.state().device_id.clone();
@@ -501,7 +500,7 @@ fn stage_over_the_devices_page_does_not_switch_output() {
 fn the_queue_opened_in_stage_closes_when_the_page_is_shown_again() {
     let mut app = new_app();
     draw_buffer(&mut app, 80, 24);
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     press_char(&mut app, 'i');
     press_char(&mut app, ']');
     assert!(app.queue_open);
@@ -533,7 +532,7 @@ fn the_radio_page_title_is_radio_with_the_station_count() {
         &[station("one"), station("two"), station("three")],
     )
     .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     let buf = draw_buffer(&mut app, 120, 40);
     let top = row_text(&buf, 0);
     let column = column_of(&top, "Radio").expect("the top edge names the page");
@@ -548,7 +547,7 @@ fn the_radio_page_title_is_radio_with_the_station_count() {
 #[test]
 fn the_station_form_is_a_popup_over_the_radio_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     let buf = draw_buffer(&mut app, 120, 40);
     let popup = app.hits.overlay.expect("the form records its box");
@@ -564,7 +563,7 @@ fn the_station_form_is_a_popup_over_the_radio_page() {
 #[test]
 fn a_click_outside_the_station_form_cancels_it_and_keeps_the_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     draw_buffer(&mut app, 120, 40);
     app.on_mouse(click(0, 0));
@@ -576,7 +575,7 @@ fn a_click_outside_the_station_form_cancels_it_and_keeps_the_page() {
 fn stage_over_the_playlists_page_leaves_its_keys_inert() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, "evening");
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     assert_eq!(app.playlists, vec!["evening".to_string()]);
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
@@ -605,7 +604,7 @@ fn stage_over_the_radio_page_leaves_its_keys_inert() {
         &[station("one"), station("two")],
     )
     .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     assert_eq!(app.stations.len(), 2);
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
@@ -624,7 +623,7 @@ fn stage_over_the_radio_page_leaves_its_keys_inert() {
 #[test]
 fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     show_section(&mut app, Tab::Audio);
     let buf = draw_buffer(&mut app, 120, 40);
     let top = row_text(&buf, 0);
@@ -635,7 +634,7 @@ fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
 #[test]
 fn the_explanation_strip_is_the_bottom_of_the_settings_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     let buf = draw_buffer(&mut app, 120, 40);
     let explanation = settings::rows(Tab::Display, &[])[0].explanation();
     let head: String = explanation.chars().take(20).collect();
@@ -650,7 +649,7 @@ fn the_explanation_strip_is_the_bottom_of_the_settings_page() {
 #[test]
 fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     let buf = draw_buffer(&mut app, 80, 24);
     let settings_row = app
         .hits
@@ -683,7 +682,7 @@ fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
 #[test]
 fn the_slider_prompt_is_a_popup_over_the_settings_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     show_section(&mut app, Tab::Playback);
     press(&mut app, KeyCode::Enter);
     let buf = draw_buffer(&mut app, 120, 40);
@@ -701,7 +700,7 @@ fn the_slider_prompt_is_a_popup_over_the_settings_page() {
 #[test]
 fn a_settings_page_with_all_six_sections_draws_at_every_size() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     for tab in Tab::ALL {
         show_section(&mut app, tab);
         for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14), (80, 24)] {
@@ -721,7 +720,7 @@ fn a_settings_page_with_all_six_sections_draws_at_every_size() {
 #[test]
 fn stage_over_the_settings_page_leaves_its_keys_inert() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     let before = app.tui.show_cover;
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
@@ -744,7 +743,7 @@ fn stage_over_the_settings_page_leaves_its_keys_inert() {
 fn the_config_path_is_the_settings_pages_top_right_note() {
     let (app, dir) = fixture();
     let mut app = app.with_config_file(ConfigFile::new(dir.path().join("config.toml")));
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     let buf = draw_buffer(&mut app, 120, 40);
     let top = row_text(&buf, 0);
     assert!(top.contains("Settings › Display"), "{top:?}");
@@ -757,7 +756,7 @@ fn the_config_path_is_the_settings_pages_top_right_note() {
 #[test]
 fn the_explanation_takes_two_rows_on_a_tall_settings_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     show_section(&mut app, Tab::Playback);
     press_char(&mut app, 'G');
     draw_buffer(&mut app, 80, 24);
@@ -805,7 +804,7 @@ fn a_click_on_a_row_selects_it_and_never_plays() {
         &[station("one"), station("two"), station("three")],
     )
     .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     draw(&mut app, 120, 40);
     let rows = app
         .hits
@@ -859,10 +858,10 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
     for (width, height) in [(120, 40), (80, 24)] {
         let wide = width >= 120;
         for (page_key, page) in [
-            ('P', Page::Playlists),
-            ('R', Page::Radio),
-            (',', Page::Devices),
-            ('M', Page::Messages),
+            ('2', Page::Playlists),
+            ('3', Page::Radio),
+            ('5', Page::Devices),
+            ('6', Page::Messages),
         ] {
             let (mut app, _dir) = fixture();
             draw(&mut app, width, height);
@@ -890,7 +889,7 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
         // Settings has the same keys: `]` opens the queue and Tab moves focus.
         let (mut app, _dir) = fixture();
         draw(&mut app, width, height);
-        press_char(&mut app, 'S');
+        press_char(&mut app, '7');
         draw(&mut app, width, height);
         press(&mut app, KeyCode::Char(']'));
         assert!(
@@ -910,7 +909,7 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
 #[test]
 fn bracket_on_the_devices_page_reaches_the_queue() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     assert_eq!(app.page, Page::Devices);
     press_char(&mut app, ']');
     assert!(app.queue_open, "narrow: ] opens the drawer over Devices");
@@ -919,7 +918,7 @@ fn bracket_on_the_devices_page_reaches_the_queue() {
 
     let (mut app, _dir) = fixture();
     draw(&mut app, 120, 40);
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     draw(&mut app, 120, 40);
     press_char(&mut app, ']');
     assert_eq!(app.focus, Focus::Queue, "wide: ] focuses the panel queue");
@@ -929,7 +928,7 @@ fn bracket_on_the_devices_page_reaches_the_queue() {
 
 #[test]
 fn queue_keys_act_on_the_queue_from_a_page() {
-    for page_key in ['P', 'R', 'M'] {
+    for page_key in ['2', '3', '6'] {
         let (mut app, _dir) = fixture();
         queue_three(&mut app);
         press_char(&mut app, page_key);
@@ -956,7 +955,7 @@ fn a_click_on_a_queue_row_focuses_it_on_a_page() {
     )
     .unwrap();
     queue_three(&mut app);
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     draw(&mut app, 120, 40);
     let queue = app.hits.queue.expect("the panel shows the queue");
     let station_before = app.station_cursor.selected(3);
@@ -977,7 +976,7 @@ fn esc_with_the_queue_focused_leaves_an_open_playlist_alone() {
         let (mut app, _dir) = fixture();
         write_playlist(&app, "evening");
         draw(&mut app, width, height);
-        press_char(&mut app, 'P');
+        press_char(&mut app, '2');
         press_char(&mut app, 'o');
         assert!(row_text(&draw_buffer(&mut app, width, height), 0).contains('›'));
         press_char(&mut app, ']');
@@ -1003,7 +1002,7 @@ fn a_click_on_a_narrow_drawer_row_over_a_page_does_not_reach_the_page_row() {
         write_playlist(&app, name);
     }
     queue_three(&mut app);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, ']');
     draw(&mut app, 80, 24);
     let queue = app.hits.queue.expect("the drawer shows the queue");
@@ -1025,7 +1024,7 @@ fn playback_keys_work_over_every_page() {
     // Space reaches playback on Playlists, Radio, Devices and Messages. An empty queue
     // makes playback say so, which shows the key got through without an audio device.
     // Settings binds Space to its own rows, so it is not checked here.
-    for page_key in ['P', 'R', ',', 'M'] {
+    for page_key in ['2', '3', '5', '6'] {
         let (mut app, _dir) = fixture();
         press_char(&mut app, page_key);
         let page = app.page;
@@ -1043,7 +1042,7 @@ fn playback_keys_work_over_every_page() {
     }
     // `n` skips a track on Devices, Messages and Settings. On Playlists and Radio it is
     // the new-row key, as the keymap has it.
-    for page_key in [',', 'M', 'S'] {
+    for page_key in ['5', '6', '7'] {
         let (mut app, _dir) = fixture();
         queue_three(&mut app);
         press_char(&mut app, page_key);
@@ -1056,7 +1055,7 @@ fn playback_keys_work_over_every_page() {
 
 #[test]
 fn library_keys_do_nothing_on_a_page() {
-    for page_key in ['R', ',', 'M', 'S'] {
+    for page_key in ['3', '5', '6', '7'] {
         let (mut app, _dir) = library_fixture();
         press_char(&mut app, page_key);
         let page = app.page;

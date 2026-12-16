@@ -1511,6 +1511,20 @@ impl App {
         self.mirror_wide_focus();
     }
 
+    /// A digit opens its sidebar entry and gives the main area focus. A digit never
+    /// closes: the page already shown, with nothing over it, is kept as it is (D9).
+    /// Stage, Spotify mode and a popup do not count as shown, so the digit opens over them.
+    fn open_digit(&mut self, entry: SidebarEntry) {
+        let shown = self.view == View::Browse
+            && self.modal == Modal::None
+            && !self.in_spotify_mode()
+            && views::sidebar::current_entry(self) == entry;
+        if !shown {
+            self.open_sidebar_entry(entry);
+        }
+        self.focus = Focus::Library;
+    }
+
     /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
     pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
         match entry {
@@ -2013,15 +2027,21 @@ impl App {
         match action {
             Action::Quit => self.should_quit = true,
             Action::OpenHelp => self.open_help(),
-            Action::ToggleDevices => self.toggle_page(Page::Devices),
             Action::ToggleStage => self.toggle_stage(),
-            Action::OpenPlaylists => self.toggle_page(Page::Playlists),
-            Action::OpenRadio => self.toggle_page(Page::Radio),
-            Action::OpenSettings => self.toggle_page(Page::Settings),
+            // Digits open their sidebar entries. `4` enters Spotify mode only when it is off.
+            Action::OpenLibrary => self.open_digit(SidebarEntry::Library),
+            Action::OpenPlaylists => self.open_digit(SidebarEntry::Playlists),
+            Action::OpenRadio => self.open_digit(SidebarEntry::Radio),
+            Action::OpenSpotify if !self.in_spotify_mode() => {
+                self.open_digit(SidebarEntry::Spotify)
+            }
+            Action::OpenSpotify => {}
+            Action::OpenDevices => self.open_digit(SidebarEntry::Devices),
+            Action::OpenMessages => self.open_digit(SidebarEntry::Messages),
+            Action::OpenSettings => self.open_digit(SidebarEntry::Settings),
             Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
                 self.toggle_spotify_mode();
             }
-            Action::OpenMessages => self.toggle_page(Page::Messages),
 
             // `]` opens or closes the queue on any page; a popup takes the key first.
             Action::ToggleQueue if self.modal.blocks_list_focus() => {}

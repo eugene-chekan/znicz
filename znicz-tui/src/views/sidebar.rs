@@ -397,7 +397,7 @@ mod tests {
     fn a_section_click_drops_an_open_value_prompt() {
         let mut app = app();
         // Playback's Crossfade is the slider: Audio's rows are a chooser and a switch.
-        press(&mut app, crossterm::event::KeyCode::Char('S'));
+        press(&mut app, crossterm::event::KeyCode::Char('7'));
         app.open_section(Tab::Playback);
         press(&mut app, crossterm::event::KeyCode::Char('G'));
         press(&mut app, crossterm::event::KeyCode::Enter);
@@ -431,9 +431,9 @@ mod tests {
     #[test]
     fn opening_settings_from_the_sidebar_shows_the_section_last_used() {
         let mut app = app();
-        press(&mut app, crossterm::event::KeyCode::Char('S'));
+        press(&mut app, crossterm::event::KeyCode::Char('7'));
         app.open_section(Tab::Audio);
-        press(&mut app, crossterm::event::KeyCode::Char('P'));
+        press(&mut app, crossterm::event::KeyCode::Char('2'));
         draw_app(&mut app);
         click_entry(&mut app, SidebarEntry::Settings);
         assert_eq!(app.page, Page::Settings);

@@ -289,7 +289,7 @@ mod tests {
     #[test]
     fn queue_marks_work_in_stage_over_a_page() {
         let mut app = queue_app(&["a", "b", "c"]);
-        press(&mut app, KeyCode::Char('R'));
+        press(&mut app, KeyCode::Char('3'));
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, View::Stage);
         assert_eq!(app.page, Page::Radio, "the page is hidden under Stage");

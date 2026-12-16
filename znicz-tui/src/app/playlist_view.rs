@@ -404,7 +404,7 @@ mod tests {
 
     /// `P` then `o` on the first playlist, the usual way in.
     fn open_view(app: &mut App) {
-        press(app, KeyCode::Char('P'));
+        press(app, KeyCode::Char('2'));
         press(app, KeyCode::Char('o'));
     }
 

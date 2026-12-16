@@ -551,7 +551,7 @@ mod tests {
             Arc::new(FakeHost::default()),
             Arc::new(FakeHost::default()),
         );
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.page, crate::app::Page::Settings);
         press(&mut app, KeyCode::Esc);
         press(&mut app, KeyCode::Char('q'));

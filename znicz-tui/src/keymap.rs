@@ -14,12 +14,14 @@ pub enum Action {
     // Everywhere
     Quit,
     OpenHelp,
-    ToggleDevices,
     ToggleStage,
+    OpenLibrary,
     OpenPlaylists,
     OpenRadio,
-    OpenSettings,
+    OpenSpotify,
+    OpenDevices,
     OpenMessages,
+    OpenSettings,
     ToggleSpotifyMode,
     ToggleQueue,
     FocusNext,
@@ -192,6 +194,8 @@ const fn row(group: Group, keys: &'static str, action: &'static str) -> Option<(
 }
 
 const PLAYBACK_G: Group = Group::Playback;
+// Digits and the sidebar's switching rows. Task 9 gives them their own tab.
+const SWITCH_G: Group = Group::Playback;
 const NAV_G: Group = Group::Navigation;
 const LIBRARY_G: Group = Group::Area("Library");
 const QUEUE_G: Group = Group::Area("Queue");
@@ -548,39 +552,6 @@ const TOGGLE_STAGE_DISPATCH: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Dispatch-only: `P` and `R` open their lists where their hint is not shown.
-const OPEN_DISPATCH: &[Context] = &[
-    Context::Queue,
-    Context::Devices,
-    Context::Settings,
-    Context::Sidebar,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
-    Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
-];
-/// Dispatch-only: `M` opens messages where its hint is not shown.
-const MESSAGES_DISPATCH: &[Context] = &[
-    Context::Queue,
-    Context::Devices,
-    Context::Settings,
-    Context::Sidebar,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
-];
 /// `h` and `l`: the list panes without the picker and Devices (they ignore them).
 /// Spotify's browser takes them for its own; its queue and device list do nothing with them.
 const NAV_LIST: &[Context] = &[
@@ -625,12 +596,15 @@ pub const TABLE: &[Entry] = &[
     ent(SPACE_DISPATCH, ch(' '), Action::PlayPause, None, None),
     ent(NEXT_DISPATCH, ch('n'), Action::NextTrack, None, None),
     ent(TOGGLE_STAGE_DISPATCH, ch('v'), Action::ToggleStage, None, None),
-    ent(OPEN_DISPATCH, ch('P'), Action::OpenPlaylists, None, None),
-    ent(OPEN_DISPATCH, ch('R'), Action::OpenRadio, None, None),
-    ent(MESSAGES_DISPATCH, ch('M'), Action::OpenMessages, None, None),
+    // Digits open their sidebar entries in every context. `1` carries the help row for all seven.
+    ent(GLOBAL, ch('2'), Action::OpenPlaylists, None, None),
+    ent(GLOBAL, ch('3'), Action::OpenRadio, None, None),
+    ent(GLOBAL, ch('4'), Action::OpenSpotify, None, None),
+    ent(GLOBAL, ch('5'), Action::OpenDevices, None, None),
+    ent(GLOBAL, ch('6'), Action::OpenMessages, None, None),
+    ent(GLOBAL, ch('7'), Action::OpenSettings, None, None),
     ent(GLOBAL, ch('i'), Action::ToggleStage, None, None),
     ent(&[Context::Library, Context::LibraryTree, Context::Queue, Context::Stage], ch('O'), Action::ToggleSpotifyMode, None, None),
-    ent(&[Context::Messages], ch('M'), Action::OpenMessages, None, None),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('='), Action::VolumeUp, None, None),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('-'), Action::VolumeDown, None, None),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('_'), Action::VolumeDown, None, None),
@@ -668,8 +642,6 @@ pub const TABLE: &[Entry] = &[
     ent(NO_SPOTIFY, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
     ent(STAGE_BOTH, ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
-    ent(LIB, ch('P'), Action::OpenPlaylists, Some("P playlists"), row(PLAYBACK_G, "P", "playlists")),
-    ent(LIB, ch('R'), Action::OpenRadio, Some("R radio"), row(PLAYBACK_G, "R", "radio")),
     ent(LIB, ch('A'), Action::AddAllToQueue, None, row(LIBRARY_G, "A", "add everything listed")),
     ent(LIB, ch('x'), Action::Mark, None, row(LIBRARY_G, "x", "mark / unmark the track or album")),
     ent(LIB, with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(LIBRARY_G, "Shift-↑ / Shift-↓", "mark while moving")),
@@ -698,9 +670,8 @@ pub const TABLE: &[Entry] = &[
     // Same key and action as the Playback `]` row; split so this hint sits after `v`.
     ent(&[Context::Stage], ch(']'), Action::ToggleQueue, Some("] queue"), None),
     ent(&[Context::Stage], key(KeyCode::Esc), Action::Back, None, row(STAGE_G, "v / i / Esc", "back to browse")),
-    ent(NO_SPOTIFY, ch(','), Action::ToggleDevices, None, row(PLAYBACK_G, ",", "devices")),
-    ent(GLOBAL, ch('S'), Action::OpenSettings, None, row(PLAYBACK_G, "S", "settings")),
-    ent(LIB, ch('M'), Action::OpenMessages, Some("M messages"), row(PLAYBACK_G, "M", "messages")),
+    ent(GLOBAL, ch('1'), Action::OpenLibrary, None, row(SWITCH_G, "1–7", "go to a sidebar entry")),
+    ent(LIB, ch('6'), Action::OpenMessages, Some("6 messages"), None),
     ent(GLOBAL, ch('?'), Action::OpenHelp, None, row(PLAYBACK_G, "?", "this help")),
     ent(GLOBAL, ch('q'), Action::Quit, None, row(PLAYBACK_G, "q", "quit TUI")),
     // Queue
@@ -798,7 +769,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::PlaylistView], key(KeyCode::Esc), Action::Back, Some("Esc back"), row(PLAYVIEW_G, "Esc", "drop marks, else back to the list")),
     // Messages
     ent(&[Context::Messages], ch('C'), Action::ClearMessages, Some("C clear"), row(MESSAGES_G, "C", "clear the history")),
-    ent(&[Context::Messages], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(MESSAGES_G, "Esc / M", "close")),
+    ent(&[Context::Messages], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(MESSAGES_G, "Esc", "close")),
     // Update and help. Update's Enter is a confirm; its step decides what it does.
     ent(&[Context::Update], key(KeyCode::Enter), Action::Confirm, None, None),
     ent(UPDATE_SCROLL, ch('j'), Action::MoveDown, None, None),
@@ -1123,7 +1094,7 @@ mod tests {
         );
         // The playlist picker ignores everything but its own keys.
         assert_eq!(
-            action_for(Context::PlaylistPicker, press(KeyCode::Char('S'))),
+            action_for(Context::PlaylistPicker, press(KeyCode::Char('7'))),
             None
         );
         // Update's modal takes no global keys.
@@ -1571,10 +1542,10 @@ mod tests {
             action_for(Context::Settings, press(KeyCode::Enter)),
             Some(Action::SettingsChange)
         );
-        // Digits no longer switch sections; the sidebar moves to them.
+        // Digits open their pages from Settings too; they never switch its sections.
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Char('3'))),
-            None
+            Some(Action::OpenRadio)
         );
     }
 
@@ -1718,10 +1689,10 @@ mod tests {
             action_for(Context::Sidebar, shift(KeyCode::BackTab)),
             Some(Action::FocusPrevious)
         );
-        // Digits are not section keys: the sidebar takes them, and they do nothing.
+        // Digits open their sidebar entries from the sidebar too.
         assert_eq!(
             action_for(Context::Sidebar, press(KeyCode::Char('6'))),
-            None
+            Some(Action::OpenMessages)
         );
     }
 
@@ -1821,15 +1792,15 @@ mod tests {
     }
 
     #[test]
-    fn spotify_library_only_keys_are_named_and_p_stays_the_playlists_modal() {
+    fn spotify_library_only_keys_are_named_and_digits_leave_the_mode() {
         assert_eq!(
             action_for(Context::SpotifyBrowse, press(KeyCode::Char('A'))),
             Some(Action::LibraryOnlyRefused)
         );
         assert_eq!(
-            action_for(Context::SpotifyBrowse, press(KeyCode::Char('P'))),
+            action_for(Context::SpotifyBrowse, press(KeyCode::Char('2'))),
             Some(Action::OpenPlaylists),
-            "P stays the playlists page key"
+            "2 opens the playlists page, leaving the mode"
         );
     }
 

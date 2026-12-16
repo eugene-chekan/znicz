@@ -14,7 +14,7 @@ pub const VOLUME_STEP_PERCENT: i16 = 1;
 /// The percent `m` restores to when no volume was remembered.
 pub const UNMUTE_DEFAULT_PERCENT: u8 = 50;
 pub const NOT_IN_MODE: &str = "not in Spotify mode";
-pub const NOT_LOGGED_IN: &str = "Spotify: log in under Settings → Spotify (S, 6)";
+pub const NOT_LOGGED_IN: &str = "Spotify: log in under Settings → Spotify (7)";
 /// The toast when the login is lost while Spotify mode is on; the mode is left.
 pub const LOGGED_OUT: &str = "Spotify: logged out; O again after logging in";
 pub const NO_STOP: &str = "Spotify has no stop: Space pauses";
@@ -26,13 +26,12 @@ pub const NO_LANE: &str = "Spotify is not connected in this session";
 /// The message row when a change or a read did not answer in time.
 pub const NETWORK_TEXT: &str =
     "Spotify did not answer: the change may still happen; the next status read shows the truth";
-/// Whether a key keeps its global meaning in Spotify mode: `P`, `R`, `S`, `M`, `?`, `q`, `v`, `i`, `O`, and Tab.
+/// Whether a key keeps its global meaning in Spotify mode: the digits `1`–`7`, `?`, `q`,
+/// `v`, `i`, `O`, and Tab. A digit leaves the mode and opens its entry (`4` does nothing in it).
 pub fn keeps_global(key: KeyEvent) -> bool {
     matches!(
         key.code,
-        KeyCode::Char('q' | '?' | 'S' | 'P' | 'R' | 'M' | 'v' | 'i' | 'O')
-            | KeyCode::Tab
-            | KeyCode::BackTab
+        KeyCode::Char('1'..='7' | 'q' | '?' | 'v' | 'i' | 'O') | KeyCode::Tab | KeyCode::BackTab
     )
 }
 

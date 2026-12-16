@@ -816,7 +816,7 @@ fn the_panel_cover_stays_drawn_beside_a_page() {
         full,
         "the cover is drawn before a page"
     );
-    press(&mut app, crossterm::event::KeyCode::Char('R'));
+    press(&mut app, crossterm::event::KeyCode::Char('3'));
     let buf = draw_state(&mut app, &state, 120, 40);
     assert_eq!(app.page, znicz_tui::app::Page::Radio);
     assert_eq!(

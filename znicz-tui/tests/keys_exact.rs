@@ -58,7 +58,7 @@ fn c_and_del_leave_the_queue_alone_behind_radio() {
     let mut app = new_app();
     queue(&mut app, 3);
     open_queue(&mut app);
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     assert_eq!(app.page, Page::Radio);
 
     press_char(&mut app, 'C');
@@ -80,7 +80,7 @@ fn c_and_del_leave_the_queue_alone_behind_radio() {
 fn slash_a_f_and_u_do_nothing_behind_playlists() {
     // Library focus with the Playlists popup open: the library behind it is hidden.
     let mut app = new_app();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     assert_eq!(app.page, Page::Playlists);
     assert!(app.toasts.is_empty(), "opening Playlists should not toast");
 
@@ -122,7 +122,7 @@ fn shift_right_in_settings_changes_the_value_like_right() {
     // Settings has a switch on its first row (Display: show cover). Right
     // switches it on and Left off; Shift-Right must do what Right does.
     let mut app = new_app();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     assert_eq!(app.page, Page::Settings);
     assert!(app.tui.show_cover, "show cover starts on");
 
@@ -168,7 +168,7 @@ fn settings_with_a_folder() -> (App, Arc<LibraryService>, PathBuf, tempfile::Tem
     press(&mut app, KeyCode::Esc);
     assert!(app.folder_prompt.is_none());
 
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     // The Library section, from the sidebar: Shift-Tab, three `j`, then Tab back to the rows.
     press(&mut app, KeyCode::BackTab);
     for _ in 0..3 {

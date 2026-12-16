@@ -640,7 +640,7 @@ mod tests {
     fn o_does_nothing_while_settings_is_open() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = logged_in(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Char('O'));
         assert!(!app.in_spotify_mode());
         assert_eq!(app.page, Page::Settings);

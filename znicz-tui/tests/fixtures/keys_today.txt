@@ -1,6 +1,6 @@
 == Library
 title: Library
-hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); P playlists | Char('P') | KeyModifiers(0x0); R radio | Char('R') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); M messages | Char('M') | KeyModifiers(0x0)
+hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
 more: ? more
 help: Library
   / | search the library
@@ -21,8 +21,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -35,9 +33,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -103,7 +99,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -132,7 +128,7 @@ filter "o": Library, Playback, Navigation, Queue, Playlists, Playlist view, Radi
 filter "": 13
 == LibraryTree
 title: Library
-hints: / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); o expand | Char('o') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); P playlists | Char('P') | KeyModifiers(0x0); R radio | Char('R') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); M messages | Char('M') | KeyModifiers(0x0)
+hints: / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); o expand | Char('o') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
 more: ? more
 help: Library
   / | search the library
@@ -153,8 +149,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -167,9 +161,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -235,7 +227,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -285,8 +277,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -299,9 +289,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -367,7 +355,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -403,8 +391,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -417,9 +403,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -499,7 +483,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -545,8 +529,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -559,9 +541,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -631,7 +611,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -671,8 +651,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -685,9 +663,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -763,7 +739,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -808,8 +784,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -822,9 +796,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -895,7 +867,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -931,8 +903,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -945,9 +915,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1027,7 +995,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1072,8 +1040,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -1086,9 +1052,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1159,7 +1123,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1204,8 +1168,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -1218,9 +1180,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1291,7 +1251,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1329,8 +1289,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -1343,9 +1301,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1423,7 +1379,7 @@ help: Settings [dim]
   Esc | close
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1468,8 +1424,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -1482,9 +1436,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1555,7 +1507,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1601,8 +1553,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -1615,9 +1565,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1687,7 +1635,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1723,8 +1671,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -1737,9 +1683,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1819,7 +1763,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1864,8 +1808,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -1878,9 +1820,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -1951,7 +1891,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -1984,14 +1924,12 @@ hints: C clear | Char('C') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0
 more: ? more
 help: Messages
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Playback
   Space | play / pause
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2004,9 +1942,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -2119,8 +2055,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2133,9 +2067,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -2215,7 +2147,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -2251,8 +2183,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2265,9 +2195,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -2347,7 +2275,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -2383,8 +2311,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2397,9 +2323,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -2479,7 +2403,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -2517,8 +2441,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2531,9 +2453,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -2613,7 +2533,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
@@ -2647,8 +2567,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2661,9 +2579,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -2743,7 +2659,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
@@ -2801,8 +2717,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2815,9 +2729,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -2897,7 +2809,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 filter "o": Spotify, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help
@@ -2933,8 +2845,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -2947,9 +2857,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -3029,7 +2937,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 filter "o": Spotify, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help
@@ -3065,8 +2973,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -3079,9 +2985,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -3161,7 +3065,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 filter "o": Spotify, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help
@@ -3197,8 +3101,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -3211,9 +3113,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -3293,7 +3193,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 filter "o": Spotify, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help
@@ -3329,8 +3229,6 @@ help: Playback
   s | stop
   n | next track
   p | previous track
-  P | playlists
-  R | radio
   → / ← | seek 5s
   Shift-→ / Shift-← | seek 30s
   + / - | volume up / down
@@ -3343,9 +3241,7 @@ help: Playback
   Shift-Tab | previous area
   Alt-← / Alt-→ | pan titles
   v / i | now playing (stage)
-  , | devices
-  S | settings
-  M | messages
+  1–7 | go to a sidebar entry
   ? | this help
   q | quit TUI
 help: Navigation
@@ -3425,7 +3321,7 @@ help: Stage [dim]
   v / i / Esc | back to browse
 help: Messages [dim]
   C | clear the history
-  Esc / M | close
+  Esc | close
 help: Help [dim]
   u | check for updates
 filter "o": Spotify, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help

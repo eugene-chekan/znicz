@@ -549,7 +549,7 @@ pub(crate) mod tests {
     }
 
     fn open_spotify_tab(app: &mut App) {
-        app.toggle_page(crate::app::Page::Settings);
+        app.open_page(crate::app::Page::Settings);
         app.set_settings_tab(crate::settings::Tab::Spotify);
     }
 
@@ -1135,7 +1135,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn keys_the_panel_does_not_own_fall_through_so_s_still_closes_settings() {
+    fn keys_the_panel_does_not_own_fall_through_so_a_digit_still_leaves_settings() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, _recorded) = panel_app(&dir, Arc::new(FakeHost::default()));
         app.spotify_login = Some(LoginPanel {
@@ -1144,7 +1144,7 @@ pub(crate) mod tests {
             paste: None,
             notice: None,
         });
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('1'));
         assert_eq!(app.modal, Modal::None);
         assert!(app.spotify_login.is_none(), "the panel goes with Settings");
     }
@@ -1345,7 +1345,7 @@ pub(crate) mod tests {
             paste: None,
             notice: None,
         });
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('2'));
         assert_eq!(app.modal, Modal::None);
         assert!(app.spotify_login.is_none());
         wait_until(&mut app, |_| {
@@ -1356,7 +1356,7 @@ pub(crate) mod tests {
             login: SpotifyLogin::NotLoggedIn,
             ..SpotifyState::default()
         });
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         wait_until(&mut app, |app| {
             app.spotify_state.login == SpotifyLogin::NotLoggedIn

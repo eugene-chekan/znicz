@@ -158,29 +158,38 @@ fn backtab_moves_focus_to_the_sidebar_from_the_main_area() {
 }
 
 #[test]
-fn numbers_no_longer_switch_homes() {
-    let mut app = new_app();
-    assert_eq!(app.focus, Focus::Library);
-
-    press_char(&mut app, '1');
-    assert_eq!(app.focus, Focus::Library);
-    press_char(&mut app, '2');
-    assert_eq!(app.focus, Focus::Library);
-    press_char(&mut app, '3');
-    assert_eq!(app.focus, Focus::Library);
-    assert_eq!(app.modal, Modal::None);
+fn digits_open_their_sidebar_entries() {
+    // 1 Library, 2 Playlists, 3 Radio, 5 Devices, 6 Messages, 7 Settings
+    for (digit, page) in [
+        ('2', Page::Playlists),
+        ('3', Page::Radio),
+        ('5', Page::Devices),
+        ('6', Page::Messages),
+        ('7', Page::Settings),
+        ('1', Page::Library),
+    ] {
+        let mut app = new_app();
+        press_char(&mut app, digit);
+        assert_eq!(app.page, page, "digit {digit}");
+        assert_eq!(
+            app.focus,
+            Focus::Library,
+            "digit {digit} moves focus to the main area"
+        );
+    }
 }
 
 #[test]
-fn comma_toggles_the_devices_modal() {
+fn five_opens_the_devices_page_and_esc_returns_to_the_library() {
     let mut app = new_app();
     assert_eq!(app.modal, Modal::None);
 
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     assert_eq!(app.page, Page::Devices);
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Library);
 }
 
 #[test]
@@ -227,8 +236,8 @@ fn esc_closes_search_then_devices_then_the_drawer() {
     press(&mut app, KeyCode::Esc);
     assert!(!app.library.is_typing());
 
-    // Devices modal: , then Esc
-    press_char(&mut app, ',');
+    // Devices page: 5 then Esc
+    press_char(&mut app, '5');
     assert_eq!(app.page, Page::Devices);
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
@@ -548,22 +557,25 @@ fn playlist_fixture() -> (App, tempfile::TempDir) {
 }
 
 #[test]
-fn capital_p_toggles_the_playlists_modal() {
+fn two_opens_the_playlists_page_and_two_again_keeps_it_open() {
     let mut app = new_app();
     assert_eq!(app.modal, Modal::None);
 
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     assert_eq!(app.page, Page::Playlists);
+    press_char(&mut app, '2');
+    assert_eq!(app.page, Page::Playlists, "a digit never closes its page");
 
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Library);
 }
 
 #[test]
 fn s_still_stops_while_playlists_are_open() {
     let mut app = new_app();
     queue(&mut app, 1);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 's');
     assert_eq!(app.page, Page::Playlists);
     assert!(!app.should_quit);
@@ -580,7 +592,7 @@ fn enter_replaces_the_queue_from_the_highlighted_playlist() {
         )]))
         .expect("seed queue");
 
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press(&mut app, KeyCode::Enter);
 
     let queue = app.state().queue;
@@ -606,7 +618,7 @@ fn a_appends_the_playlist_without_clearing() {
         )]))
         .expect("seed queue");
 
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'a');
 
     let queue = app.state().queue;
@@ -617,7 +629,7 @@ fn a_appends_the_playlist_without_clearing() {
 #[test]
 fn n_on_an_empty_queue_does_not_open_the_save_prompt() {
     let mut app = new_app();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     assert!(app.playlist_prompt.is_none());
     assert_eq!(app.toasts.current().unwrap().text, "queue is empty");
@@ -650,7 +662,7 @@ fn capital_n_is_not_previous_track() {
 fn save_prompt_treats_s_as_a_letter() {
     let mut app = new_app();
     queue(&mut app, 1);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     assert!(app.playlist_prompt.is_some());
     press_char(&mut app, 's');
@@ -669,7 +681,7 @@ fn save_prompt_treats_s_as_a_letter() {
 fn save_prompt_left_inserts_in_the_middle() {
     let mut app = new_app();
     queue(&mut app, 1);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     press_typed(&mut app, "sogs");
     press(&mut app, KeyCode::Left);
@@ -687,7 +699,7 @@ fn save_prompt_left_inserts_in_the_middle() {
 fn save_prompt_accepts_to_listen() {
     let mut app = new_app();
     queue(&mut app, 1);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     press_typed(&mut app, "To Listen");
     assert_eq!(
@@ -700,7 +712,7 @@ fn save_prompt_accepts_to_listen() {
 #[test]
 fn e_edits_the_highlighted_playlist() {
     let (mut app, dir) = playlist_fixture();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'e');
     assert!(
         matches!(
@@ -734,12 +746,13 @@ fn station_fixture() -> (App, tempfile::TempDir, PathBuf) {
 }
 
 #[test]
-fn capital_r_toggles_the_radio_modal() {
+fn three_opens_the_radio_page_and_esc_returns_to_the_library() {
     let mut app = new_app();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     assert_eq!(app.page, Page::Radio);
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Library);
 }
 
 #[test]
@@ -754,7 +767,7 @@ fn r_on_the_library_reloads_instead_of_repeat() {
 #[test]
 fn radio_add_prompt_treats_letters_as_text() {
     let (mut app, _dir, _path) = station_fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     press_typed(&mut app, "songs");
     assert_eq!(radio_form_name(&app), Some("songs"));
@@ -764,7 +777,7 @@ fn radio_add_prompt_treats_letters_as_text() {
 #[test]
 fn radio_add_prompt_left_inserts_in_the_middle() {
     let (mut app, _dir, _path) = station_fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     press_typed(&mut app, "Exmple");
     press(&mut app, KeyCode::Left);
@@ -783,7 +796,7 @@ fn radio_add_prompt_left_inserts_in_the_middle() {
 #[test]
 fn radio_add_prompt_right_moves_the_caret_forward() {
     let (mut app, _dir, _path) = station_fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     press_typed(&mut app, "abc");
     press(&mut app, KeyCode::Left);
@@ -801,7 +814,7 @@ fn radio_add_prompt_right_moves_the_caret_forward() {
 #[test]
 fn radio_add_writes_the_file_after_name_and_url() {
     let (mut app, _dir, path) = station_fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     press_typed(&mut app, "Example");
     press(&mut app, KeyCode::Tab);
@@ -829,7 +842,7 @@ fn enter_on_a_station_replaces_the_queue() {
     app.player
         .send_blocking(Command::QueueAdd(vec![QueueItem::file("/music/a.flac")]))
         .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press(&mut app, KeyCode::Enter);
     let queue = app.state().queue;
     assert_eq!(queue.len(), 1);
@@ -852,7 +865,7 @@ fn d_deletes_a_station_immediately() {
         }],
     )
     .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'd');
     assert!(znicz_core::load_stations(&path).unwrap().is_empty());
 }
@@ -896,7 +909,7 @@ fn playlist_save_of_a_stream_queue_opens_the_prompt() {
             "https://example.com/s",
         )]))
         .unwrap();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     assert!(
         matches!(app.playlist_prompt, Some(PlaylistPrompt::Save(_))),
@@ -909,7 +922,7 @@ fn playlist_save_of_a_stream_queue_opens_the_prompt() {
 fn n_on_playlists_opens_save_instead_of_next() {
     let mut app = new_app();
     queue(&mut app, 2);
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     assert!(
         matches!(app.playlist_prompt, Some(PlaylistPrompt::Save(_))),
@@ -922,7 +935,7 @@ fn n_on_playlists_opens_save_instead_of_next() {
 #[test]
 fn e_on_playlists_does_not_cycle_repeat() {
     let (mut app, _dir) = playlist_fixture();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'e');
     assert!(matches!(
         app.playlist_prompt,
@@ -934,7 +947,7 @@ fn e_on_playlists_does_not_cycle_repeat() {
 #[test]
 fn e_after_closing_playlists_cycles_repeat_again() {
     let mut app = new_app();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press(&mut app, KeyCode::Esc);
     press_char(&mut app, 'e');
     assert_eq!(app.state().repeat, RepeatMode::All);
@@ -943,7 +956,7 @@ fn e_after_closing_playlists_cycles_repeat_again() {
 #[test]
 fn d_deletes_the_highlighted_playlist() {
     let (mut app, dir) = playlist_fixture();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'd');
     assert!(!dir.path().join("evening.m3u").is_file());
     assert!(dir.path().join("weekend.m3u").is_file());
@@ -953,7 +966,7 @@ fn d_deletes_the_highlighted_playlist() {
 #[test]
 fn c_copies_the_highlighted_playlist() {
     let (mut app, dir) = playlist_fixture();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'c');
     assert!(
         matches!(
@@ -991,7 +1004,7 @@ fn a_on_radio_appends_the_station_without_starting() {
     app.player
         .send_blocking(Command::QueueAdd(vec![other.clone()]))
         .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'a');
     let queue = app.state().queue;
     assert_eq!(queue.len(), 2);
@@ -1033,7 +1046,7 @@ fn playlist_save_of_a_mixed_queue_opens_the_prompt() {
             QueueItem::stream("Live", "http://127.0.0.1:1/s"),
         ]))
         .unwrap();
-    press_char(&mut app, 'P');
+    press_char(&mut app, '2');
     press_char(&mut app, 'n');
     assert!(
         matches!(app.playlist_prompt, Some(PlaylistPrompt::Save(_))),
@@ -1046,7 +1059,7 @@ fn playlist_save_of_a_mixed_queue_opens_the_prompt() {
 fn n_on_radio_opens_a_form_instead_of_next() {
     let mut app = new_app();
     queue(&mut app, 2);
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     assert!(matches!(
         app.radio_prompt,
@@ -1062,7 +1075,7 @@ fn n_on_radio_opens_a_form_instead_of_next() {
 #[test]
 fn tab_moves_the_station_form_to_the_url_field() {
     let (mut app, _dir, _path) = station_fixture();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'n');
     press_typed(&mut app, "songs");
     press(&mut app, KeyCode::Tab);
@@ -1093,7 +1106,7 @@ fn e_on_radio_edits_name_and_url_together() {
         }],
     )
     .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'e');
     assert!(
         matches!(
@@ -1138,7 +1151,7 @@ fn c_copies_the_highlighted_station() {
         }],
     )
     .unwrap();
-    press_char(&mut app, 'R');
+    press_char(&mut app, '3');
     press_char(&mut app, 'c');
     assert!(
         matches!(
@@ -1328,7 +1341,7 @@ fn space_pauses_instead_of_expanding_the_hidden_tree_under_a_modal() {
     app.tui.library_layout = znicz_tui::LibraryLayout::Tree;
     press_char(&mut app, 'k');
     assert_eq!(app.library.tree_rows().len(), 2, "two artists, collapsed");
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     assert_eq!(app.page, Page::Devices);
     press_char(&mut app, ' ');
     assert_eq!(
@@ -1349,15 +1362,15 @@ fn ctrl_c_quits_while_typing_a_help_filter() {
 }
 
 #[test]
-fn capital_m_opens_and_closes_messages() {
+fn six_opens_the_messages_page_and_esc_closes_it() {
     let mut app = new_app();
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     assert_eq!(app.page, Page::Messages);
-    press_char(&mut app, 'M');
-    assert_eq!(app.modal, Modal::None);
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
+    assert_eq!(app.page, Page::Messages, "a digit never closes its page");
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.page, Page::Library);
 }
 
 #[test]
@@ -1365,7 +1378,7 @@ fn opening_messages_marks_alerts_read() {
     let mut app = new_app();
     app.toasts.warn("stream dropped");
     assert!(app.toasts.unread_alerts().is_some());
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     assert_eq!(app.toasts.unread_alerts(), None);
 }
 
@@ -1374,7 +1387,7 @@ fn capital_c_clears_the_message_history() {
     let mut app = new_app();
     app.toasts.info("one");
     app.toasts.info("two");
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     press_char(&mut app, 'C');
     assert_eq!(app.toasts.history_len(), 0);
     assert_eq!(app.page, Page::Messages);
@@ -1386,7 +1399,7 @@ fn j_and_k_move_through_messages() {
     for i in 0..3 {
         app.toasts.info(format!("m{i}"));
     }
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     press_char(&mut app, 'j');
     press_char(&mut app, 'j');
     assert_eq!(app.message_cursor.selected(3), Some(2));
@@ -1395,7 +1408,7 @@ fn j_and_k_move_through_messages() {
 #[test]
 fn library_and_queue_keys_stay_out_of_the_messages_list() {
     let mut app = app_with_library_rows();
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     for c in ['a', '/', 'o'] {
         press_char(&mut app, c);
     }
@@ -1409,7 +1422,7 @@ fn library_and_queue_keys_stay_out_of_the_messages_list() {
 fn alt_arrow_pans_a_message_and_moving_resets_it() {
     let mut app = new_app();
     app.toasts.info("a very long message");
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     app.on_key(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT));
     assert_eq!(app.message_h_offset, 1);
     press_char(&mut app, 'j');
@@ -1419,7 +1432,7 @@ fn alt_arrow_pans_a_message_and_moving_resets_it() {
 #[test]
 fn closing_help_returns_to_the_modal_it_replaced() {
     let mut app = new_app();
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     press_char(&mut app, '?');
     assert_eq!(app.modal, Modal::Help);
     press(&mut app, KeyCode::Esc);
@@ -1470,9 +1483,9 @@ fn jumping_to_a_file_outside_the_library_says_so() {
 #[test]
 fn another_modal_replacing_messages_ends_the_viewing() {
     let mut app = new_app();
-    press_char(&mut app, 'M');
+    press_char(&mut app, '6');
     assert_eq!(app.page, Page::Messages);
-    press_char(&mut app, ',');
+    press_char(&mut app, '5');
     assert_eq!(app.page, Page::Devices);
 
     app.toasts.error("x");
@@ -1481,7 +1494,7 @@ fn another_modal_replacing_messages_ends_the_viewing() {
 
 #[test]
 fn tab_and_bracket_work_behind_a_page() {
-    for page_key in ['M', 'P', 'R', ','] {
+    for page_key in ['6', '2', '3', '5'] {
         let mut app = new_app();
         press_char(&mut app, page_key);
         let page = app.page;

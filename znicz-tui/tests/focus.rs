@@ -119,7 +119,7 @@ fn esc_on_the_sidebar_returns_focus_to_the_main_area() {
 #[test]
 fn settings_sections_are_moved_to_by_the_sidebar_not_by_digits() {
     let mut app = new_app();
-    press_char(&mut app, 'S'); // retired in Task 3; here it still opens Settings
+    press_char(&mut app, '7'); // opens Settings
     press(&mut app, KeyCode::BackTab); // the cursor starts on the shown section
     assert_eq!(app.settings_tab, Tab::Display);
     for _ in 0..3 {
@@ -133,15 +133,20 @@ fn settings_sections_are_moved_to_by_the_sidebar_not_by_digits() {
 #[test]
 fn digits_do_not_switch_settings_sections_any_more() {
     let mut app = new_app();
-    press_char(&mut app, 'S');
-    press_char(&mut app, '4');
+    press_char(&mut app, '7');
+    press_char(&mut app, '3');
+    assert_eq!(
+        app.page,
+        Page::Radio,
+        "a digit opens its page, not a section"
+    );
     assert_eq!(app.settings_tab, Tab::Display);
 }
 
 #[test]
 fn up_on_the_first_settings_row_does_nothing() {
     let mut app = new_app();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     press(&mut app, KeyCode::Up);
     assert_eq!(app.page, Page::Settings);
     assert_eq!(app.focus, Focus::Library);
@@ -181,7 +186,7 @@ fn g_and_capital_g_move_the_sidebar_cursor_to_the_ends() {
 #[test]
 fn page_keys_on_the_sidebar_leave_the_settings_cursor_alone() {
     let mut app = new_app();
-    press_char(&mut app, 'S');
+    press_char(&mut app, '7');
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Down);
     assert_eq!(app.settings_cursor, 2);
@@ -265,4 +270,53 @@ fn tab_does_not_cycle_library_columns() {
     press(&mut app, KeyCode::Tab);
     assert_eq!(app.library.column_focus(), ColumnFocus::Albums);
     assert_eq!(app.focus, Focus::Sidebar);
+}
+
+#[test]
+fn digits_open_their_sidebar_entries() {
+    // 1 Library, 2 Playlists, 3 Radio, 5 Devices, 6 Messages, 7 Settings
+    for (digit, page) in [
+        ('2', Page::Playlists),
+        ('3', Page::Radio),
+        ('5', Page::Devices),
+        ('6', Page::Messages),
+        ('7', Page::Settings),
+        ('1', Page::Library),
+    ] {
+        let mut app = new_app();
+        press_char(&mut app, digit);
+        assert_eq!(app.page, page, "digit {digit}");
+        assert_eq!(
+            app.focus,
+            Focus::Library,
+            "digit {digit} moves focus to the main area"
+        );
+    }
+}
+
+#[test]
+fn a_digit_for_the_open_page_keeps_it_open() {
+    let mut app = new_app();
+    press_char(&mut app, '2');
+    press_char(&mut app, '2');
+    assert_eq!(app.page, Page::Playlists);
+}
+
+#[test]
+fn seven_opens_settings_on_the_section_last_used() {
+    let mut app = new_app();
+    press_char(&mut app, '7');
+    press(&mut app, KeyCode::BackTab); // the sidebar cursor starts on the shown section
+    for _ in 0..3 {
+        press_char(&mut app, 'j');
+    }
+    press(&mut app, KeyCode::Tab); // into the rows
+    press_char(&mut app, '7'); // Settings is open: nothing changes
+    assert_eq!(app.settings_tab, Tab::Library);
+    assert_eq!(app.page, Page::Settings);
+    press(&mut app, KeyCode::Esc); // Esc on a page returns to the Library
+    assert_eq!(app.page, Page::Library);
+    press_char(&mut app, '7'); // closed: it reopens on the last section
+    assert_eq!(app.settings_tab, Tab::Library);
+    assert_eq!(app.page, Page::Settings);
 }

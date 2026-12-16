@@ -67,8 +67,8 @@ pub struct Hint {
 
 /// Opens the Messages list; the footer appends the unread count.
 pub const MESSAGES_OPEN: Hint = Hint {
-    label: "M messages",
-    key: KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE),
+    label: "6 messages",
+    key: KeyEvent::new(KeyCode::Char('6'), KeyModifiers::NONE),
 };
 
 /// Drawn at the right end of the footer in every context where `?` opens help.
@@ -324,7 +324,7 @@ mod tests {
     }
 
     #[test]
-    fn library_hints_lead_with_pause_and_label_p_and_r() {
+    fn library_hints_lead_with_pause_and_label_the_messages_key() {
         let labels: Vec<&str> = context_hints(Context::Library)
             .iter()
             .map(|h| h.label)
@@ -336,10 +336,8 @@ mod tests {
                 "/ search",
                 "a add",
                 "] queue",
-                "P playlists",
-                "R radio",
                 "F add folder",
-                "M messages"
+                "6 messages"
             ]
         );
     }
@@ -507,10 +505,13 @@ mod tests {
                 .collect();
             for hint in context_hints(context) {
                 let token = hint.label.split_once(' ').map(|(k, _)| k).unwrap();
+                let digit = token.parse::<u8>().is_ok_and(|d| (1..=7).contains(&d));
                 assert!(
-                    documented
-                        .iter()
-                        .any(|b| b.keys.split(" / ").any(|k| k == token)),
+                    documented.iter().any(|b| {
+                        b.keys.split(" / ").any(|k| k == token)
+                            // The digit row documents each digit that a hint sends.
+                            || (digit && b.keys == "1–7")
+                    }),
                     "{context:?}: hint {:?} has no binding in its help sections",
                     hint.label
                 );
@@ -525,9 +526,8 @@ mod tests {
                 .iter()
                 .any(|b| b.keys == keys && b.action.contains(action))
         };
-        assert!(has("P", "playlists"));
+        assert!(has("1–7", "sidebar entry"));
         assert!(has("p", "previous"));
-        assert!(has("R", "radio"));
         assert!(has("e", "repeat"));
         assert!(has("r", "reload"));
         assert!(has("v / i", "now playing"));

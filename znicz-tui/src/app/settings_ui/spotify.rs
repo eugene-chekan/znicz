@@ -270,7 +270,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::OpenBrowser);
         press(&mut app, KeyCode::Enter);
@@ -291,7 +291,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
         app.spotify_state.devices = one_device("Kitchen");
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::PlaybackDevice);
         press(&mut app, KeyCode::Enter);
@@ -325,7 +325,7 @@ mod tests {
         });
         app.spotify_worker = Some(SpotifyWorker::spawn(host.clone()).unwrap());
         app.spotify_state.devices = one_device("Kitchen");
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::PlaybackDevice);
         press(&mut app, KeyCode::Left);
@@ -338,7 +338,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::RedirectPort);
         press(&mut app, KeyCode::Enter);
@@ -367,7 +367,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::RedirectPort);
         press(&mut app, KeyCode::Enter);
@@ -402,7 +402,7 @@ mod tests {
                 ..SettingsValues::default()
             });
         app.spotify_worker = Some(SpotifyWorker::spawn(host.clone()).unwrap());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::OpenBrowser);
         press(&mut app, KeyCode::Enter);
@@ -433,7 +433,7 @@ mod tests {
                 column: 1,
             });
         app.spotify_worker = Some(SpotifyWorker::spawn(host.clone()).unwrap());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::RedirectPort);
         press(&mut app, KeyCode::Enter);
@@ -484,7 +484,7 @@ mod tests {
             "Not configured"
         );
 
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
 
         let view = app.spotify_view();
@@ -508,12 +508,18 @@ mod tests {
                 .count()
         };
 
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         assert_eq!(count(&app), 1);
 
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
+        assert_eq!(
+            count(&app),
+            1,
+            "a digit for the open page says nothing again"
+        );
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(count(&app), 1);
     }
 
@@ -522,7 +528,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = started_on_a_broken_file_now_fixed(&dir, host.clone());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::RedirectPort);
         press(&mut app, KeyCode::Enter);
@@ -548,7 +554,7 @@ mod tests {
         let mut app = settings_app(&dir);
         app.spotify_worker = Some(SpotifyWorker::spawn(host.clone()).unwrap());
         assert!(!dir.path().join("config.toml").exists());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::RedirectPort);
         press(&mut app, KeyCode::Enter);
@@ -579,7 +585,7 @@ mod tests {
         let mut app = spotify_app(&dir, host.clone());
         app.config_file = None;
         app.spotify_state.devices = one_device("Kitchen");
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::PlaybackDevice);
         press(&mut app, KeyCode::Enter);
@@ -594,7 +600,7 @@ mod tests {
 
     /// Every Spotify change a user can make, one after the other.
     fn change_every_spotify_row(app: &mut App) {
-        press(app, KeyCode::Char('S'));
+        press(app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(app, Row::OpenBrowser);
         press(app, KeyCode::Enter);
@@ -708,7 +714,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -734,7 +740,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
         app.spotify_state.login = SpotifyLogin::LoggedIn;
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -768,7 +774,7 @@ mod tests {
         .unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -812,7 +818,7 @@ mod tests {
         let mut app = spotify_app(&dir, host.clone());
         // No poll has run: the login state is still the default.
         assert_eq!(app.spotify_state.login, SpotifyLogin::NotConfigured);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -840,7 +846,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = settings_app(&dir).with_settings_values(SettingsValues::default());
         app.spotify_worker = Some(SpotifyWorker::spawn(host.clone()).unwrap());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -865,7 +871,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
         app.spotify_state.login = SpotifyLogin::LoggedIn;
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -913,7 +919,7 @@ mod tests {
             format!("[spotify]\nclient_id = \"{ID}\"\n"),
         )
         .unwrap();
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::RedirectPort);
         press(&mut app, KeyCode::Enter);
@@ -945,7 +951,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = settings_app(&dir);
         app.spotify_worker = Some(SpotifyWorker::spawn(host.clone()).unwrap());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -974,7 +980,7 @@ mod tests {
         .unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         press(&mut app, KeyCode::Enter);
@@ -1038,7 +1044,7 @@ mod tests {
         .unwrap();
         refuse_configures(&host, true);
         let mut app = spotify_app(dir, host);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         change_port(&mut app, "8899");
         wait_for_player(&mut app, |app| app.spotify_player_differs);
@@ -1118,7 +1124,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host);
         app.spotify_state.login = SpotifyLogin::LoggedIn;
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         app.spotify_confirm = Some(SpotifyConfirm::ClientId(NEW_ID.into()));
         press(&mut app, KeyCode::Esc);
@@ -1133,7 +1139,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = settings_app(&dir);
         app.spotify_worker = Some(SpotifyWorker::spawn(host.clone()).unwrap());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::Account);
         press(&mut app, KeyCode::Enter);
@@ -1152,7 +1158,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
         app.spotify_state.login = SpotifyLogin::NotLoggedIn;
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::Account);
         press(&mut app, KeyCode::Enter);
@@ -1165,7 +1171,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
         app.spotify_state.login = SpotifyLogin::LoggedIn;
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::Account);
         press(&mut app, KeyCode::Enter);
@@ -1181,7 +1187,7 @@ mod tests {
     fn the_spotify_tab_shows_its_five_rows_and_the_tab_label() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         let screen = screen_rows(&mut app).join("\n");
         for text in [
@@ -1200,7 +1206,7 @@ mod tests {
     fn without_a_client_id_the_strip_points_at_it() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::Account);
         let screen = screen_rows(&mut app).join("\n");
@@ -1211,7 +1217,7 @@ mod tests {
     fn the_login_panel_shows_the_url_and_the_keys_in_the_list_area() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         app.spotify_login = Some(crate::app::LoginPanel {
             url: "https://accounts.spotify.com/authorize?client_id=0123".into(),
@@ -1235,7 +1241,7 @@ mod tests {
     fn the_panel_draws_in_a_small_terminal_without_panicking() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         app.spotify_login = Some(crate::app::LoginPanel {
             url: "https://accounts.spotify.com/authorize?".repeat(8),
@@ -1250,7 +1256,7 @@ mod tests {
     fn a_long_url_wraps_in_the_panel_and_none_of_it_is_lost() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         let url = format!(
             "https://accounts.spotify.com/authorize?{}",
@@ -1276,7 +1282,7 @@ mod tests {
     fn the_paste_prompt_shows_in_the_strip_with_the_reason_when_refused() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         app.spotify_login = Some(crate::app::LoginPanel {
             url: "u".into(),
@@ -1299,7 +1305,7 @@ mod tests {
     fn the_logout_question_and_the_client_id_question_show_in_the_strip() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         app.spotify_confirm = Some(crate::app::SpotifyConfirm::Logout);
         assert!(
@@ -1321,7 +1327,7 @@ mod tests {
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
         app.spotify_state.login = SpotifyLogin::NotLoggedIn;
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::Account);
         press(&mut app, KeyCode::Enter);
@@ -1339,7 +1345,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(crate::app::spotify_ui::tests::FakeHost::default());
         let mut app = spotify_app(&dir, host.clone());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         for _ in 0..3 {
             app.open_section(Tab::Spotify);
             app.open_section(Tab::Display);
@@ -1356,7 +1362,7 @@ mod tests {
     fn space_under_a_pending_client_id_question_opens_no_prompt_and_keeps_the_question() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::ClientId);
         app.spotify_confirm = Some(SpotifyConfirm::ClientId("x".into()));
@@ -1372,7 +1378,7 @@ mod tests {
     fn a_login_panel_takes_the_row_clicks() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         app.spotify_login = Some(crate::app::LoginPanel {
             url: "u".into(),

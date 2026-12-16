@@ -18,18 +18,6 @@ pub enum Page {
 }
 
 impl App {
-    /// A page's key: close `page` if it is shown with nothing over it, otherwise open it.
-    /// A page hidden under Stage or Spotify mode is not shown, so its key shows it again.
-    /// Over the page a popup such as the default-output chooser takes the key: `S`
-    /// then goes back to Settings rather than closing it.
-    pub(crate) fn toggle_page(&mut self, page: Page) {
-        if self.shown_page() == page && self.modal == Modal::None {
-            self.close_page();
-        } else {
-            self.open_page(page);
-        }
-    }
-
     /// Open `page` in the main area, replacing whatever is open. The page takes the
     /// main area: Stage is left, the queue drawer closes and focus returns to the library.
     pub(crate) fn open_page(&mut self, page: Page) {
@@ -147,7 +135,7 @@ mod tests {
             login: SpotifyLogin::LoggedIn,
             ..SpotifyState::default()
         };
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         assert_eq!(app.page, Page::Devices);
         // `O` is bound in Stage and the library, not on a page: enter Spotify mode from Stage.
         press(&mut app, KeyCode::Char('i'));
@@ -177,11 +165,11 @@ mod tests {
     #[test]
     fn the_page_key_in_stage_over_its_page_shows_it_in_browse() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('2'));
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, View::Stage);
         assert_eq!(app.shown_page(), Page::Library, "Stage covers the page");
-        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('2'));
         assert_eq!(app.view, View::Browse);
         assert_eq!(app.page, Page::Playlists);
         assert_eq!(app.shown_page(), Page::Playlists);
@@ -195,7 +183,7 @@ mod tests {
             login: SpotifyLogin::LoggedIn,
             ..SpotifyState::default()
         };
-        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('2'));
         press(&mut app, KeyCode::Char('i'));
         press(&mut app, KeyCode::Char('O'));
         press(&mut app, KeyCode::Char('i'));
@@ -205,7 +193,7 @@ mod tests {
             Page::Playlists,
             "the page is hidden under the mode"
         );
-        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('2'));
         assert!(!app.in_spotify_mode());
         assert_eq!(app.page, Page::Playlists);
         assert_eq!(app.shown_page(), Page::Playlists);
@@ -219,7 +207,7 @@ mod tests {
             login: SpotifyLogin::LoggedIn,
             ..SpotifyState::default()
         };
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         press(&mut app, KeyCode::Char('i'));
         press(&mut app, KeyCode::Char('O'));
         press(&mut app, KeyCode::Char('i'));
@@ -244,7 +232,7 @@ mod tests {
     #[test]
     fn close_all_modals_ends_on_the_library_page() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('2'));
         press(&mut app, KeyCode::Char('?'));
         app.close_all_modals();
         assert_eq!(app.page, Page::Library);
@@ -252,13 +240,13 @@ mod tests {
     }
 
     #[test]
-    fn help_over_a_page_ignores_p_and_esc_returns_to_the_page() {
+    fn help_over_a_page_ignores_digits_and_esc_returns_to_the_page() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Char('?'));
         assert_eq!(app.modal, Modal::Help);
-        // Help binds no page key: P does nothing while Help is open.
-        press(&mut app, KeyCode::Char('P'));
+        // Help binds no page key: a digit does nothing while Help is open.
+        press(&mut app, KeyCode::Char('3'));
         assert_eq!(app.modal, Modal::Help);
         assert_eq!(app.page, Page::Settings);
         // Help closes back to the page, with no popup over it.
@@ -268,14 +256,14 @@ mod tests {
     }
 
     #[test]
-    fn s_in_the_default_output_chooser_returns_to_settings() {
+    fn seven_in_the_default_output_chooser_returns_to_settings() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Audio);
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.modal, Modal::DefaultDevice);
         assert_eq!(app.page, Page::Settings);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.page, Page::Settings);
         assert_eq!(app.modal, Modal::None);
     }
@@ -283,10 +271,10 @@ mod tests {
     #[test]
     fn comma_in_the_default_output_chooser_opens_the_devices_page() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Audio);
         press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         assert_eq!(app.page, Page::Devices);
         assert_eq!(app.modal, Modal::None);
     }
@@ -294,10 +282,10 @@ mod tests {
     #[test]
     fn opening_settings_keeps_the_section_last_used() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Audio);
         press(&mut app, KeyCode::Esc);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.page, Page::Settings);
         assert_eq!(app.settings_tab, Tab::Audio);
     }
@@ -305,12 +293,38 @@ mod tests {
     #[test]
     fn esc_closes_a_settings_value_prompt_first_and_keeps_the_settings_page() {
         let mut app = app();
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
         press(&mut app, KeyCode::Esc);
         assert!(app.settings_prompt.is_none());
         assert_eq!(app.page, Page::Settings);
+    }
+
+    #[test]
+    fn four_enters_spotify_mode_once_and_does_nothing_in_it() {
+        use znicz_core::{SpotifyLogin, SpotifyState};
+        let mut app = app();
+        app.spotify_state = SpotifyState {
+            login: SpotifyLogin::LoggedIn,
+            ..SpotifyState::default()
+        };
+        press(&mut app, KeyCode::Char('4'));
+        assert!(app.in_spotify_mode());
+        press(&mut app, KeyCode::Char('4'));
+        assert!(app.in_spotify_mode(), "4 does nothing in the mode");
+    }
+
+    #[test]
+    fn a_digit_over_the_default_output_chooser_opens_its_page() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Audio);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.modal, Modal::DefaultDevice);
+        press(&mut app, KeyCode::Char('2'));
+        assert_eq!(app.page, Page::Playlists);
+        assert_eq!(app.modal, Modal::None);
     }
 }
