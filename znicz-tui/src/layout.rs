@@ -56,6 +56,200 @@ pub fn cover_width(cover_rows: u16, font_w: u16, font_h: u16, area_width: u16) -
     cols.min(area_width / 2).max(1)
 }
 
+/// Sidebar is shown from this frame width up (never in Stage).
+pub const SIDEBAR_MIN_WIDTH: u16 = 70;
+/// Sidebar width, including its right divider.
+pub const SIDEBAR_WIDTH: u16 = 19;
+/// Now-playing panel width, including its left divider (inner width 38).
+pub const PANEL_WIDTH: u16 = 39;
+/// Frame width where the wide shape starts: the main area holds the three-column library.
+pub const WIDE_MIN_WIDTH: u16 = 2 + SIDEBAR_WIDTH + MIN_COLUMNS_STRIP as u16 + PANEL_WIDTH;
+/// Now-playing text rows under the cover.
+pub const PANEL_TEXT_ROWS: u16 = 5;
+
+/// Which frame shape fits the terminal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FrameShape {
+    /// Sidebar, main area and now-playing panel side by side.
+    Wide,
+    /// Main area with a bottom bar; the sidebar only when there is room.
+    Narrow,
+}
+
+/// What the frame has to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameInput {
+    /// Stage (now playing, full screen) is open.
+    pub stage: bool,
+    /// The queue is open while Stage is shown.
+    pub queue_open: bool,
+    /// Cover rows the now-playing panel wants above its text.
+    pub cover_rows: u16,
+}
+
+/// Every rect the frame draws into; `None` where that part is not shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FrameLayout {
+    pub shape: FrameShape,
+    /// Top border row.
+    pub top_edge: Rect,
+    /// Bottom border row.
+    pub bottom_edge: Rect,
+    /// Left sidebar.
+    pub sidebar: Option<Rect>,
+    /// Main content area.
+    pub main: Rect,
+    /// Wide now-playing panel, or the Stage queue panel.
+    pub panel: Option<Rect>,
+    /// Now-playing cover and text rows at the top of the panel.
+    pub panel_now_playing: Option<Rect>,
+    /// Panel title row.
+    pub panel_title: Option<Rect>,
+    /// Queue rows of the panel.
+    pub panel_queue: Option<Rect>,
+    /// Stage area.
+    pub stage: Option<Rect>,
+    /// Stage message row.
+    pub message_row: Option<Rect>,
+    /// Divider above the narrow bottom bar.
+    pub bar_divider: Option<Rect>,
+    /// Narrow bottom bar.
+    pub bar: Option<Rect>,
+}
+
+/// Frame geometry for `area`. Every rect lies inside `area`.
+pub fn frame_layout(area: Rect, input: FrameInput) -> FrameLayout {
+    let shape = if area.width >= WIDE_MIN_WIDTH {
+        FrameShape::Wide
+    } else {
+        FrameShape::Narrow
+    };
+    // The area inside the outer border; zero-size when the area is too small.
+    let body = Rect::new(
+        area.x.saturating_add(area.width.min(1)),
+        area.y.saturating_add(area.height.min(1)),
+        area.width.saturating_sub(2),
+        area.height.saturating_sub(2),
+    );
+    let edge_h = area.height.min(1);
+    let mut layout = FrameLayout {
+        shape,
+        top_edge: Rect::new(area.x, area.y, area.width, edge_h),
+        bottom_edge: Rect::new(
+            area.x,
+            area.y.saturating_add(area.height.saturating_sub(1)),
+            area.width,
+            edge_h,
+        ),
+        sidebar: None,
+        main: Rect::default(),
+        panel: None,
+        panel_now_playing: None,
+        panel_title: None,
+        panel_queue: None,
+        stage: None,
+        message_row: None,
+        bar_divider: None,
+        bar: None,
+    };
+
+    if input.stage {
+        let message_h = body.height.min(1);
+        let stage_h = body.height.saturating_sub(message_h);
+        layout.message_row = Some(Rect::new(
+            body.x,
+            body.y + body.height.saturating_sub(1),
+            body.width,
+            message_h,
+        ));
+        if shape == FrameShape::Wide && input.queue_open {
+            // Wide is at least 120 columns, so the panel always fits.
+            let panel_x = body.right().saturating_sub(PANEL_WIDTH).max(body.x);
+            let title_h = stage_h.min(1);
+            layout.stage = Some(Rect::new(body.x, body.y, panel_x - body.x, stage_h));
+            layout.panel = Some(Rect::new(panel_x, body.y, PANEL_WIDTH, stage_h));
+            layout.panel_title = Some(Rect::new(panel_x + 1, body.y, PANEL_WIDTH - 1, title_h));
+            layout.panel_queue = Some(Rect::new(
+                panel_x + 1,
+                body.y + title_h,
+                PANEL_WIDTH - 1,
+                stage_h - title_h,
+            ));
+        } else {
+            layout.stage = Some(Rect::new(body.x, body.y, body.width, stage_h));
+        }
+        return layout;
+    }
+
+    if shape == FrameShape::Wide {
+        let sidebar = Rect::new(body.x, body.y, SIDEBAR_WIDTH, body.height);
+        let panel_x = body.right().saturating_sub(PANEL_WIDTH);
+        let main_x = sidebar.right();
+        layout.sidebar = Some(sidebar);
+        layout.main = Rect::new(main_x, body.y, panel_x.saturating_sub(main_x), body.height);
+        layout.panel = Some(Rect::new(panel_x, body.y, PANEL_WIDTH, body.height));
+
+        let inner_x = panel_x + 1;
+        let text_h = input
+            .cover_rows
+            .saturating_add(PANEL_TEXT_ROWS)
+            .min(body.height.saturating_sub(2));
+        let rest = body.height - text_h;
+        let title_h = rest.min(1);
+        layout.panel_now_playing = Some(Rect::new(inner_x, body.y, PANEL_WIDTH - 1, text_h));
+        layout.panel_title = Some(Rect::new(
+            inner_x,
+            body.y + text_h,
+            PANEL_WIDTH - 1,
+            title_h,
+        ));
+        layout.panel_queue = Some(Rect::new(
+            inner_x,
+            body.y + text_h + title_h,
+            PANEL_WIDTH - 1,
+            rest - title_h,
+        ));
+        return layout;
+    }
+
+    // Narrow: a bottom bar with a divider above it, when the body has room for both.
+    let bar_rows: u16 = if area.height < COMPACT_HEIGHT { 1 } else { 2 };
+    let has_bar = body.height > bar_rows;
+    let upper_h = if has_bar {
+        body.height - bar_rows - 1
+    } else {
+        body.height
+    };
+    if has_bar {
+        layout.bar_divider = Some(Rect::new(body.x, body.y + upper_h, body.width, 1));
+        layout.bar = Some(Rect::new(
+            body.x,
+            body.y + upper_h + 1,
+            body.width,
+            bar_rows,
+        ));
+    }
+    let main_x = if area.width >= SIDEBAR_MIN_WIDTH {
+        let sidebar = Rect::new(body.x, body.y, SIDEBAR_WIDTH, upper_h);
+        layout.sidebar = Some(sidebar);
+        sidebar.right()
+    } else {
+        body.x
+    };
+    layout.main = Rect::new(main_x, body.y, body.right().saturating_sub(main_x), upper_h);
+    layout
+}
+
+/// Cover rows for a square cover `panel_inner_width` columns wide, capped at half the body.
+/// The inverse of `cover_width`; `0` when a font size is unknown.
+pub fn panel_cover_rows(panel_inner_width: u16, body_height: u16, font_w: u16, font_h: u16) -> u16 {
+    if font_w == 0 || font_h == 0 {
+        return 0;
+    }
+    let rows = u32::from(panel_inner_width) * u32::from(font_w) / u32::from(font_h);
+    rows.min(u32::from(body_height / 2)) as u16
+}
+
 /// Stage needs this much room for the side-by-side layout.
 pub const STAGE_WIDE_MIN_W: u16 = 70;
 pub const STAGE_WIDE_MIN_H: u16 = 14;
@@ -409,5 +603,179 @@ mod tests {
         // 8×16 cells, 8 rows → 16 columns; never more than half the row.
         assert_eq!(cover_width(8, 8, 16, 80), 16);
         assert_eq!(cover_width(8, 8, 16, 20), 10);
+    }
+
+    const BROWSE: FrameInput = FrameInput {
+        stage: false,
+        queue_open: false,
+        cover_rows: 0,
+    };
+    const STAGE: FrameInput = FrameInput {
+        stage: true,
+        queue_open: false,
+        cover_rows: 0,
+    };
+    const STAGE_QUEUE: FrameInput = FrameInput {
+        stage: true,
+        queue_open: true,
+        cover_rows: 0,
+    };
+
+    #[test]
+    fn wide_shape_starts_at_120_columns() {
+        assert_eq!(WIDE_MIN_WIDTH, 120);
+        let main_at_120 = 120 - 2 - SIDEBAR_WIDTH - PANEL_WIDTH;
+        assert!(columns_usable(usize::from(main_at_120)));
+    }
+
+    #[test]
+    fn narrow_48x14_has_no_sidebar_and_a_one_row_bar() {
+        let l = frame_layout(Rect::new(0, 0, 48, 14), BROWSE);
+        assert_eq!(l.shape, FrameShape::Narrow);
+        assert_eq!(l.sidebar, None);
+        assert_eq!(l.main, Rect::new(1, 1, 46, 10));
+        assert_eq!(l.bar_divider, Some(Rect::new(1, 11, 46, 1)));
+        assert_eq!(l.bar, Some(Rect::new(1, 12, 46, 1)));
+        assert_eq!(l.top_edge, Rect::new(0, 0, 48, 1));
+        assert_eq!(l.bottom_edge, Rect::new(0, 13, 48, 1));
+        assert_eq!(l.panel, None);
+    }
+
+    #[test]
+    fn narrow_80x24_shows_the_sidebar_and_a_two_row_bar() {
+        let l = frame_layout(Rect::new(0, 0, 80, 24), BROWSE);
+        assert_eq!(l.shape, FrameShape::Narrow);
+        assert_eq!(l.sidebar, Some(Rect::new(1, 1, 19, 19)));
+        assert_eq!(l.main, Rect::new(20, 1, 59, 19));
+        assert_eq!(l.bar_divider, Some(Rect::new(1, 20, 78, 1)));
+        assert_eq!(l.bar, Some(Rect::new(1, 21, 78, 2)));
+        assert_eq!(l.bottom_edge, Rect::new(0, 23, 80, 1));
+    }
+
+    #[test]
+    fn narrow_119x40_is_still_narrow() {
+        let l = frame_layout(Rect::new(0, 0, 119, 40), BROWSE);
+        assert_eq!(l.shape, FrameShape::Narrow);
+        assert_eq!(l.sidebar, Some(Rect::new(1, 1, 19, 35)));
+        assert_eq!(l.main, Rect::new(20, 1, 98, 35));
+        assert_eq!(l.bar, Some(Rect::new(1, 37, 117, 2)));
+        assert_eq!(l.panel, None);
+    }
+
+    #[test]
+    fn wide_120x40_has_sidebar_main_and_panel_with_the_queue() {
+        let l = frame_layout(Rect::new(0, 0, 120, 40), BROWSE);
+        assert_eq!(l.shape, FrameShape::Wide);
+        assert_eq!(l.sidebar, Some(Rect::new(1, 1, 19, 38)));
+        assert_eq!(l.main, Rect::new(20, 1, 60, 38));
+        assert!(columns_usable(usize::from(l.main.width)));
+        assert_eq!(l.panel, Some(Rect::new(80, 1, 39, 38)));
+        assert_eq!(l.panel_now_playing, Some(Rect::new(81, 1, 38, 5)));
+        assert_eq!(l.panel_title, Some(Rect::new(81, 6, 38, 1)));
+        assert_eq!(l.panel_queue, Some(Rect::new(81, 7, 38, 32)));
+        assert_eq!(l.bar, None);
+        assert_eq!(l.bottom_edge, Rect::new(0, 39, 120, 1));
+    }
+
+    #[test]
+    fn wide_200x60_gives_the_extra_width_to_the_main_area() {
+        let l = frame_layout(Rect::new(0, 0, 200, 60), BROWSE);
+        assert_eq!(l.sidebar, Some(Rect::new(1, 1, 19, 58)));
+        assert_eq!(l.main, Rect::new(20, 1, 140, 58));
+        assert_eq!(l.panel, Some(Rect::new(160, 1, 39, 58)));
+        assert_eq!(l.panel_queue, Some(Rect::new(161, 7, 38, 52)));
+    }
+
+    #[test]
+    fn wide_panel_cover_rows_push_the_queue_down_and_keep_one_queue_row() {
+        let input = FrameInput {
+            stage: false,
+            queue_open: false,
+            cover_rows: 12,
+        };
+        let l = frame_layout(Rect::new(0, 0, 120, 40), input);
+        assert_eq!(l.panel_now_playing.map(|r| r.height), Some(17));
+        assert_eq!(l.panel_title.map(|r| r.y), Some(18));
+        assert_eq!(l.panel_queue.map(|r| r.height), Some(20));
+
+        let tall_cover = FrameInput {
+            stage: false,
+            queue_open: false,
+            cover_rows: 40,
+        };
+        let short = frame_layout(Rect::new(0, 0, 120, 20), tall_cover);
+        let queue = short.panel_queue.expect("queue kept");
+        assert!(queue.height >= 1);
+    }
+
+    #[test]
+    fn stage_at_120x40_fills_the_body_above_the_message_row() {
+        let l = frame_layout(Rect::new(0, 0, 120, 40), STAGE);
+        assert_eq!(l.stage, Some(Rect::new(1, 1, 118, 37)));
+        assert_eq!(l.message_row, Some(Rect::new(1, 38, 118, 1)));
+        assert_eq!(l.sidebar, None);
+        assert_eq!(l.panel, None);
+    }
+
+    #[test]
+    fn stage_with_the_queue_open_splits_off_a_panel_on_the_right() {
+        let l = frame_layout(Rect::new(0, 0, 120, 40), STAGE_QUEUE);
+        assert_eq!(l.stage, Some(Rect::new(1, 1, 79, 37)));
+        assert_eq!(l.panel, Some(Rect::new(80, 1, 39, 37)));
+        assert_eq!(l.panel_title, Some(Rect::new(81, 1, 38, 1)));
+        assert_eq!(l.panel_queue, Some(Rect::new(81, 2, 38, 36)));
+    }
+
+    #[test]
+    fn frame_layout_stays_inside_tiny_areas() {
+        fn inside(r: Rect, area: Rect) -> bool {
+            r.x >= area.x
+                && r.y >= area.y
+                && r.right() <= area.right()
+                && r.bottom() <= area.bottom()
+        }
+        let areas = [
+            Rect::new(0, 0, 0, 0),
+            Rect::new(0, 0, 1, 1),
+            Rect::new(0, 0, 10, 3),
+            Rect::new(0, 0, 47, 13),
+            Rect::new(0, 0, 69, 9),
+            Rect::new(0, 0, 119, 2),
+        ];
+        for area in areas {
+            for input in [BROWSE, STAGE_QUEUE] {
+                let l = frame_layout(area, input);
+                let rects = [
+                    Some(l.top_edge),
+                    Some(l.bottom_edge),
+                    l.sidebar,
+                    Some(l.main),
+                    l.panel,
+                    l.panel_now_playing,
+                    l.panel_title,
+                    l.panel_queue,
+                    l.stage,
+                    l.message_row,
+                    l.bar_divider,
+                    l.bar,
+                ];
+                for rect in rects.into_iter().flatten() {
+                    assert!(
+                        inside(rect, area),
+                        "{rect:?} outside {area:?} for {input:?}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn panel_cover_rows_is_the_inverse_of_cover_width_and_capped() {
+        // 10x20 cells: a 38-column square cover is 19 rows tall.
+        assert_eq!(panel_cover_rows(38, 40, FW, FH), 19);
+        // Capped at half the body height.
+        assert_eq!(panel_cover_rows(38, 20, FW, FH), 10);
+        assert_eq!(panel_cover_rows(38, 40, 0, FH), 0);
+        assert_eq!(panel_cover_rows(38, 40, FW, 0), 0);
     }
 }
