@@ -23,6 +23,15 @@ impl App {
             && !self.queue_open
     }
 
+    /// Whether the browser takes clicks: Spotify mode in Browse, with no modal and no
+    /// narrow drawer over it. The wide shape's queue beside it does not block them.
+    pub(crate) fn spotify_browser_clickable(&self) -> bool {
+        self.spotify_mode
+            && self.modal == Modal::None
+            && self.view == View::Browse
+            && !self.drawer_over_main()
+    }
+
     /// The browser's keys. True when the key was the browser's.
     pub(crate) fn spotify_browser_key(&mut self, key: KeyEvent) -> bool {
         match self.spotify_action(key) {
@@ -795,6 +804,58 @@ mod tests {
             app.view = crate::app::View::Stage;
             draw_at(&mut app, width, height);
         }
+    }
+
+    #[test]
+    fn the_wide_spotify_panel_shows_the_latest_message_on_its_last_row() {
+        let dir = tempfile::tempdir().unwrap();
+        let browse = Arc::new(FakeHost::default());
+        let transport = Arc::new(FakeHost::default());
+        let mut app = browse_app(&dir, browse, transport);
+        app.toasts.info("hello");
+        let buf = draw_at(&mut app, 120, 40);
+        // The panel's last body row is 38; the bottom edge is 39.
+        let row: String = (0..120)
+            .map(|x| buf[(x, 38)].symbol().to_string())
+            .collect();
+        let start = row
+            .find("hello")
+            .expect("the message on the panel's last row");
+        let end = row[..start].chars().count() + "hello".chars().count();
+        assert_eq!(
+            end - 1,
+            118,
+            "the text ends at the panel's last column, inside the border: {row:?}"
+        );
+    }
+
+    #[test]
+    fn a_click_on_a_browser_row_takes_focus_from_the_wide_panel_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let browse = Arc::new(FakeHost::default());
+        let transport = Arc::new(FakeHost::default());
+        let mut app = browse_app(&dir, browse.clone(), transport.clone());
+        app.focus = crate::app::Focus::Queue;
+        app.queue_open = true;
+        draw_at(&mut app, 120, 40);
+        assert!(app.queue_open, "the panel queue is focused");
+        let hit = app
+            .hits
+            .spotify_rows
+            .expect("the browser rows are hit-tested");
+        // Liked songs is the third top entry.
+        click(&mut app, hit.inner.x + 1, hit.inner.y + 2);
+        assert_eq!(app.spotify_browser.level().cursor, 2, "the row is selected");
+        assert_eq!(
+            app.focus,
+            crate::app::Focus::Library,
+            "focus moves to the browser"
+        );
+        assert!(!app.queue_open, "the panel queue is no longer focused");
+        assert!(
+            settle(&app, &[&*browse, &*transport]).is_empty(),
+            "a click plays nothing"
+        );
     }
 
     #[test]

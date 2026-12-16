@@ -1401,9 +1401,11 @@ impl App {
             return;
         }
 
-        // The browser's rows select; Enter or `l` plays or opens. With the drawer
-        // open, the drawer is on top and takes no click.
-        if self.in_spotify_browser() && !self.queue_open && self.spotify_row_clicked(column, row) {
+        // The browser's rows select and take focus, as a library click does; Enter or
+        // `l` plays or opens. The wide panel's queue does not block them.
+        if self.spotify_browser_clickable() && self.spotify_row_clicked(column, row) {
+            self.focus = Focus::Library;
+            self.mirror_wide_focus();
             return;
         }
 

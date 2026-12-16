@@ -42,9 +42,7 @@ pub fn render(
         return;
     };
     render_queue_column(frame, title_row, queue_rect, app, state);
-    if !app.in_spotify_mode() {
-        draw_message(frame, queue_rect, app);
-    }
+    draw_message(frame, queue_rect, app);
 }
 
 /// The queue column: its `Queue · N · total` divider on `title_row`, then the queue's rows
