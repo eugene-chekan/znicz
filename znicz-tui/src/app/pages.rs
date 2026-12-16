@@ -31,9 +31,12 @@ fn bridged_modal(page: Page) -> Modal {
 }
 
 impl App {
-    /// A page's key: open `page`, or close it if it is the page open now.
+    /// A page's key: close `page` if it is open with nothing over it, otherwise open it.
+    /// Over the page a popup such as the default-output chooser takes the key: `S`
+    /// then goes back to Settings rather than closing it.
     pub(crate) fn toggle_page(&mut self, page: Page) {
-        if self.page == page {
+        let uncovered = self.modal == bridged_modal(page) || self.modal == Modal::None;
+        if self.page == page && uncovered {
             self.close_page();
         } else {
             self.open_page(page);
@@ -44,6 +47,8 @@ impl App {
     /// main area: Stage is left, the queue drawer closes and focus returns to the library.
     pub(crate) fn open_page(&mut self, page: Page) {
         // Messages is tidied while it is still on screen, before the close below.
+        // Once Messages stops using `Modal` (Task 2), `close_all_modals` no longer
+        // reaches this, so the explicit call is what keeps the tidy-up.
         if self.page == Page::Messages {
             self.leave_messages();
         }
@@ -114,6 +119,53 @@ mod tests {
     #[test]
     fn bridged_modal_is_none_for_the_library() {
         assert_eq!(bridged_modal(Page::Library), Modal::None);
+    }
+
+    #[test]
+    fn close_all_modals_ends_on_the_library_page() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('?'));
+        app.close_all_modals();
+        assert_eq!(app.page, Page::Library);
+        assert_eq!(app.modal, Modal::None);
+    }
+
+    #[test]
+    fn help_over_a_bridged_page_then_p_opens_playlists() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('P'));
+        press(&mut app, KeyCode::Char('?'));
+        assert_eq!(app.modal, Modal::Help);
+        press(&mut app, KeyCode::Esc);
+        assert_eq!(app.modal, Modal::Playlists);
+        assert_eq!(app.page, Page::Playlists);
+        assert_ne!(app.modal, Modal::Help);
+    }
+
+    #[test]
+    fn s_in_the_default_output_chooser_returns_to_settings() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('2'));
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(app.modal, Modal::Devices);
+        assert_eq!(app.page, Page::Settings);
+        press(&mut app, KeyCode::Char('S'));
+        assert_eq!(app.page, Page::Settings);
+        assert_eq!(app.modal, Modal::Settings);
+    }
+
+    #[test]
+    fn comma_in_the_default_output_chooser_opens_the_devices_page() {
+        let mut app = app();
+        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('2'));
+        press(&mut app, KeyCode::Enter);
+        press(&mut app, KeyCode::Char(','));
+        assert_eq!(app.page, Page::Devices);
+        assert_eq!(app.modal, Modal::Devices);
+        assert_eq!(app.devices_mode, DevicesMode::Switch);
     }
 
     #[test]

@@ -311,7 +311,7 @@ impl App {
 
     /// The folder prompt closed: show Settings again if it was opened from there.
     pub(super) fn folder_prompt_closed(&mut self) {
-        if std::mem::take(&mut self.folder_prompt_from_settings) {
+        if std::mem::take(&mut self.folder_prompt_from_settings) && self.page == Page::Settings {
             self.modal = Modal::Settings;
             self.refresh_settings_rows();
         }
@@ -807,20 +807,47 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_page_opened_from_stage_leaves_the_stage_at_once() {
+    fn a_page_switch_during_the_settings_folder_prompt_does_not_bring_settings_back() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        app.view = crate::app::View::Stage;
+        app.folder_prompt_from_settings = true;
+        app.page = Page::Radio;
+        app.modal = Modal::Radio;
+        app.folder_prompt_closed();
+        assert_eq!(app.modal, Modal::Radio);
+        assert_eq!(app.page, Page::Radio);
+    }
+
+    #[test]
+    fn s_from_stage_shows_settings_in_browse() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = settings_app(&dir);
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, crate::app::View::Stage);
         press(&mut app, KeyCode::Char('S'));
-        screen_rows(&mut app);
         assert_eq!(app.view, crate::app::View::Browse);
+        assert_eq!(app.page, Page::Settings);
+    }
+
+    #[test]
+    fn stage_keeps_its_cover_settings_while_settings_is_open() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut app = settings_app(&dir);
+        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(app.view, crate::app::View::Stage);
+        screen_rows(&mut app);
         select(&mut app, Row::ShowCover);
         press(&mut app, KeyCode::Enter);
-        screen_rows(&mut app);
-        // The Stage is not on screen, so nothing freezes its cover: the change shows at once.
+        let rows = screen_rows(&mut app);
+        // Saved and shown in the row, but the Stage still draws the cover.
         assert!(!app.tui.show_cover);
-        assert!(app.stage_frozen.is_none());
-        assert!(!app.shown_tui().show_cover);
+        assert!(app.shown_tui().show_cover);
+        let row = rows
+            .iter()
+            .find(|line| line.contains("Show cover"))
+            .expect("row drawn");
+        assert!(row.contains("on close"), "{row}");
         press(&mut app, KeyCode::Esc);
         screen_rows(&mut app);
         assert!(app.stage_frozen.is_none());
