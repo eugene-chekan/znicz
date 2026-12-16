@@ -40,6 +40,7 @@ use crate::views::queue;
 use crate::views::sidebar::SidebarEntry;
 
 mod marking;
+mod pages;
 mod playlist_picker;
 mod playlist_view;
 mod settings_ui;
@@ -50,6 +51,7 @@ use crate::spotify_browse::SpotifyBrowser;
 use crate::spotify_worker::{SpotifyAsk, SpotifyWorker};
 use crate::update::{Release, Updates};
 use crate::views;
+pub use pages::Page;
 pub(crate) use spotify_ui::{LoginPanel, SpotifyConfirm, SpotifyPaste};
 
 /// GitHub Windows runners expose WASAPI, but enumerating devices from tests
@@ -366,6 +368,8 @@ pub struct App {
     pub(crate) transport_marquee: crate::marquee::Marquee,
     pub(crate) stage_marquee: crate::marquee::Marquee,
     pub modal: Modal,
+    /// The page open in the main area; `Library` when none is.
+    pub page: Page,
     pub help: HelpState,
     pub list_width: u16,
     pub list_height: u16,
@@ -830,6 +834,7 @@ impl App {
             transport_marquee: Default::default(),
             stage_marquee: Default::default(),
             modal: Modal::None,
+            page: Page::Library,
             help: HelpState::default(),
             list_width: 100,
             list_height: 0,
@@ -1451,29 +1456,14 @@ impl App {
                     self.toggle_spotify_mode();
                 } else {
                     self.settings_tab = Tab::Spotify;
-                    self.toggle_settings_modal();
+                    self.open_page(Page::Settings);
                 }
             }
-            SidebarEntry::Playlists => {
-                self.close_all_modals();
-                self.toggle_playlists_modal();
-            }
-            SidebarEntry::Radio => {
-                self.close_all_modals();
-                self.toggle_radio_modal();
-            }
-            SidebarEntry::Devices => {
-                self.close_all_modals();
-                self.toggle_devices_modal();
-            }
-            SidebarEntry::Messages => {
-                self.close_all_modals();
-                self.toggle_messages_modal();
-            }
-            SidebarEntry::Settings => {
-                self.close_all_modals();
-                self.toggle_settings_modal();
-            }
+            SidebarEntry::Playlists => self.open_page(Page::Playlists),
+            SidebarEntry::Radio => self.open_page(Page::Radio),
+            SidebarEntry::Devices => self.open_page(Page::Devices),
+            SidebarEntry::Messages => self.open_page(Page::Messages),
+            SidebarEntry::Settings => self.open_page(Page::Settings),
         }
     }
 
@@ -1750,6 +1740,8 @@ impl App {
                 | Modal::SpotifyDevices
         ) {
             self.close_modal();
+        } else if self.page != Page::Library && self.focus == Focus::Library {
+            self.close_page();
         } else if self.queue_open && (self.focus == Focus::Queue || self.view == View::Stage) {
             self.close_queue();
         } else if self.view == View::Stage {
@@ -1929,15 +1921,15 @@ impl App {
         match action {
             Action::Quit => self.should_quit = true,
             Action::OpenHelp => self.open_help(),
-            Action::ToggleDevices => self.toggle_devices_modal(),
+            Action::ToggleDevices => self.toggle_page(Page::Devices),
             Action::ToggleStage => self.toggle_stage(),
-            Action::OpenPlaylists => self.toggle_playlists_modal(),
-            Action::OpenRadio => self.toggle_radio_modal(),
+            Action::OpenPlaylists => self.toggle_page(Page::Playlists),
+            Action::OpenRadio => self.toggle_page(Page::Radio),
             Action::OpenSettings => self.toggle_settings_modal(),
             Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
                 self.toggle_spotify_mode();
             }
-            Action::OpenMessages => self.toggle_messages_modal(),
+            Action::OpenMessages => self.toggle_page(Page::Messages),
 
             Action::ToggleQueue if self.modal.blocks_list_focus() => {}
             Action::ToggleQueue => {
@@ -2161,51 +2153,6 @@ impl App {
         }
     }
 
-    fn toggle_devices_modal(&mut self) {
-        self.leave_messages();
-        if self.modal == Modal::Devices {
-            self.modal = Modal::None;
-        } else {
-            self.devices_mode = DevicesMode::Switch;
-            self.modal = Modal::Devices;
-        }
-    }
-
-    fn toggle_playlists_modal(&mut self) {
-        self.playlist_view = None;
-        if self.modal == Modal::Playlists {
-            self.modal = Modal::None;
-            self.playlist_prompt = None;
-        } else {
-            self.leave_messages();
-            self.reload_playlists();
-            self.modal = Modal::Playlists;
-        }
-    }
-
-    fn toggle_radio_modal(&mut self) {
-        if self.modal == Modal::Radio {
-            self.modal = Modal::None;
-            self.radio_prompt = None;
-        } else {
-            self.leave_messages();
-            self.playlist_prompt = None;
-            self.reload_stations();
-            self.modal = Modal::Radio;
-        }
-    }
-
-    fn toggle_messages_modal(&mut self) {
-        if self.modal == Modal::Messages {
-            self.close_modal();
-        } else {
-            self.toasts.mark_read();
-            self.message_cursor.first();
-            self.message_h_offset = 0;
-            self.modal = Modal::Messages;
-        }
-    }
-
     /// Close whatever modal is open, tidying what it leaves behind.
     fn close_modal(&mut self) {
         self.settings_confirm = None;
@@ -2229,6 +2176,7 @@ impl App {
         self.playlist_prompt = None;
         self.playlist_view = None;
         self.radio_prompt = None;
+        self.page = Page::Library;
     }
 
     /// Closes every popup in the stack, Help and the pickers included, and ends at no popup.

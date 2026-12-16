@@ -10,7 +10,7 @@ use ratatui_image::picker::ProtocolType;
 use znicz_core::{Command, FadeTimes, LibraryOp, SpotifyConfig, SpotifyOp};
 use znicz_spotify::browser::OpenBrowser;
 
-use super::{App, DevicesMode, Modal};
+use super::{App, DevicesMode, Modal, Page};
 use crate::config_file::ConfigFile;
 use crate::keymap::{self, Action};
 use crate::keys::Context;
@@ -79,19 +79,7 @@ fn picker_protocol(wanted: CoverProtocol, queried: ProtocolType) -> ProtocolType
 impl App {
     /// `S`: open Settings with the cursor on the first row, or close it.
     pub(super) fn toggle_settings_modal(&mut self) {
-        if self.modal == Modal::Settings {
-            self.close_modal();
-            return;
-        }
-        self.leave_messages();
-        self.settings_on_tab_bar = false;
-        self.settings_rows = settings::rows(self.settings_tab, &self.library_status.folders);
-        self.set_settings_cursor(0);
-        self.settings_scroll = 0;
-        self.modal = Modal::Settings;
-        if self.settings_tab == Tab::Spotify {
-            self.on_spotify_tab_shown();
-        }
+        self.toggle_page(Page::Settings);
     }
 
     /// Show `tab` with the cursor on its first row. Focus stays where it was.
@@ -819,23 +807,20 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn stage_keeps_its_cover_settings_while_settings_is_open() {
+    fn a_page_opened_from_stage_leaves_the_stage_at_once() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         app.view = crate::app::View::Stage;
         press(&mut app, KeyCode::Char('S'));
         screen_rows(&mut app);
+        assert_eq!(app.view, crate::app::View::Browse);
         select(&mut app, Row::ShowCover);
         press(&mut app, KeyCode::Enter);
-        let rows = screen_rows(&mut app);
-        // Saved and shown in the row, but the Stage still draws the cover.
+        screen_rows(&mut app);
+        // The Stage is not on screen, so nothing freezes its cover: the change shows at once.
         assert!(!app.tui.show_cover);
-        assert!(app.shown_tui().show_cover);
-        let row = rows
-            .iter()
-            .find(|line| line.contains("Show cover"))
-            .expect("row drawn");
-        assert!(row.contains("on close"), "{row}");
+        assert!(app.stage_frozen.is_none());
+        assert!(!app.shown_tui().show_cover);
         press(&mut app, KeyCode::Esc);
         screen_rows(&mut app);
         assert!(app.stage_frozen.is_none());
