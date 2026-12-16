@@ -1155,13 +1155,22 @@ impl App {
         self.should_quit = true;
     }
 
-    /// The page the keys and clicks reach. Stage covers the main area, so a page open
-    /// under it is hidden and takes nothing until Stage closes.
+    /// The page the keys and clicks reach. Stage and Spotify mode cover the main area, so
+    /// a page open under either is hidden and takes nothing until they close.
     pub(crate) fn shown_page(&self) -> Page {
-        if self.view == View::Stage {
+        if self.view == View::Stage || self.in_spotify_mode() {
             Page::Library
         } else {
             self.page
+        }
+    }
+
+    /// A page takes the main area again (Stage or Spotify mode has closed): it takes the
+    /// focus, and the queue and the narrow drawer close, as `open_page` leaves them.
+    pub(crate) fn page_shown_again(&mut self) {
+        if self.page != Page::Library && self.shown_page() == self.page {
+            self.close_queue();
+            self.mirror_wide_focus();
         }
     }
 
@@ -1706,6 +1715,7 @@ impl App {
         };
         self.stage_marquee = Default::default();
         self.transport_marquee = Default::default();
+        self.page_shown_again();
     }
 
     fn on_esc(&mut self) {
@@ -1763,6 +1773,7 @@ impl App {
             self.close_queue();
         } else if self.view == View::Stage {
             self.view = View::Browse;
+            self.page_shown_again();
         } else {
             self.library.back();
         }
@@ -1943,9 +1954,7 @@ impl App {
             Action::OpenPlaylists => self.toggle_page(Page::Playlists),
             Action::OpenRadio => self.toggle_page(Page::Radio),
             Action::OpenSettings => self.toggle_settings_modal(),
-            Action::ToggleSpotifyMode | Action::SpotifyLeave
-                if self.modal == Modal::None && self.shown_page() == Page::Library =>
-            {
+            Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
                 self.toggle_spotify_mode();
             }
             Action::OpenMessages => self.toggle_page(Page::Messages),

@@ -113,6 +113,7 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::app::Focus;
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 
     fn app() -> App {
@@ -127,6 +128,41 @@ mod tests {
     #[test]
     fn bridged_modal_is_none_for_the_library() {
         assert_eq!(bridged_modal(Page::Library), Modal::None);
+    }
+
+    #[test]
+    fn spotify_mode_over_a_page_gives_the_browser_its_keys() {
+        use znicz_core::{SpotifyLogin, SpotifyState};
+        let mut app = app();
+        app.spotify_state = SpotifyState {
+            login: SpotifyLogin::LoggedIn,
+            ..SpotifyState::default()
+        };
+        press(&mut app, KeyCode::Char(','));
+        assert_eq!(app.page, Page::Devices);
+        // `O` is bound in Stage and the library, not on a page: enter Spotify mode from Stage.
+        press(&mut app, KeyCode::Char('i'));
+        press(&mut app, KeyCode::Char('O'));
+        assert!(app.in_spotify_mode());
+        press(&mut app, KeyCode::Char('i'));
+        assert_eq!(
+            app.shown_page(),
+            Page::Library,
+            "Spotify mode covers the page"
+        );
+        let browser_before = format!("{:?}", app.spotify_browser.level().cursor);
+        let devices_before = format!("{:?}", app.device_cursor);
+        press(&mut app, KeyCode::Char('j'));
+        assert_ne!(
+            format!("{:?}", app.spotify_browser.level().cursor),
+            browser_before
+        );
+        assert_eq!(format!("{:?}", app.device_cursor), devices_before);
+        // Leaving the mode shows the page again, with the main area focused.
+        press(&mut app, KeyCode::Char('O'));
+        assert!(!app.in_spotify_mode());
+        assert_eq!(app.shown_page(), Page::Devices);
+        assert_eq!(app.focus, Focus::Library);
     }
 
     #[test]

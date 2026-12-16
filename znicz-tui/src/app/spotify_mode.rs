@@ -332,6 +332,7 @@ impl App {
         if self.modal == Modal::SpotifyDevices {
             self.modal = Modal::None;
         }
+        self.page_shown_again();
     }
 }
 

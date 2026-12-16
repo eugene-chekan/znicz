@@ -301,3 +301,22 @@ fn stage_over_the_devices_page_does_not_switch_output() {
     assert_eq!(app.view, View::Browse);
     assert_eq!(app.page, Page::Devices);
 }
+
+#[test]
+fn the_queue_opened_in_stage_closes_when_the_page_is_shown_again() {
+    let mut app = new_app();
+    draw_buffer(&mut app, 80, 24);
+    press_char(&mut app, 'M');
+    press_char(&mut app, 'i');
+    press_char(&mut app, ']');
+    assert!(app.queue_open);
+    assert_eq!(app.focus, Focus::Queue);
+    press_char(&mut app, 'i');
+    assert_eq!(app.view, View::Browse);
+    assert_eq!(app.page, Page::Messages);
+    draw_buffer(&mut app, 80, 24);
+    assert_eq!(app.focus, Focus::Library);
+    assert!(!app.queue_open);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.page, Page::Library);
+}
