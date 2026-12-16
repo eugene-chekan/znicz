@@ -20,8 +20,7 @@ use crate::theme;
 use crate::views::{self, MainTitle, window::visible_window};
 
 /// The strip's text while the tab bar has focus.
-const TAB_BAR_HELP: &str =
-    "←/→ choose a tab, ↓ or Enter go to its settings. Tab and 1–6 switch tabs from anywhere.";
+const TAB_BAR_HELP: &str = "←/→ choose a section, ↓ or Enter go to its settings. Tab and 1–6 switch sections from anywhere.";
 
 /// Below this height the explanation takes one row instead of two.
 const TWO_LINE_STRIP_MIN_HEIGHT: u16 = 8;

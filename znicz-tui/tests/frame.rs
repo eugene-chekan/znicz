@@ -702,7 +702,7 @@ fn popup_row(buf: &Buffer, popup: ratatui::layout::Rect, y: u16) -> String {
 fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
     let modals = [
         (Modal::Help, "Keys"),
-        (Modal::DefaultDevice, "Default output"),
+        (Modal::DefaultDevice, "Default output device"),
         (Modal::Update, "Update"),
         (Modal::SpotifyDevices, "Spotify Connect"),
     ];
@@ -754,7 +754,7 @@ fn a_popup_names_itself_and_sets_its_hints_off_like_the_frame_does() {
     let popup = app.hits.overlay.expect("the default output box");
     let top = popup_row(&buf, popup, popup.y);
     assert!(
-        top.starts_with("╭─ Default output ─"),
+        top.starts_with("╭─ Default output device ─"),
         "the frame's `╭─ znicz ─` look: {top:?}"
     );
     let edge = popup_row(&buf, popup, popup.bottom() - 1);

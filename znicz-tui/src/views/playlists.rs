@@ -4,12 +4,13 @@
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{List, ListItem, Paragraph};
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
 use crate::app::{App, PlaylistPrompt};
 use crate::format;
 use crate::hit::ListHit;
 use crate::theme;
+use crate::views::window::visible_window;
 use crate::views::{self, MainTitle, queue};
 
 /// Draws the Playlists page in `main` and returns its title: the open playlist's rows
@@ -31,11 +32,20 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         return title;
     }
 
+    // Only the rows on screen are built, as the Library and Radio lists do.
+    let selected = view.cursor.selected(len);
+    let window = visible_window(
+        len,
+        selected,
+        view.list_state.offset(),
+        usize::from(main.height),
+    );
     let width = main.width as usize;
-    let items: Vec<ListItem> = entries
+    let items: Vec<ListItem> = entries[window.clone()]
         .iter()
         .enumerate()
-        .map(|(row, entry)| {
+        .map(|(shown, entry)| {
+            let row = window.start + shown;
             let mark = if view.marks.is_marked(&row) {
                 "● "
             } else {
@@ -57,12 +67,21 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         })
         .collect();
 
-    view.list_state.select(view.cursor.selected(len));
     let list = List::new(items).highlight_style(views::highlight(true));
-    frame.render_stateful_widget(list, main, &mut view.list_state);
+    // The visible rows are the list's first rows, so the selection is relative to the window.
+    let mut list_state = ListState::default();
+    list_state.select(
+        selected
+            .filter(|s| window.contains(s))
+            .map(|s| s - window.start),
+    );
+    frame.render_stateful_widget(list, main, &mut list_state);
+    // `select(None)` resets the offset, so select before setting it.
+    view.list_state.select(selected);
+    *view.list_state.offset_mut() = window.start;
     app.hits.page_list = Some(ListHit {
         inner: main,
-        offset: view.list_state.offset(),
+        offset: window.start,
         len,
     });
     title
@@ -81,9 +100,17 @@ fn render_list(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         return title;
     }
 
+    // Only the names on screen are built, as the playlist rows are.
+    let len = app.playlists.len();
+    let selected = app.playlist_cursor.selected(len);
+    let window = visible_window(
+        len,
+        selected,
+        app.playlist_list_state.offset(),
+        usize::from(main.height),
+    );
     let width = main.width as usize;
-    let items: Vec<ListItem> = app
-        .playlists
+    let items: Vec<ListItem> = app.playlists[window.clone()]
         .iter()
         .map(|name| {
             let label = format::truncate(name, width);
@@ -92,13 +119,20 @@ fn render_list(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         .collect();
 
     let list = List::new(items).highlight_style(views::highlight(true));
-    app.playlist_list_state
-        .select(app.playlist_cursor.selected(app.playlists.len()));
-    frame.render_stateful_widget(list, main, &mut app.playlist_list_state);
+    let mut list_state = ListState::default();
+    list_state.select(
+        selected
+            .filter(|s| window.contains(s))
+            .map(|s| s - window.start),
+    );
+    frame.render_stateful_widget(list, main, &mut list_state);
+    // `select(None)` resets the offset, so select before setting it.
+    app.playlist_list_state.select(selected);
+    *app.playlist_list_state.offset_mut() = window.start;
     app.hits.page_list = Some(ListHit {
         inner: main,
-        offset: app.playlist_list_state.offset(),
-        len: app.playlists.len(),
+        offset: window.start,
+        len,
     });
     title
 }
@@ -115,7 +149,7 @@ pub fn render_prompt_popup(frame: &mut Frame, main: Rect, app: &mut App) {
         PlaylistPrompt::Copy(edit) => ("copy", "copy: ", edit),
     };
     let popup = crate::layout::popup_rect(main);
-    let inner = views::draw_popup(frame, popup, title, "Enter confirm · Esc cancel");
+    let inner = views::draw_popup(frame, popup, title, "← → move · Enter confirm · Esc cancel");
     frame.render_widget(Paragraph::new(views::prompt_line(prefix, edit)), inner);
     app.hits.overlay = Some(popup);
     app.hits.close = views::close_button_rect(popup);

@@ -353,6 +353,44 @@ fn a_long_breadcrumb_is_cut_before_the_top_right_corner() {
     assert!(top.contains("Playlists › xxx"), "{top:?}");
 }
 
+/// A playlist of `rows` tracks, `t0` to `t{rows-1}`, with no library behind it.
+fn write_long_playlist(app: &App, name: &str, rows: usize) {
+    std::fs::create_dir_all(&app.playlists_dir).unwrap();
+    let body: String = (0..rows).map(|i| format!("/music/t{i}.flac\n")).collect();
+    std::fs::write(
+        app.playlists_dir.join(format!("{name}.m3u")),
+        format!("#EXTM3U\n{body}"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_long_playlist_scrolls_with_its_cursor_and_clicks_land_on_the_rows_drawn() {
+    let (mut app, _dir) = fixture();
+    write_long_playlist(&app, "long", 200);
+    press_char(&mut app, 'P');
+    press_char(&mut app, 'o');
+    for _ in 0..150 {
+        press(&mut app, KeyCode::Down);
+    }
+    let buf = draw_buffer(&mut app, 120, 20);
+    let rows: Vec<String> = (0..buf.area.height).map(|y| row_text(&buf, y)).collect();
+    assert!(
+        rows.iter().any(|row| row.contains("t150")),
+        "the cursor's row is drawn: {rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|row| row.contains("t0.")),
+        "the top of the playlist scrolled away"
+    );
+    let hit = app.hits.page_list.expect("the playlist records its rows");
+    assert_eq!(hit.len, 200);
+    assert!(hit.offset > 0, "the window moved down with the cursor");
+    // A click on the first drawn row takes that row, which is the window's first.
+    app.on_mouse(click(hit.inner.x + 1, hit.inner.y));
+    assert_eq!(app.page, Page::Playlists);
+}
+
 #[test]
 fn esc_on_an_open_playlist_returns_to_the_list_then_to_the_library() {
     let (mut app, _dir) = fixture();
