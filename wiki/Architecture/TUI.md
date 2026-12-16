@@ -112,16 +112,22 @@ rather than bytes** so accented titles are never cut mid-character.
 
 ## Keys, footer, and help
 
-Every key the TUI reacts to is one entry in the table in
-`znicz-tui/src/keymap.rs`. An entry names the contexts where it acts, the key,
-the action, and optionally a footer label and a help row, and there is one entry
-per key and context. `action_for(context, key)` returns the action of the first
-entry that matches. The match is exact on the key code and the modifiers, except
-that Shift is ignored for letters, since terminals send `G` with or without it.
-Dispatch asks the table, and the footer hints and the help rows are derived from
-the same entries. A test fails when a key has two actions in one context, or when
-a shared playback key means something else where it is bound. The exceptions are
+Most keys dispatch through the table in `znicz-tui/src/keymap.rs`. An entry
+names the contexts where it acts, the key, the action, and optionally a footer
+label and a help row. A key that acts in more contexts than its hint shows in
+gets a second, dispatch-only entry (same action, no hint, no help), so a key may
+have a hint entry plus a dispatch-only entry. `action_for(context, key)` returns
+the action of the first entry that matches. The match is exact on the key code
+and the modifiers, except that Shift is ignored for letters, since terminals send
+`G` with or without it. The footer hints and the help rows are derived from the
+same entries. A test fails when a key has two actions in one context, or when a
+shared playback key means something else where it is bound. The exceptions are
 listed in `CLASH_ALLOW_LIST` in the same file, each with its reason.
+
+A few guards still check raw keys in the handlers instead of the table: the
+playlist view's n/e/c/o swallow, Update's Esc-only steps, Settings' Tab wrapping
+and pending confirmations, Spotify's kept-global keys (`spotify_mode::keeps_global`),
+and the Esc gate. Step 4 of the redesign moves them into the table.
 
 Arrows seek (`→` / `←` 5 s, `Shift-→` / `Shift-←` 30 s). `h` / `l` move left
 and right in the library and never play anything:

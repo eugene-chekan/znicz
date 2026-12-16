@@ -64,7 +64,7 @@ Written before any refactor. It records what `keys.rs` returns today for every c
 - Consumes: `znicz_tui::keys::{Context, context_hints, more_hint, help_sections, filter_sections, context_title}` (today's signatures).
 - Produces: the fixture format below, used unchanged by Task 2 onward.
 
-- [ ] **Step 1: Write the snapshot test**
+- [x] **Step 1: Write the snapshot test**
 
 `ALL_CONTEXTS` lists all 26 `Context` variants in declaration order. `dump()` returns one block per context, in that order:
 
@@ -89,22 +89,22 @@ fn keys_match_the_snapshot_taken_before_the_key_table() {
 }
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `cargo test -p znicz-tui --test keymap_snapshot`
 Expected: FAIL with "fixture missing".
 
-- [ ] **Step 3: Generate the fixture from the unchanged code**
+- [x] **Step 3: Generate the fixture from the unchanged code**
 
 Run: `ZNICZ_WRITE_KEYS_SNAPSHOT=1 cargo test -p znicz-tui --test keymap_snapshot`
 Then read `znicz-tui/tests/fixtures/keys_today.txt` and check it has 26 `==` blocks, and that the `Library` block lists `Space pause` first among its hints.
 
-- [ ] **Step 4: Run the test to verify it passes**
+- [x] **Step 4: Run the test to verify it passes**
 
 Run: `cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 5: Commit**
+- [x] **Step 5: Commit**
 
 ```bash
 git add znicz-tui/tests/keymap_snapshot.rs znicz-tui/tests/fixtures/keys_today.txt
@@ -184,7 +184,7 @@ Derivation rules (these make the snapshot pass):
 - `help_sections(c)` = the sections for `context_title(c)` first, then `Playback`, then `Navigation`, then the other area sections dim in today's `CONTEXT_SECTIONS` order. A row belongs to the section named by its `Group`. Rows keep table order. Help rows do not depend on `contexts`.
 - `context_title` is unchanged.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `keymap.rs` `#[cfg(test)] mod tests`:
 
@@ -211,27 +211,27 @@ fn each_help_row_is_on_exactly_one_entry() {
 
 In `tests/keymap_snapshot.rs`, the Task 1 test stays unchanged and must pass after this task.
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL to compile, because `keymap` does not exist yet.
 
-- [ ] **Step 3: Create `keymap.rs` with `Action`, `Group`, `Entry`, `TABLE`, `KEY_CONTEXTS`, `TEXT_CONTEXTS`, `action_for`**
+- [x] **Step 3: Create `keymap.rs` with `Action`, `Group`, `Entry`, `TABLE`, `KEY_CONTEXTS`, `TEXT_CONTEXTS`, `action_for`**
 
 Add `pub mod keymap;` to `lib.rs`. Put every hint and help row from the current `keys.rs` (the `Hint` consts, `context_hints`, `GLOBAL`, `NAVIGATION`, `QUEUE`, `LIBRARY`, `DEVICES`, `PLAYLISTS`, `PLAYLIST_VIEW`, `RADIO`, `SETTINGS`, `STAGE`, `SPOTIFY`, `MESSAGES`, `HELP`) into `TABLE` as entries. Copy the help text exactly. Entries without a hint or help row are dispatch-only; add them in the area tasks. `action_for` picks the first entry whose `contexts` contain `context` and whose key matches under the Matching rule.
 
 Where a footer hint key is already the key of a help row, put the hint and the help row on the same entry.
 
-- [ ] **Step 4: Derive `keys.rs` from `TABLE`**
+- [x] **Step 4: Derive `keys.rs` from `TABLE`**
 
 Change `Binding` (add `Copy`), `Section.bindings` to `Vec<Binding>`, and `Context` (add `Hash`). Replace the bodies of `context_hints`, `more_hint`, `help_sections`. Delete `GLOBAL`, `NAVIGATION`, `QUEUE`, `LIBRARY`, `DEVICES`, `PLAYLISTS`, `PLAYLIST_VIEW`, `RADIO`, `SETTINGS`, `STAGE`, `SPOTIFY`, `MESSAGES`, `HELP`, `CONTEXT_SECTIONS`, and the old `Hint` consts that are now table data. Keep `pub const MORE` and `MESSAGES_OPEN` if `views/status.rs` uses them. Port the unit tests that name the old tables to `TABLE` with the same names and assertions. Update `views/help.rs` lines that iterate `section.bindings` (a `&Binding` becomes a `Binding`).
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keymap_snapshot && cargo test -p znicz-tui --test render && cargo test -p znicz-tui --test keys`
 Expected: PASS, with the snapshot unchanged.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/lib.rs znicz-tui/src/keys.rs znicz-tui/src/views/help.rs znicz-tui/src/views/status.rs
@@ -253,7 +253,7 @@ Moves the global handler (`on_global_key`, `on_control_key`, the `Esc` route in 
 - Consumes: `keymap::action_for`, `Action` from Task 2.
 - Produces: `fn on_global_key(&mut self, key: KeyEvent) -> bool` now matches `keymap::action_for(self.context(), key)`. `on_control_key` takes the whole `KeyEvent` and also looks up `self.context()`: `Ctrl-c` (`Quit`) is an entry in every context of `KEY_CONTEXTS` (text prompts keep taking Ctrl keys as today, since they run before `on_control_key`), `Ctrl-d` / `Ctrl-u` (`HalfPageDown` / `HalfPageUp`) in each context where they page today (help and the Spotify browser keep their own handling, migrated in Tasks 8 and 10).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 In `keymap.rs` tests:
 
@@ -298,25 +298,25 @@ fn an_unmapped_key_returns_none() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL (the playback and navigation entries are missing from `TABLE`).
 
-- [ ] **Step 3: Add the dispatch-only entries for these keys**
+- [x] **Step 3: Add the dispatch-only entries for these keys**
 
 Add entries for every key `on_global_key`, `on_control_key` and the `Esc` route handle today, in every context where the handler runs today (`KEY_CONTEXTS` minus the contexts that intercept keys before the global handler, which the tests confirm). Keep the handler's `key.modifiers` checks as the guards.
 
-- [ ] **Step 4: Switch the handlers to the table**
+- [x] **Step 4: Switch the handlers to the table**
 
 In `on_global_key`, replace `match key.code` with `match keymap::action_for(self.context(), key)`. Each arm keeps today's body and guard. An arm whose guard fails returns `false`. The `KeyCode::Right | KeyCode::Left` arm becomes two `Action`s chosen by the table (plain, then Shift). `on_control_key` follows the Interfaces line above.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/app.rs
@@ -336,7 +336,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
 - Consumes: `action_for`, `Action::{Activate, LibrarySearch, Expand, AddToQueue, AddAllToQueue, Mark, ExtendMarkUp, ExtendMarkDown, DropMarks, AddToPlaylist, JumpToPlaying, AddFolder, RescanLibrary, SearchSubmit, SearchCancel, CompleteFolder, Confirm, Cancel}`.
 - Produces: `Action::Expand` for `o` in `Context::LibraryTree`; `Action::Activate` for `Enter` in `Context::Library` and `Context::LibraryTree`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -357,21 +357,21 @@ fn search_takes_action_letters_as_text() {
 
 Note: `Search` is a text context, so `action_for` for a typed letter returns `None` (only table entries exist for its control keys).
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the entries** for the library keys (`/`, `Enter`, `o` in tree, `Tab`/`Shift-Tab` columns, `a`, `A`, `x`, `Shift-↑/↓`, `X`, `L`, `J`, `F`, `U`, `Esc`) and the search and folder prompt control keys (`Enter`, `Esc`, `Tab`).
+- [x] **Step 3: Add the entries** for the library keys (`/`, `Enter`, `o` in tree, `Tab`/`Shift-Tab` columns, `a`, `A`, `x`, `Shift-↑/↓`, `X`, `L`, `J`, `F`, `U`, `Esc`) and the search and folder prompt control keys (`Enter`, `Esc`, `Tab`).
 
-- [ ] **Step 4: Switch `on_library_key`, `on_search_key`, `on_folder_key` to `action_for`** with their current bodies and guards. `on_search_key` still calls `LineEdit` for every key that is not a table entry.
+- [x] **Step 4: Switch `on_library_key`, `on_search_key`, `on_folder_key` to `action_for`** with their current bodies and guards. `on_search_key` still calls `LineEdit` for every key that is not a table entry.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test library_browse && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/app.rs
@@ -391,7 +391,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
 - Consumes: `Action::{QueuePlayRow, QueueRemove, QueueClear, JumpToPlaying, MoveRowUp, MoveRowDown, Mark, ExtendMarkUp, ExtendMarkDown, DropMarks, AddToPlaylist}`.
 - Produces: `fn on_marking_key(&mut self, key: KeyEvent) -> bool` matches `action_for(self.context(), key)` for the marking actions. Esc drops marks before it does anything else, as today.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -412,21 +412,21 @@ fn shift_arrows_extend_marks_and_x_toggles() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the entries** for the queue and marking keys, in `Context::Queue` and `Context::Library` where the marking handler runs today.
+- [x] **Step 3: Add the entries** for the queue and marking keys, in `Context::Queue` and `Context::Library` where the marking handler runs today.
 
-- [ ] **Step 4: Switch `on_queue_key` and `on_marking_key` to `action_for`**, keeping bodies and guards (`queue_reorder_active()` for Alt arrows stays a guard).
+- [x] **Step 4: Switch `on_queue_key` and `on_marking_key` to `action_for`**, keeping bodies and guards (`queue_reorder_active()` for Alt arrows stays a guard).
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test library_visible_rows && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/app.rs znicz-tui/src/app/marking.rs
@@ -446,7 +446,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
 - Consumes: `Action::{PlaylistPlay, PlaylistOpen, PlaylistNew, PlaylistRename, PlaylistCopy, PlaylistDelete, PlaylistRowPlay, PlaylistRowDelete, AddToQueue, AddToPlaylist, MoveRowUp, MoveRowDown, Mark, ExtendMarkUp, ExtendMarkDown, DropMarks, Confirm, Cancel, Close, Back}`.
 - Produces: `Context::PlaylistView` and `Context::PlaylistPicker` lookups for `Enter`, `a`, `L`, `d`, `Alt-↑/↓`, `x`, `Shift-↑/↓`, `X`, `Esc`.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -471,21 +471,21 @@ fn picker_enter_confirms_and_esc_cancels() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the entries** for the playlists, playlist view, picker, and the Playlists-name prompt (`Context::Prompt`: `Enter` Confirm, `Esc` Cancel).
+- [x] **Step 3: Add the entries** for the playlists, playlist view, picker, and the Playlists-name prompt (`Context::Prompt`: `Enter` Confirm, `Esc` Cancel).
 
-- [ ] **Step 4: Switch the handlers to `action_for`**, keeping bodies and guards (the playlist view's "Esc drops marks, else back" stays a guard on `DropMarks`/`Back`).
+- [x] **Step 4: Switch the handlers to `action_for`**, keeping bodies and guards (the playlist view's "Esc drops marks, else back" stays a guard on `DropMarks`/`Back`).
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test render && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/app.rs znicz-tui/src/app/playlist_view.rs znicz-tui/src/app/playlist_picker.rs
@@ -505,7 +505,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
 - Consumes: `Action::{RadioPlay, AddToQueue, RadioNew, RadioEdit, RadioCopy, RadioDelete, RadioReload, Confirm, Cancel, NextField, Close}`.
 - Produces: `Context::Radio` and `Context::StationPrompt` lookups. The station form's typed keys stay `LineEdit`'s.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -523,21 +523,21 @@ fn station_prompt_types_action_letters_as_text() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the entries** for the radio keys and the station form's control keys.
+- [x] **Step 3: Add the entries** for the radio keys and the station form's control keys.
 
-- [ ] **Step 4: Switch `on_radio_key` and `on_radio_input_key` to `action_for`**, keeping bodies.
+- [x] **Step 4: Switch `on_radio_key` and `on_radio_input_key` to `action_for`**, keeping bodies.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/app.rs
@@ -557,7 +557,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
 - Consumes: `Action::{UseDevice, RescanDevices, ClearMessages, OpenMessages, Close, CloseHelp, FilterHelp, KeepFilter, ClearFilter, CheckUpdates}`.
 - Produces: `Context::Devices`, `Context::Messages`, `Context::Update`, `Context::Help`, `Context::HelpFilter` lookups.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -592,21 +592,21 @@ fn messages_c_clears() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the entries** for these contexts, including the help rows `u check for updates`, `this help`, and `Esc / M close`.
+- [x] **Step 3: Add the entries** for these contexts, including the help rows `u check for updates`, `this help`, and `Esc / M close`.
 
-- [ ] **Step 4: Switch `on_help_key`, `on_update_key` and the Devices and Messages branches to `action_for`**, keeping bodies.
+- [x] **Step 4: Switch `on_help_key`, `on_update_key` and the Devices and Messages branches to `action_for`**, keeping bodies.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test render && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/app.rs
@@ -628,7 +628,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
 
 Handler rule: `Enter` on a slider row is one action, `SettingsChange`. The handler checks whether the row is a slider and opens the value prompt instead of changing it. The table does not split the key.
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -652,21 +652,21 @@ fn settings_prompt_types_action_letters_as_text() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the entries** for the Settings contexts, the six `GoToTab(1..=6)` entries, `Up` as `FocusTabs` in `Settings`, and the help rows `Enter / Space change`, `Enter on a slider type a value`, `h / l choose`, and the login rows.
+- [x] **Step 3: Add the entries** for the Settings contexts, the six `GoToTab(1..=6)` entries, `Up` as `FocusTabs` in `Settings`, and the help rows `Enter / Space change`, `Enter on a slider type a value`, `h / l choose`, and the login rows.
 
-- [ ] **Step 4: Switch `on_settings_key`, the Settings tab bar keys and the login panel keys to `action_for`**, keeping bodies. The slider branch stays in the handler.
+- [x] **Step 4: Switch `on_settings_key`, the Settings tab bar keys and the login panel keys to `action_for`**, keeping bodies. The slider branch stays in the handler.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib keymap && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test render && cargo test -p znicz-tui --test mouse && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/app/settings_ui.rs znicz-tui/src/app/settings_ui/spotify.rs znicz-tui/src/app/spotify_ui.rs
@@ -688,7 +688,7 @@ Replaces `spotify_mode::key_action` and its `SpotifyKey` enum with `Action` valu
 - Consumes: `Action::{SpotifyActivate, SpotifyOpen, SpotifyBack, SpotifySearch, SpotifyQueueAdd, SpotifyQueueToggle, SpotifyDevices, SpotifyStopRefused, LibraryOnlyRefused, SpotifyLeave, SpotifyPageDown, SpotifyPageUp, PlayPause, NextTrack, PreviousTrack, SeekBackward5, SeekForward5, SeekBackward30, SeekForward30, VolumeUp, VolumeDown, Mute, CycleRepeat, ToggleShuffle, ToggleStage, ReloadList, Confirm, Cancel}`.
 - Produces: `fn spotify_action(&self, key: KeyEvent) -> Option<Action>` on `App`, which is `action_for(Context::SpotifyBrowse | SpotifyStage | SpotifyQueue | SpotifyDevices | SpotifySearch, key)` for the current Spotify context. Mapping for the transport from the old `SpotifyKey`: `Seek(±n)` becomes `SeekBackward5` / `SeekForward5` / `SeekBackward30` / `SeekForward30`, `Volume(±n)` becomes `VolumeUp` / `VolumeDown` (the step size stays in `spotify_mode.rs`).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -716,21 +716,21 @@ fn spotify_search_takes_text() {
 }
 ```
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL.
 
-- [ ] **Step 3: Add the entries** for the Spotify contexts (the help rows of `SPOTIFY` move here, including `s no stop in Spotify: a toast; Space pauses` and `A / L / F / U / J`).
+- [x] **Step 3: Add the entries** for the Spotify contexts (the help rows of `SPOTIFY` move here, including `s no stop in Spotify: a toast; Space pauses` and `A / L / F / U / J`).
 
-- [ ] **Step 4: Port the `key_action` unit tests** in `src/spotify_mode.rs` to `keymap.rs` tests with the same assertions, then delete `SpotifyKey` and `key_action`. Switch `app/spotify_mode.rs`, `app/spotify_browse_ui.rs` and `app/spotify_ui.rs` to `spotify_action`.
+- [x] **Step 4: Port the `key_action` unit tests** in `src/spotify_mode.rs` to `keymap.rs` tests with the same assertions, then delete `SpotifyKey` and `key_action`. Switch `app/spotify_mode.rs`, `app/spotify_browse_ui.rs` and `app/spotify_ui.rs` to `spotify_action`.
 
-- [ ] **Step 5: Run the tests to verify they pass**
+- [x] **Step 5: Run the tests to verify they pass**
 
 Run: `cargo test -p znicz-tui --lib && cargo test -p znicz-tui --test keys && cargo test -p znicz-tui --test stage && cargo test -p znicz-tui --test keymap_snapshot`
 Expected: PASS.
 
-- [ ] **Step 6: Commit**
+- [x] **Step 6: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs znicz-tui/src/spotify_mode.rs znicz-tui/src/app/spotify_mode.rs znicz-tui/src/app/spotify_browse_ui.rs znicz-tui/src/app/spotify_ui.rs
@@ -749,7 +749,7 @@ Co-Authored-By: Claude Haiku 5.5 <noreply@anthropic.com>"
 **Interfaces:**
 - Produces: `pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)]` in `keymap.rs`, with a doc comment: "Today's intentional clashes. Step 4 of the TUI redesign empties this list." Each entry has a comment with today's two meanings (for example `(Context::Playlists, Char('n'))`: NextTrack in the global table, PlaylistNew in the playlists overlay).
 
-- [ ] **Step 1: Write the failing tests**
+- [x] **Step 1: Write the failing tests**
 
 ```rust
 #[test]
@@ -768,30 +768,30 @@ fn a_shared_key_means_its_shared_action_everywhere_it_is_bound() {
 
 Also add `shared_keys_appear_in_the_allow_list_only_when_they_clash` to check that each allow-list entry matches a real clash (a stale entry fails).
 
-- [ ] **Step 2: Run the tests to verify they fail**
+- [x] **Step 2: Run the tests to verify they fail**
 
 Run: `cargo test -p znicz-tui --lib keymap`
 Expected: FAIL, listing each clash that is not yet allow-listed.
 
-- [ ] **Step 3: Fill `CLASH_ALLOW_LIST`** with exactly the clashes the failures list, each with a comment. Re-run until both tests pass.
+- [x] **Step 3: Fill `CLASH_ALLOW_LIST`** with exactly the clashes the failures list, each with a comment. Re-run until both tests pass.
 
-- [ ] **Step 4: Version and changelog**
+- [x] **Step 4: Version and changelog**
 
 In `/home/eugene/projects/znicz/Cargo.toml`, change `[workspace.package] version` from `0.21.0` to `0.22.0`. Run `cargo update -w`. Add a `## 0.22.0 - 2026-12-15` section above `## 0.21.0` in `CHANGELOG.md` with one bullet: "Internal: one key table drives key handling, the footer hints and the help screen. No key or screen changed."
 
-- [ ] **Step 5: Wiki**
+- [x] **Step 5: Wiki**
 
 In `wiki/Architecture/TUI.md`:
 - Under "## Keys, footer, and help", add a paragraph: `keymap.rs` holds the key table (contexts, key, action, footer label, help row). Dispatch, the footer hints and the help screen all read it. A test fails when a key has two actions in one context and when a shared key means something else, except the allow-listed clashes in `CLASH_ALLOW_LIST`.
 - In the "## Modules" table, add a row for `keymap.rs`, and change the `keys.rs` row to "help sections, footer hints and context titles, derived from `keymap.rs`".
 - Also change the sentence "`keys.rs` holds the bindings as data" under "## Modules" to say that the table is in `keymap.rs`.
 
-- [ ] **Step 6: Full check**
+- [x] **Step 6: Full check**
 
 Run: `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`
 Expected: all pass. Fix any `examples/preview.rs` break caused by the `Section.bindings` type change.
 
-- [ ] **Step 7: Commit**
+- [x] **Step 7: Commit**
 
 ```bash
 git add znicz-tui/src/keymap.rs Cargo.toml Cargo.lock CHANGELOG.md wiki/Architecture/TUI.md

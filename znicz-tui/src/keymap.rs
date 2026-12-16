@@ -911,7 +911,7 @@ pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[
     (Context::Settings, KeyCode::Char(' ')),
     (Context::Settings, KeyCode::Left),
     (Context::Settings, KeyCode::Right),
-    // Settings tab bar: ←/→ switch tabs and Space changes a value; playback is not bound here.
+    // Settings tab bar: ←/→ switch tabs. Space is consumed and does nothing there (the bar has no value), so playback does not run either.
     (Context::SettingsTabs, KeyCode::Char(' ')),
     (Context::SettingsTabs, KeyCode::Left),
     (Context::SettingsTabs, KeyCode::Right),

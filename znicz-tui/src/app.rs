@@ -3092,7 +3092,6 @@ impl App {
 /// regardless of window size.
 const HALF_PAGE: isize = 10;
 
-/// Seconds an arrow key seeks: 5 plain, 30 with Shift. `None` for other keys.
 fn entry_from_track(track: &Track) -> Entry {
     Entry {
         title: track.title.clone(),

@@ -1,5 +1,7 @@
-//! The Spotify mode rules as pure functions: which key does what, the seek and
-//! volume arithmetic, the mute plan, the labels and the error plan. No IO.
+//! The Spotify mode rules as pure functions: the seek and volume arithmetic, the
+//! mute plan, the labels and the error plan. No IO. Which key does what is the key
+//! table's (`keymap.rs`); `keeps_global` is the one key list left here, and `app`
+//! still reads it as a guard.
 
 use crossterm::event::{KeyCode, KeyEvent};
 use znicz_core::{

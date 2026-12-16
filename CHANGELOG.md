@@ -5,24 +5,30 @@
 - Internal: the keys come from one table, which drives key handling, the
   footer hints and the help screen. No new keys; the hints and the help are
   unchanged.
-- Modified keys match exactly. Alt with a letter, and Shift or Alt with PageUp,
-  PageDown, Home or End, no longer acts as the plain key. A modified key now
-  either does what the plain key does or nothing. Shift is still ignored for
-  letters, and plain keys behave as before.
-  - Queue: Alt-d, Alt-Enter, Shift-Del and Shift-Enter do nothing.
-  - Settings: Alt with a letter, Alt-Space and Alt-Enter do nothing. Shift and
-    Alt with ←/→ still change a value or switch tabs.
-  - Help and the update notice: Ctrl-Alt-d and Ctrl-Alt-u do not page. In the
-    help filter, Ctrl-Enter is typed text.
-  - Station form: Ctrl or Alt with Tab, ↑, ↓, Enter or Esc does nothing.
-    Shift-Tab still moves back a field.
-  - Spotify mode: Shift or Alt with ↑, ↓, Enter, Home, End, PageUp or PageDown
-    does nothing in the browser and the device list. Alt-g and Alt-G do nothing
-    there, and Alt-h, Alt-l and Alt-r do nothing in the browser. Shift or Alt
-    with Enter or Esc does nothing in the search box. Shift-←/→ still seek 30s.
+- Modified keys match exactly. The rule: a key pressed with Alt, or with Shift
+  on a key that is not a letter, now acts only where that exact combination is
+  bound; elsewhere it does nothing. Shift with a letter still types the capital
+  letter, as before. Ctrl keys are unchanged except as listed below.
+  - The combinations that still act: Shift-←/→ seek 30s; Alt-←/→ scroll a long
+    title; Alt-↑/↓ move a queue or playlist row; Shift-↑/↓ extend the marking;
+    Shift-Tab goes back (a column, a form field, a Settings tab). In Settings,
+    Shift and Alt with ←/→ change a value or switch tabs like the plain arrows,
+    and a pending confirmation (folder removal, a Spotify question) still
+    accepts Enter with any modifier.
+  - Examples of what stopped: Alt-, no longer opens Devices, Alt-- no longer
+    lowers the volume, Alt-1..6 no longer switch Settings tabs, Alt-Enter and
+    Alt-Esc no longer confirm or close anything, Shift/Alt-↑/↓ no longer scroll
+    Help or move in the L picker, Ctrl-Enter and Ctrl-Esc no longer submit or
+    cancel the library search.
+  - Help: Ctrl-Alt-d and Ctrl-Alt-u no longer page. In the help filter,
+    Ctrl-Enter does nothing.
+  - Spotify mode: Shift-←/→ still seek 30s.
 - Keys no longer act on a list hidden behind a popup. With the queue focused
   and the Radio or Playlists popup open, C, o and Del do not touch the hidden
-  queue. In the Spotify device list, Ctrl-d and Ctrl-u do not page the library
+  queue. With library focus (the default) and the Playlists popup, a playlist's
+  rows, or the Radio popup open, plain `/`, `A`, `F` and `U` (and `o` in tree
+  layout behind Radio) do nothing; they used to act on the library behind the
+  popup. In the Spotify device list, Ctrl-d and Ctrl-u do not page the library
   behind it.
 
 ## 0.21.0 - 2026-11-30
