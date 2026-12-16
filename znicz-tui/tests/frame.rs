@@ -7,7 +7,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use znicz_core::{AudioConfig, PlayerHandle, spawn_player};
 use znicz_tui::app::View;
-use znicz_tui::{App, Focus, views};
+use znicz_tui::{App, Focus, Modal, views};
 
 fn player() -> PlayerHandle {
     let (player, _thread) = spawn_player(AudioConfig::default());
@@ -538,4 +538,96 @@ fn the_narrow_browse_has_no_cover() {
         all_text(&with_cover_off),
         "80 columns has no panel, so show_cover changes nothing"
     );
+}
+
+/// The row `y` of a popup's box as text, cut to the popup's columns.
+fn popup_row(buf: &Buffer, popup: ratatui::layout::Rect, y: u16) -> String {
+    (popup.x..popup.right())
+        .map(|x| buf[(x, y)].symbol().to_string())
+        .collect()
+}
+
+#[test]
+fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
+    let modals = [
+        (Modal::Help, "Keys"),
+        (Modal::Devices, "Devices"),
+        (Modal::Playlists, "Playlists"),
+        (Modal::Radio, "Radio"),
+        (Modal::Messages, "Messages"),
+        (Modal::Update, "Update"),
+        (Modal::Settings, "Settings"),
+        (Modal::SpotifyDevices, "Spotify Connect"),
+    ];
+    for (modal, title) in modals {
+        let mut app = library_app();
+        app.modal = modal;
+        let buf = draw(&mut app, 120, 40);
+        let popup = app.hits.overlay.expect("the popup records its box");
+        let main = znicz_tui::layout::frame_layout(
+            ratatui::layout::Rect::new(0, 0, 120, 40),
+            znicz_tui::layout::FrameInput {
+                stage: false,
+                queue_open: app.queue_open,
+                cover_rows: 0,
+            },
+        )
+        .main;
+        assert!(
+            popup.x >= main.x && popup.right() <= main.right(),
+            "{modal:?}: {popup:?} is outside the main area {main:?}"
+        );
+        assert!(
+            popup.y >= main.y && popup.bottom() <= main.bottom(),
+            "{modal:?}: {popup:?} is outside the main area {main:?}"
+        );
+        assert!(
+            popup_row(&buf, popup, popup.y).contains(title),
+            "{modal:?}: the top edge names the popup: {:?}",
+            popup_row(&buf, popup, popup.y)
+        );
+    }
+}
+
+#[test]
+fn the_popup_bottom_edge_shows_its_hints() {
+    let mut app = library_app();
+    app.modal = Modal::Help;
+    let buf = draw(&mut app, 80, 24);
+    let popup = app.hits.overlay.expect("the help box");
+    let edge = popup_row(&buf, popup, popup.bottom() - 1);
+    assert!(edge.contains("Esc close"), "{edge:?}");
+}
+
+#[test]
+fn the_popup_box_is_rounded_and_has_the_x_close_in_its_top_edge() {
+    let mut app = library_app();
+    app.modal = Modal::Devices;
+    let buf = draw(&mut app, 80, 24);
+    let popup = app.hits.overlay.expect("the devices box");
+    assert_eq!(buf[(popup.x, popup.y)].symbol(), "╭");
+    assert_eq!(buf[(popup.right() - 1, popup.y)].symbol(), "╮");
+    let close = app.hits.close.expect("a close hit");
+    assert_eq!((close.x, close.y), (popup.right() - 2, popup.y));
+    assert_eq!(buf[(close.x, close.y)].symbol(), "X");
+}
+
+#[test]
+fn the_settings_tab_bar_draws_every_tab_and_its_hits_match_at_80x24() {
+    let mut app = library_app();
+    app.modal = Modal::Settings;
+    let buf = draw(&mut app, 80, 24);
+    let popup = app.hits.overlay.expect("the settings box");
+    let bar = popup.y + 1;
+    let row = popup_row(&buf, popup, bar);
+    assert_eq!(app.hits.settings_tabs.len(), 6, "one hit per tab");
+    for (rect, tab) in app.hits.settings_tabs.clone() {
+        assert!(popup.contains(ratatui::layout::Position::new(rect.x, rect.y)));
+        assert!(rect.right() < popup.right(), "{tab:?} inside the box");
+        let drawn: String = (rect.x..rect.right())
+            .map(|x| buf[(x, rect.y)].symbol().to_string())
+            .collect();
+        assert_eq!(drawn, tab.label(), "{tab:?} is drawn where its hit is");
+        assert!(row.contains(tab.label()), "{tab:?} is in the bar: {row:?}");
+    }
 }

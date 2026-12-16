@@ -25,7 +25,7 @@ use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::{Clear, Paragraph};
 use znicz_core::PlayerState;
 
 use crate::TuiConfig;
@@ -117,18 +117,8 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         });
     }
 
-    // Modals cover the frame's interior above the bar (or the Stage message row), full width.
-    let interior_bottom = layout
-        .bar_divider
-        .map(|bar| bar.y)
-        .or(layout.message_row.map(|row| row.y))
-        .unwrap_or(area.bottom().saturating_sub(1));
-    let modal_region = Rect {
-        x: area.x.saturating_add(1),
-        y: area.y.saturating_add(1),
-        width: area.width.saturating_sub(2),
-        height: interior_bottom.saturating_sub(area.y.saturating_add(1)),
-    };
+    // The open popup's box, inside the list region (the main area, or Stage's area).
+    let popup = modal_area(app.modal, list);
 
     chrome::draw_frame(frame.buffer_mut(), area, &Chrome::STYLE1);
     draw_dividers(frame.buffer_mut(), area, &layout);
@@ -164,7 +154,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         } else {
             layout.panel
         };
-        let covered = app.modal != Modal::None
+        let covered = popup.is_some_and(|rect| stage_cover.is_some_and(|c| c.intersects(rect)))
             || queue_rect.is_some_and(|rect| stage_cover.is_some_and(|c| c.intersects(rect)));
         app.stage_frozen = frozen_after(covered, app.stage_frozen, app.tui);
         cover_on_screen = stage_cover.is_some();
@@ -195,9 +185,9 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         }
         None
     } else {
-        // A modal covers the whole interior, so it covers the panel's cover as well.
-        let covered = app.modal != Modal::None
-            && panel_cover_rect.is_some_and(|cover| cover.intersects(modal_region));
+        // A popup in the main area never reaches the panel, so only a popup over the cover freezes it.
+        let covered =
+            popup.is_some_and(|rect| panel_cover_rect.is_some_and(|cover| cover.intersects(rect)));
         app.stage_frozen = frozen_after(covered, app.stage_frozen, app.tui);
         cover_on_screen = panel_cover_rect.is_some();
         app.title_slot = library::title_slot(
@@ -254,17 +244,45 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
     chrome::blank_edge_gaps(frame.buffer_mut(), layout.bottom_edge);
     status::render_footer(frame, chrome::edge_text_area(layout.bottom_edge), app);
 
-    match app.modal {
-        Modal::Help => help::render(frame, modal_region, app),
-        Modal::Devices => devices::render_modal(frame, modal_region, app, state),
-        Modal::Playlists => playlists::render_modal(frame, modal_region, app),
-        Modal::PlaylistPicker => playlist_picker::render_modal(frame, modal_region, app),
-        Modal::Radio => radio::render_modal(frame, modal_region, app),
-        Modal::Messages => messages::render_modal(frame, modal_region, app),
-        Modal::Update => update::render_modal(frame, modal_region, app),
-        Modal::Settings => settings::render(frame, modal_region, app),
-        Modal::SpotifyDevices => spotify::render_devices(frame, modal_region, app),
-        Modal::None => {}
+    if let Some(popup) = popup {
+        app.hits.overlay = Some(popup);
+        app.hits.close = close_button_rect(popup);
+    }
+    match (app.modal, popup) {
+        (Modal::Help, Some(popup)) => help::render(frame, popup, app),
+        (Modal::Devices, Some(popup)) => devices::render_modal(frame, popup, app, state),
+        (Modal::Playlists, Some(popup)) => playlists::render_modal(frame, popup, app),
+        (Modal::PlaylistPicker, Some(popup)) => playlist_picker::render_modal(frame, popup, app),
+        (Modal::Radio, Some(popup)) => radio::render_modal(frame, popup, app),
+        (Modal::Messages, Some(popup)) => messages::render_modal(frame, popup, app),
+        (Modal::Update, Some(popup)) => update::render_modal(frame, popup, app),
+        (Modal::Settings, Some(popup)) => settings::render(frame, popup, app),
+        (Modal::SpotifyDevices, Some(popup)) => spotify::render_devices(frame, popup, app),
+        (Modal::None, _) | (_, None) => {}
+    }
+}
+
+/// The box an open popup draws in, inside `region` (the main area, or Stage's area).
+/// `None` when no popup is open. The freeze check and the draw both use this rect.
+pub(crate) fn modal_area(modal: Modal, region: Rect) -> Option<Rect> {
+    match modal {
+        Modal::None => None,
+        Modal::Help => Some(crate::layout::modal_rect(
+            region,
+            help::MAX_WIDTH,
+            region.height,
+        )),
+        // The Settings tab bar and the Spotify device list are never narrower than the tab bar.
+        Modal::Settings | Modal::SpotifyDevices => Some(crate::layout::popup_rect_min_width(
+            region,
+            crate::layout::TAB_BAR_WIDTH,
+        )),
+        Modal::Devices
+        | Modal::Playlists
+        | Modal::PlaylistPicker
+        | Modal::Radio
+        | Modal::Messages
+        | Modal::Update => Some(crate::layout::popup_rect(region)),
     }
 }
 
@@ -365,39 +383,15 @@ pub(crate) fn close_button_rect(area: Rect) -> Option<Rect> {
     })
 }
 
-pub(crate) fn close_title() -> Line<'static> {
-    // Single "X", right-aligned into the titles strip (inside the borders). That
-    // lands on `area.x + width - 2`, matching `close_button_rect`. A padded
-    // " X " put the glyph one cell left of the hit.
-    Line::from(Span::styled("X", theme::key())).right_aligned()
-}
-
-/// Border for a pane, highlighted when it has focus.
-pub(crate) fn pane_block(title: &str, focused: bool, right: Option<String>) -> Block<'static> {
-    let style = if focused {
-        theme::border_active()
-    } else {
-        theme::border_idle()
-    };
-
-    let mut block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(style)
-        .title(Span::styled(
-            format!(" {title} "),
-            if focused {
-                theme::title()
-            } else {
-                theme::dim()
-            },
-        ));
-
-    if let Some(right) = right {
-        block = block.title_bottom(
-            Line::from(Span::styled(format!(" {right} "), theme::dim())).right_aligned(),
-        );
+/// A popup's box: its title in the top edge, the `X` close control at the top right,
+/// and `hints` in the bottom edge. Returns the inner rect the body is drawn in.
+pub(crate) fn draw_popup(frame: &mut Frame, area: Rect, title: &str, hints: &str) -> Rect {
+    let title = Line::from(Span::styled(format!(" {title} "), theme::title()));
+    let inner = chrome::popup(frame, area, title, hints);
+    if let Some(x) = close_button_rect(area) {
+        frame.render_widget(Paragraph::new(Span::styled("X", theme::key())), x);
     }
-    block
+    inner
 }
 
 /// A one-line prompt: prefix, typed text, and a block caret at the cursor.
@@ -479,7 +473,7 @@ mod tests {
     }
 
     #[test]
-    fn a_popup_over_the_panel_cover_freezes_it_until_it_closes() {
+    fn a_popup_in_the_main_area_leaves_the_panel_cover_drawn_and_unfrozen() {
         let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
         let mut app = App::new(player);
         app.tui.show_cover = true;
@@ -489,9 +483,41 @@ mod tests {
 
         app.modal = Modal::Help;
         draw_at_120x40(&mut app);
+        let popup = app.hits.overlay.expect("the popup is drawn");
+        let panel = crate::layout::frame_layout(
+            ratatui::layout::Rect::new(0, 0, 120, 40),
+            FrameInput {
+                stage: false,
+                queue_open: app.queue_open,
+                cover_rows: 0,
+            },
+        )
+        .panel
+        .expect("the wide panel");
+        assert!(popup.right() <= panel.x, "the popup stays in the main area");
+        assert!(app.cover_on_screen_last_frame, "the cover is still drawn");
+        assert_eq!(app.stage_frozen, None, "nothing covers the panel cover");
+
+        app.modal = Modal::None;
+        draw_at_120x40(&mut app);
+        assert_eq!(app.stage_frozen, None, "closing thaws the cover");
+    }
+
+    #[test]
+    fn a_popup_over_the_stage_cover_freezes_it_until_it_closes() {
+        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
+        let mut app = App::new(player);
+        app.tui.show_cover = true;
+        app.view = crate::app::View::Stage;
+        draw_at_120x40(&mut app);
+        assert!(app.cover_on_screen_last_frame, "Stage draws its cover");
+        assert_eq!(app.stage_frozen, None);
+
+        app.modal = Modal::Help;
+        draw_at_120x40(&mut app);
         assert!(
             app.stage_frozen.is_some(),
-            "the popup covers the panel cover"
+            "the popup covers the Stage cover"
         );
 
         app.modal = Modal::None;

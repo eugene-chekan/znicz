@@ -180,26 +180,20 @@ fn a_sidebar_click_outside_an_open_popup_opens_its_entry() {
 }
 
 #[test]
-fn a_click_inside_an_open_popup_over_the_sidebar_columns_goes_to_the_popup() {
+fn a_popup_at_80x24_stays_in_the_main_area_clear_of_the_sidebar() {
     let mut app = new_app();
     app.modal = Modal::Settings;
     draw(&mut app, 80, 24);
     let overlay = app.hits.overlay.expect("settings popup is drawn");
-    // The popup's left edge sits inside the sidebar's columns at 80x24.
-    assert!(overlay.x < 19, "the popup reaches the sidebar: {overlay:?}");
-    let (rect, entry) = app
-        .hits
-        .sidebar
-        .iter()
-        .find(|(rect, _)| overlay.contains(ratatui::layout::Position::new(overlay.x, rect.y)))
-        .copied()
-        .expect("a sidebar row lies under the popup");
-
-    app.on_mouse(left_click(overlay.x, rect.y));
-
-    assert_eq!(
-        app.modal,
-        Modal::Settings,
-        "{entry:?} opened over the popup"
+    // The popup takes the main area; the sidebar rows keep their columns.
+    for (rect, entry) in app.hits.sidebar.clone() {
+        assert!(
+            !overlay.contains(ratatui::layout::Position::new(rect.x, rect.y)),
+            "{entry:?} is under the popup: {overlay:?}"
+        );
+    }
+    assert!(
+        overlay.x >= 20,
+        "the popup starts right of the sidebar: {overlay:?}"
     );
 }

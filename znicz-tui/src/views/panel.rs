@@ -60,7 +60,7 @@ pub(crate) fn render_queue_column(
     let focused = app.focus == Focus::Queue;
     if app.in_spotify_mode() {
         chrome::divider_title(frame.buffer_mut(), title_row, "Spotify queue", focused);
-        spotify::render_queue(frame, queue_rect, app);
+        spotify::render_queue_rows(frame, queue_rect, app);
         return;
     }
     let stats = app.queue_stats(state);

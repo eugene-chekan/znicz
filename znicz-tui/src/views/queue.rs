@@ -17,6 +17,8 @@ use crate::views;
 use crate::views::now_playing;
 use crate::views::window::visible_window;
 
+/// The narrow drawer: a popup box over the main area, with its `X` and the queue's
+/// summary in the bottom edge.
 pub fn render(
     frame: &mut Frame,
     area: Rect,
@@ -28,9 +30,9 @@ pub fn render(
     let focused = app.focus == Focus::Queue && !app.modal.blocks_list_focus();
 
     if state.queue.is_empty() {
-        let block = views::pane_block("Queue", focused, None).title(views::close_title());
+        let inner = views::draw_popup(frame, area, "Queue", "");
         let hint = views::placeholder("Queue is empty. Add tracks from the library with a or A.");
-        frame.render_widget(Paragraph::new(hint).block(block), area);
+        frame.render_widget(Paragraph::new(hint), inner);
         return;
     }
 
@@ -39,9 +41,7 @@ pub fn render(
         Some(total) => format!("{len} tracks · {}", format::duration(total)),
         None => format!("{len} tracks"),
     };
-    let block = views::pane_block("Queue", focused, Some(summary)).title(views::close_title());
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = views::draw_popup(frame, area, "Queue", &summary);
     render_rows(frame, inner, app, state, focused);
 }
 

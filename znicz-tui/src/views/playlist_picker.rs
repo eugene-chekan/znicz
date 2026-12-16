@@ -4,7 +4,7 @@
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, List, ListItem, Paragraph};
+use ratatui::widgets::{List, ListItem, Paragraph};
 
 use crate::app::App;
 use crate::format;
@@ -14,15 +14,11 @@ use crate::views;
 
 const NEW_PLAYLIST: &str = "+ New playlist…";
 
-pub fn render_modal(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    frame.render_widget(Clear, popup);
+pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
     render(frame, popup, app);
 }
 
 pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
-    app.hits.close = views::close_button_rect(area);
     let rows = app.picker_rows();
     // Read the picker first: the drawing below needs `app` mutably.
     let Some((prompt, cursor)) = app.playlist_picker.as_ref().map(|picker| {
@@ -41,10 +37,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     } else {
         "Enter add · Esc cancel"
     };
-    let block = views::pane_block("Add to playlist", true, Some(hint.to_string()))
-        .title(views::close_title());
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = views::draw_popup(frame, area, "Add to playlist", hint);
 
     let (prompt_area, list_area) = if prompt.is_some() {
         let parts = Layout::default()

@@ -6,7 +6,7 @@ use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, List, ListItem, ListState, Paragraph};
+use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 use znicz_core::SpotifyTrack;
 
 use crate::app::App;
@@ -154,11 +154,17 @@ fn row_item(row: &Row, width: usize) -> ListItem<'static> {
     }
 }
 
-/// Spotify's queue, read-only: the playing track, then the ones after it.
+/// Spotify's queue in the narrow drawer: a popup box over the main area.
 pub fn render_queue(frame: &mut Frame, area: Rect, app: &mut App) {
     app.hits.close = views::close_button_rect(area);
-    let block = views::pane_block("Spotify queue", false, None).title(views::close_title());
-    let width = views::inner_width(area);
+    let inner = views::draw_popup(frame, area, "Spotify queue", "");
+    render_queue_rows(frame, inner, app);
+}
+
+/// Spotify's queue, read-only: the playing track, then the ones after it. In the
+/// wide panel its rows sit under the panel's own divider, with no box.
+pub(crate) fn render_queue_rows(frame: &mut Frame, area: Rect, app: &App) {
+    let width = usize::from(area.width);
     let lines: Vec<Line<'static>> = match (&app.spotify_queue_error, &app.spotify_queue) {
         (Some(error), _) => vec![views::placeholder(error)],
         (None, None) => vec![views::placeholder(LOADING)],
@@ -175,7 +181,7 @@ pub fn render_queue(frame: &mut Frame, area: Rect, app: &mut App) {
             lines
         }
     };
-    frame.render_widget(Paragraph::new(lines).block(block), area);
+    frame.render_widget(Paragraph::new(lines), area);
 }
 
 fn queue_line(label: &str, track: &SpotifyTrack, width: usize, style: Style) -> Line<'static> {
@@ -192,24 +198,15 @@ fn queue_line(label: &str, track: &SpotifyTrack, width: usize, style: Style) -> 
     ])
 }
 
-/// The Spotify Connect device list, over the list region. The active device is marked.
-pub fn render_devices(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    app.hits.close = views::close_button_rect(popup);
-    frame.render_widget(Clear, popup);
-    let block = views::pane_block("Spotify Connect", true, None).title(views::close_title());
-
+/// The Spotify Connect device list, in the main area. The active device is marked.
+pub fn render_devices(frame: &mut Frame, popup: Rect, app: &mut App) {
+    let inner = views::draw_popup(frame, popup, "Spotify Connect", "");
     let devices = &app.spotify_state.devices;
     if devices.is_empty() {
-        frame.render_widget(
-            Paragraph::new(views::placeholder(NO_DEVICES)).block(block),
-            popup,
-        );
+        frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), inner);
         return;
     }
-    let inner = block.inner(popup);
-    let width = views::inner_width(popup);
+    let width = usize::from(inner.width);
     let len = devices.len();
     let items: Vec<ListItem> = devices
         .iter()
@@ -228,10 +225,8 @@ pub fn render_devices(frame: &mut Frame, list: Rect, app: &mut App) {
 
     app.device_list_state
         .select(app.spotify_devices_cursor.selected(len));
-    let widget = List::new(items)
-        .block(block)
-        .highlight_style(views::highlight(true));
-    frame.render_stateful_widget(widget, popup, &mut app.device_list_state);
+    let widget = List::new(items).highlight_style(views::highlight(true));
+    frame.render_stateful_widget(widget, inner, &mut app.device_list_state);
     app.hits.overlay_list = Some(ListHit {
         inner,
         offset: app.device_list_state.offset(),

@@ -3,7 +3,7 @@
 use ratatui::Frame;
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Clear, List, ListItem, Paragraph};
+use ratatui::widgets::{List, ListItem, Paragraph};
 
 use crate::app::{App, Modal, RadioPrompt, StationField};
 use crate::format;
@@ -11,15 +11,11 @@ use crate::hit::ListHit;
 use crate::theme;
 use crate::views;
 
-pub fn render_modal(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    frame.render_widget(Clear, popup);
+pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
     render(frame, popup, app);
 }
 
 pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
-    app.hits.close = views::close_button_rect(area);
     let focused = app.modal == Modal::Radio;
     let form_rows = match &app.radio_prompt {
         Some(RadioPrompt::Form { .. }) => 3,
@@ -35,10 +31,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     } else {
         "Enter play · a add · n new · e edit · c copy · d delete · Esc close"
     };
-    let block =
-        views::pane_block("Radio", focused, Some(hint.to_string())).title(views::close_title());
-    let inner = block.inner(area);
-    frame.render_widget(block, area);
+    let inner = views::draw_popup(frame, area, "Radio", hint);
 
     let (prompt_area, list_area) = if form_rows > 0 {
         let parts = Layout::default()

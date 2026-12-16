@@ -36,11 +36,20 @@ pub fn modal_rect(list: Rect, want_w: u16, want_h: u16) -> Rect {
     }
 }
 
-/// Devices, Playlists, Radio, Messages: 70 % of the list region, at least 40 × 8.
-pub fn list_modal_rect(list: Rect) -> Rect {
-    let width = ((u32::from(list.width) * 70 / 100) as u16).max(40);
-    let height = ((u32::from(list.height) * 70 / 100) as u16).max(8);
-    modal_rect(list, width, height)
+/// The width the Settings tab bar needs: its labels, the separators and the border.
+pub const TAB_BAR_WIDTH: u16 = 59;
+
+/// A popup in the main area: 70 % of `main`, at least 40 × 8, clamped to `main`.
+pub fn popup_rect(main: Rect) -> Rect {
+    let width = ((u32::from(main.width) * 70 / 100) as u16).max(40);
+    let height = ((u32::from(main.height) * 70 / 100) as u16).max(8);
+    modal_rect(main, width, height)
+}
+
+/// `popup_rect` widened to at least `min_width` columns, never wider than `main`.
+pub fn popup_rect_min_width(main: Rect, min_width: u16) -> Rect {
+    let rect = popup_rect(main);
+    modal_rect(main, rect.width.max(min_width.min(main.width)), rect.height)
 }
 
 pub fn cover_width(cover_rows: u16, font_w: u16, font_h: u16, area_width: u16) -> u16 {
@@ -516,12 +525,21 @@ mod tests {
     }
 
     #[test]
-    fn list_modals_take_seventy_percent_with_a_floor() {
-        let list = Rect::new(0, 0, 100, 30);
-        assert_eq!(list_modal_rect(list), Rect::new(15, 4, 70, 21));
+    fn popups_take_seventy_percent_with_a_floor() {
+        let main = Rect::new(0, 0, 100, 30);
+        assert_eq!(popup_rect(main), Rect::new(15, 4, 70, 21));
         let small = Rect::new(0, 0, 50, 10);
-        let rect = list_modal_rect(small);
+        let rect = popup_rect(small);
         assert_eq!((rect.width, rect.height), (40, 8));
+    }
+
+    #[test]
+    fn a_popup_widened_to_the_tab_bar_fills_a_narrow_main_area() {
+        let main = Rect::new(20, 1, 59, 19);
+        let rect = popup_rect_min_width(main, TAB_BAR_WIDTH);
+        assert_eq!((rect.x, rect.width), (main.x, main.width));
+        let wide = Rect::new(0, 0, 100, 30);
+        assert_eq!(popup_rect_min_width(wide, TAB_BAR_WIDTH), popup_rect(wide));
     }
 
     /// Recorded from the layout before cover size existed (`(x, y, w, h)`),

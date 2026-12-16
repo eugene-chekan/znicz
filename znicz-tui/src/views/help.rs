@@ -3,43 +3,34 @@
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Clear, Paragraph};
+use ratatui::widgets::Paragraph;
 
 use crate::app::App;
 use crate::help_state::HelpState;
 use crate::keys::{self, Section};
 use crate::theme;
+use crate::views;
 
-const CLOSE_HINT: &str = " / filter · Esc close ";
-const FILTER_HINT: &str = " Enter keep · Esc clear ";
+const CLOSE_HINT: &str = "/ filter · Esc close";
+const FILTER_HINT: &str = "Enter keep · Esc clear";
 
-/// Bottom-right border text: what Enter and Esc do right now.
+/// Bottom-edge hint: what Enter and Esc do right now.
 fn border_hint(editing: bool) -> &'static str {
     if editing { FILTER_HINT } else { CLOSE_HINT }
 }
 const FILTER_PREFIX: &str = "/ ";
 /// One column of keys and actions reads best kept narrow.
-const MAX_WIDTH: u16 = 64;
+pub(super) const MAX_WIDTH: u16 = 64;
 /// Fits the longest key label (`Shift-→ / Shift-←`) plus a gap.
 const KEY_COLUMN: usize = 19;
 
-pub fn render(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::modal_rect(list, MAX_WIDTH, list.height);
-    app.hits.overlay = Some(popup);
-    app.hits.close = crate::views::close_button_rect(popup);
-
-    let hint = border_hint(app.help.editing);
-    let block = Block::default()
-        .borders(Borders::ALL)
-        .border_style(theme::border_active())
-        .title(Span::styled(title(&app.help), theme::title()))
-        .title(crate::views::close_title())
-        .title_bottom(Line::from(Span::styled(hint, theme::dim())).right_aligned());
-    let inner = block.inner(popup);
-
-    // Clear first, or the pane underneath shows through the overlay.
-    frame.render_widget(Clear, popup);
-    frame.render_widget(block, popup);
+pub fn render(frame: &mut Frame, popup: Rect, app: &mut App) {
+    let inner = views::draw_popup(
+        frame,
+        popup,
+        &title(&app.help),
+        border_hint(app.help.editing),
+    );
 
     let sections = keys::filter_sections(keys::help_sections(app.help.context), &app.help.query);
     let lines = help_lines(&sections);
@@ -62,8 +53,8 @@ pub fn render(frame: &mut Frame, list: Rect, app: &mut App) {
 
 fn title(help: &HelpState) -> String {
     match keys::context_title(help.context) {
-        Some(name) => format!(" Keys · {name} "),
-        None => " Keys ".to_string(),
+        Some(name) => format!("Keys · {name}"),
+        None => "Keys".to_string(),
     }
 }
 
@@ -118,8 +109,8 @@ mod tests {
 
     #[test]
     fn the_title_names_the_context() {
-        assert_eq!(title(&HelpState::open(Context::Queue)), " Keys · Queue ");
-        assert_eq!(title(&HelpState::open(Context::Prompt)), " Keys ");
+        assert_eq!(title(&HelpState::open(Context::Queue)), "Keys · Queue");
+        assert_eq!(title(&HelpState::open(Context::Prompt)), "Keys");
     }
 
     #[test]

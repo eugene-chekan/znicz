@@ -84,8 +84,10 @@ Space pause · / search · a add · ] queue · P playlists · R radio · M messa
 
 The library is the Browse view and always fills the list region. The queue is an
 overlay drawer on the right (`]` toggles it). Every modal (help, devices,
-playlists, radio, messages) opens **inside the list region**, so the
-bar and the footer are never covered. The bar's second row ends in the message;
+playlists, radio, messages, update, settings) opens **inside the main area**, in a
+rounded box with its title in the top edge, its `X` at the top right, and its hints
+in the bottom edge. It never covers the sidebar, the panel or the bar. On the Stage
+a modal opens inside the Stage area. The bar's second row ends in the message;
 toasts no longer float over the list. Long titles pan horizontally with
 `Alt-←` and `Alt-→` on the highlighted row only. `<` and `>` are unbound.
 Browse transport is text only (no cover). Hints stay on their own line and are
@@ -104,8 +106,10 @@ now-playing bar (the wide shape has a panel instead).
 | ≥ 20 | 2: title, artist, seek, volume, toggles; then signal path, with the latest message right-aligned |
 | < 20 | 1: title, seek, volume, toggles, with the latest message at the right end |
 
-When the list region is shorter than 10 rows, a modal takes the whole list
-region instead of 70 % of it (`layout::modal_rect`).
+A popup takes 70 % of the main area, at least 40 × 8. Settings and the Spotify
+device list are never narrower than 59 columns (the tab bar's width). When the main
+area is shorter than 10 rows, a popup takes all of it (`layout::popup_rect`,
+`layout::modal_rect`).
 
 Every row is also truncated to the window width with `…`, counting **characters
 rather than bytes** so accented titles are never cut mid-character.

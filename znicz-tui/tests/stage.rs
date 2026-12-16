@@ -202,7 +202,8 @@ fn the_queue_sheet_covers_the_whole_stage_area() {
     let screen = draw_with(&mut app, &playing(), 60, 24);
     // Stage spans rows 0..22 (20 list + 3 transport - the message row).
     let last_stage_row = screen.lines().nth(21).unwrap();
-    assert!(last_stage_row.contains('└'), "{screen}");
+    // The drawer is a popup box now: its bottom-left corner is rounded.
+    assert!(last_stage_row.contains('╰'), "{screen}");
 }
 
 #[test]

@@ -2,32 +2,21 @@
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
-use ratatui::text::{Line, Span, Text};
-use ratatui::widgets::{Clear, Paragraph, Wrap};
+use ratatui::text::{Line, Text};
+use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::app::{App, UpdateStep};
-use crate::theme;
 use crate::views;
 
 const NOT_INSTALLED: &str = "This copy was not installed by the Znicz installer.";
 const PLAYER_PLAYING: &str = "The player is playing. Restart it too? Playback resumes in a moment.";
 
-pub fn render_modal(frame: &mut Frame, list: Rect, app: &mut App) {
-    let popup = crate::layout::list_modal_rect(list);
-    app.hits.overlay = Some(popup);
-    app.hits.close = views::close_button_rect(popup);
-
+pub fn render_modal(frame: &mut Frame, popup: Rect, app: &mut App) {
     let title = match &app.update {
         Some(release) => format!("Update to {}", release.version),
         None => "Update".to_string(),
     };
-    let mut block = views::pane_block(&title, true, None).title(views::close_title());
-    if let Some(hint) = hint(&app.update_step) {
-        block = block.title_bottom(Line::from(Span::styled(hint, theme::dim())).right_aligned());
-    }
-    let inner = block.inner(popup);
-    frame.render_widget(Clear, popup);
-    frame.render_widget(block, popup);
+    let inner = views::draw_popup(frame, popup, &title, hint(&app.update_step).unwrap_or(""));
 
     let text = body(app);
     let rows = wrapped_rows(&text, inner.width);
@@ -43,14 +32,14 @@ pub fn render_modal(frame: &mut Frame, list: Rect, app: &mut App) {
     );
 }
 
-/// Bottom-right border text: what Enter and Esc do at this step.
+/// Bottom-edge hint: what Enter and Esc do at this step.
 fn hint(step: &UpdateStep) -> Option<&'static str> {
     match step {
-        UpdateStep::Offer => Some(" Enter update · Esc cancel "),
-        UpdateStep::NotInstallable | UpdateStep::Failed(_) => Some(" Esc close "),
+        UpdateStep::Offer => Some("Enter update · Esc cancel"),
+        UpdateStep::NotInstallable | UpdateStep::Failed(_) => Some("Esc close"),
         UpdateStep::Installing => None,
-        UpdateStep::Done => Some(" Enter restart now · Esc later "),
-        UpdateStep::PlayerPlaying => Some(" Enter restart player · Esc keep it playing "),
+        UpdateStep::Done => Some("Enter restart now · Esc later"),
+        UpdateStep::PlayerPlaying => Some("Enter restart player · Esc keep it playing"),
     }
 }
 
