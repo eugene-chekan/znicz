@@ -174,7 +174,10 @@ fn no_match_line() -> Line<'static> {
 /// Section titles and binding rows of one tab.
 fn help_lines(sections: &[Section]) -> Vec<Line<'static>> {
     if sections.is_empty() {
-        return vec![no_match_line()];
+        return vec![Line::from(Span::styled(
+            " every key here is on Everywhere",
+            theme::dim(),
+        ))];
     }
     let mut lines = Vec::new();
     for section in sections {
@@ -274,7 +277,9 @@ mod tests {
         for &tab in keys::HELP_TABS {
             let sections = keys::tab_sections(tab);
             let rows = sections.len() + sections.iter().map(|s| s.bindings.len()).sum::<usize>();
-            assert_eq!(help_lines(&sections).len(), rows, "{tab:?}");
+            // A tab whose keys are all on Everywhere draws one explaining row.
+            let expected = if sections.is_empty() { 1 } else { rows };
+            assert_eq!(help_lines(&sections).len(), expected, "{tab:?}");
         }
     }
 

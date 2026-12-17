@@ -121,8 +121,9 @@ fn a_filter_lists_matches_from_every_tab_and_each_match_is_listed_once() {
         queue_rows.iter().any(|r| r.tab == HelpTab::Everywhere),
         "the shared add row matches"
     );
+    let remove_rows = filter_help("remove");
     assert!(
-        queue_rows.iter().any(|r| r.tab == HelpTab::Queue),
+        remove_rows.iter().any(|r| r.tab == HelpTab::Queue),
         "the Queue tab's own rows match too"
     );
 }
@@ -131,13 +132,16 @@ fn a_filter_lists_matches_from_every_tab_and_each_match_is_listed_once() {
 fn a_filter_row_names_its_tab() {
     let mut app = new_app();
     app.modal = Modal::Help;
-    app.help.query = LineEdit::from_text("station");
+    app.help.query = LineEdit::from_text("playlist");
     let screen = draw(&mut app, 100, 40);
     let row = screen
         .lines()
-        .find(|line| line.contains("new station"))
-        .unwrap_or_else(|| panic!("no station row:\n{screen}"));
-    assert!(row.contains("Radio"), "the tab name sits on the row: {row}");
+        .find(|line| line.contains("add to a playlist"))
+        .unwrap_or_else(|| panic!("no playlist row:\n{screen}"));
+    assert!(
+        row.contains("Everywhere"),
+        "the tab name sits on the row: {row}"
+    );
 }
 
 #[test]
@@ -186,6 +190,35 @@ fn every_context_opens_on_a_tab_that_exists() {
         assert!(
             !tab_sections(help_tab_of(context)).is_empty(),
             "{context:?}"
+        );
+    }
+}
+
+#[test]
+fn no_binding_repeats_across_the_tabs() {
+    let rows = filter_help("");
+
+    let mut seen = HashSet::new();
+    for row in &rows {
+        assert!(
+            seen.insert((row.binding.keys, row.binding.action)),
+            "{:?} / {:?} is listed on {:?} and again on another tab",
+            row.binding.keys,
+            row.binding.action,
+            row.tab
+        );
+    }
+
+    for row in rows.iter().filter(|r| r.tab != HelpTab::Everywhere) {
+        let on_everywhere = rows.iter().any(|e| {
+            e.tab == HelpTab::Everywhere
+                && e.binding.keys == row.binding.keys
+                && e.binding.action == row.binding.action
+        });
+        assert!(
+            !on_everywhere,
+            "{:?} / {:?} is on {:?} and on Everywhere",
+            row.binding.keys, row.binding.action, row.tab
         );
     }
 }

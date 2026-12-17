@@ -216,13 +216,14 @@ pub struct Section {
     pub bindings: Vec<Binding>,
 }
 
-/// The sections of one tab, in display order.
+/// The sections of one tab, in display order. A tab whose keys are all on
+/// Everywhere has none.
 pub fn tab_sections(tab: HelpTab) -> Vec<Section> {
     let section = |title: &'static str, group: Group| Section {
         title,
         bindings: keymap::help_rows(group),
     };
-    match tab {
+    let mut sections = match tab {
         HelpTab::Everywhere => vec![
             section("Navigation", Group::Navigation),
             section("Switching", Group::Switching),
@@ -238,7 +239,9 @@ pub fn tab_sections(tab: HelpTab) -> Vec<Section> {
             let title = tab_title(other);
             vec![section(title, Group::Area(title))]
         }
-    }
+    };
+    sections.retain(|s| !s.bindings.is_empty());
+    sections
 }
 
 /// One binding that matches a filter, and the tab it lives on.
@@ -516,9 +519,9 @@ mod tests {
     #[test]
     fn the_filter_matches_actions_ignoring_case() {
         let rows = filter_help("VOL");
-        // The Spotify tab has a volume row too.
+        // The volume rows are shared, so they live on Everywhere alone.
         assert!(rows.iter().any(|r| r.tab == HelpTab::Everywhere));
-        assert!(rows.iter().any(|r| r.tab == HelpTab::Spotify));
+        assert!(rows.iter().all(|r| r.tab == HelpTab::Everywhere));
         assert!(
             rows.iter()
                 .all(|r| r.binding.action.to_lowercase().contains("volume"))

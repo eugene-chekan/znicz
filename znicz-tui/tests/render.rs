@@ -355,7 +355,7 @@ fn help_opened_from_the_queue_shows_the_queue_tab() {
     app.modal = Modal::Help;
     let screen = draw(&mut app, 100, 40);
     assert!(screen.contains("Keys · Queue"), "{screen}");
-    assert!(screen.contains("clear the queue"), "{screen}");
+    assert!(screen.contains("remove marked rows"), "{screen}");
     assert!(
         !screen.contains("play / pause"),
         "Playback is on the Everywhere tab, not this one:\n{screen}"
@@ -366,15 +366,23 @@ fn help_opened_from_the_queue_shows_the_queue_tab() {
 fn a_help_filter_shows_matching_rows_from_every_tab() {
     let mut app = App::with_library(player(), None);
     app.modal = Modal::Help;
-    app.help.query = LineEdit::from_text("station");
+    app.help.query = LineEdit::from_text("playlist");
     let screen = draw(&mut app, 100, 40);
-    let row = screen
+    let shared = screen
         .lines()
-        .find(|line| line.contains("new station"))
-        .unwrap_or_else(|| panic!("no station row:\n{screen}"));
-    assert!(row.contains("Radio"), "the row names its tab: {row}");
+        .find(|line| line.contains("add to a playlist"))
+        .unwrap_or_else(|| panic!("no shared playlist row:\n{screen}"));
     assert!(
-        screen.contains("/ station"),
+        shared.contains("Everywhere"),
+        "the row names its tab: {shared}"
+    );
+    let own = screen
+        .lines()
+        .find(|line| line.contains("open the playlist's rows"))
+        .unwrap_or_else(|| panic!("no Playlists row:\n{screen}"));
+    assert!(own.contains("Playlists"), "the row names its tab: {own}");
+    assert!(
+        screen.contains("/ playlist"),
         "the kept filter shows:\n{screen}"
     );
     assert!(!screen.contains("play / pause"), "{screen}");
