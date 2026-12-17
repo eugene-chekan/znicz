@@ -87,6 +87,9 @@ fn slash_a_f_and_u_do_nothing_behind_playlists() {
     press_char(&mut app, '/');
     assert!(!app.library.is_typing(), "/ must not open a search prompt");
     assert_eq!(app.page, Page::Playlists, "the popup stays open");
+    // `/` opens the page's own filter; Esc closes that prompt before the keys below.
+    assert!(app.page_filter.is_some(), "/ filters the playlists");
+    press(&mut app, KeyCode::Esc);
 
     press_char(&mut app, 'A');
     assert!(

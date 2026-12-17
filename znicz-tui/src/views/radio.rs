@@ -6,7 +6,7 @@ use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
-use crate::app::{App, RadioPrompt, StationField};
+use crate::app::{App, FilterScope, RadioPrompt, StationField, underlying_in};
 use crate::format;
 use crate::hit::ListHit;
 use crate::theme;
@@ -25,9 +25,13 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         frame.render_widget(Paragraph::new(hint), main);
         return title;
     }
+    let (main, filter_row) = views::pages::split_filter_row(app, main);
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
 
     // Only the rows on screen are built, as the Library and Playlists lists do.
-    let len = app.stations.len();
+    let len = app.shown_len(FilterScope::Radio, app.stations.len());
     let selected = app.station_cursor.selected(len);
     let window = visible_window(
         len,
@@ -36,8 +40,10 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         usize::from(main.height),
     );
     let width = main.width as usize;
-    let items: Vec<ListItem> = app.stations[window.clone()]
-        .iter()
+    let items: Vec<ListItem> = window
+        .clone()
+        .filter_map(|shown| underlying_in(app.page_filter.as_ref(), FilterScope::Radio, shown))
+        .filter_map(|row| app.stations.get(row))
         .map(|station| {
             let label = format::truncate(&station.name, width);
             ListItem::new(Line::from(Span::styled(label, theme::text())))

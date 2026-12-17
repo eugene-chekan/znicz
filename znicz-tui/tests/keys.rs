@@ -1425,7 +1425,8 @@ fn j_and_k_move_through_messages() {
 fn library_and_queue_keys_stay_out_of_the_messages_list() {
     let mut app = app_with_library_rows();
     press_char(&mut app, '6');
-    for c in ['a', '/', 'J'] {
+    // `/` filters the Messages page now (Task 8), so it is not among the keys here.
+    for c in ['a', 'J'] {
         press_char(&mut app, c);
     }
     press(&mut app, KeyCode::Enter);

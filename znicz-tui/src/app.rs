@@ -40,6 +40,9 @@ use crate::views::queue;
 use crate::views::sidebar::SidebarEntry;
 
 mod marking;
+mod page_filter;
+pub(crate) use page_filter::underlying_in;
+pub use page_filter::{FilterScope, PageFilter};
 mod pages;
 mod play;
 mod playlist_picker;
@@ -390,6 +393,8 @@ pub struct App {
     pub(crate) last_playlist: Option<String>,
     /// The rows of the playlist `l` opened, while the Playlists page shows them.
     pub(crate) playlist_view: Option<playlist_view::PlaylistView>,
+    /// `/` on a page: the typed text and the rows it keeps. Dropped when the list changes.
+    pub page_filter: Option<PageFilter>,
     pub(crate) picker_list_state: ratatui::widgets::ListState,
     pub stations_path: PathBuf,
     pub stations: Vec<znicz_core::Station>,
@@ -842,6 +847,7 @@ impl App {
             playlist_picker: None,
             last_playlist: None,
             playlist_view: None,
+            page_filter: None,
             picker_list_state: ratatui::widgets::ListState::default(),
             stations_path: znicz_library::default_stations_path()
                 .unwrap_or_else(|| temp_fallback("znicz-stations.toml")),
@@ -1283,6 +1289,7 @@ impl App {
 
     pub fn on_mouse(&mut self, mouse: MouseEvent) {
         self.handle_mouse(mouse);
+        self.sync_page_filter();
         self.drop_removal_outside_settings();
     }
 
@@ -1328,7 +1335,7 @@ impl App {
             }
             Modal::None if self.shown_page() == Page::Settings => self.settings_move(delta),
             Modal::None if self.shown_page() == Page::Radio => {
-                self.station_cursor.step(delta, self.stations.len());
+                self.station_cursor.step(delta, self.station_rows());
             }
             Modal::None if self.shown_page() == Page::Playlists => {
                 let len = self.playlists_rows();
@@ -1339,7 +1346,7 @@ impl App {
                 self.device_cursor.step(delta, len);
             }
             Modal::None if self.shown_page() == Page::Messages => {
-                self.message_cursor.step(delta, self.toasts.history_len());
+                self.message_cursor.step(delta, self.message_rows());
                 self.message_h_offset = 0;
             }
             // A page has no list under the wheel but its own; the library stays put.
@@ -1636,6 +1643,7 @@ impl App {
     pub fn on_key(&mut self, key: KeyEvent) {
         self.drop_stale_queue_marks();
         self.handle_key(key);
+        self.sync_page_filter();
         self.drop_removal_outside_settings();
     }
 
@@ -1673,6 +1681,12 @@ impl App {
 
         if self.radio_prompt.is_some() {
             self.on_radio_input_key(key);
+            return;
+        }
+
+        // A page's `/` prompt is typed text too: every key goes to it.
+        if self.page_filter_takes_keys() {
+            self.on_page_filter_key(key);
             return;
         }
 
@@ -1732,6 +1746,15 @@ impl App {
             && self.modal == Modal::None
             && !crate::spotify_mode::keeps_global(key)
         {
+            return;
+        }
+
+        // `/` filters the rows of the open page; the page's own keys then work on the kept rows.
+        if self.modal == Modal::None
+            && self.focus == Focus::Library
+            && keymap::action_for(self.context(), key) == Some(Action::PageFilter)
+        {
+            self.open_page_filter();
             return;
         }
 
@@ -1868,6 +1891,11 @@ impl App {
         }
         if self.settings_page_open() && self.spotify_confirm.is_some() {
             self.spotify_confirm = None;
+            return;
+        }
+        // A kept filter goes first: Esc clears it, and the next Esc does what it does today.
+        if self.modal == Modal::None && self.focus == Focus::Library && self.page_filter.is_some() {
+            self.drop_page_filter();
             return;
         }
         if matches!(self.modal, Modal::DefaultDevice | Modal::Update) {
@@ -2232,6 +2260,9 @@ impl App {
         if self.library.is_typing() {
             return Context::Search;
         }
+        if self.page_filter_takes_keys() {
+            return Context::PageFilter;
+        }
         if self.folder_prompt.is_some() {
             return Context::FolderPrompt;
         }
@@ -2464,9 +2495,9 @@ impl App {
     }
 
     fn selected_station(&self) -> Option<&znicz_core::Station> {
-        self.station_cursor
-            .selected(self.stations.len())
-            .map(|i| &self.stations[i])
+        let shown = self.station_cursor.selected(self.station_rows())?;
+        let index = self.underlying_row(page_filter::FilterScope::Radio, shown)?;
+        self.stations.get(index)
     }
 
     fn selected_station_name(&self) -> Option<String> {
@@ -2621,9 +2652,9 @@ impl App {
     }
 
     fn selected_playlist_name(&self) -> Option<String> {
-        self.playlist_cursor
-            .selected(self.playlists.len())
-            .map(|i| self.playlists[i].clone())
+        let shown = self.playlist_cursor.selected(self.playlists_rows())?;
+        let index = self.underlying_row(page_filter::FilterScope::Playlists, shown)?;
+        self.playlists.get(index).cloned()
     }
 
     fn play_selected_playlist(&mut self, append: bool) {
@@ -2886,8 +2917,7 @@ impl App {
             return false;
         }
         let selected = self
-            .device_cursor
-            .selected(self.device_rows())
+            .device_index()
             .and_then(|i| self.devices.get(i))
             .map(|d| (d.id.clone(), d.name.clone()));
         if let Some((id, name)) = selected {
@@ -2912,9 +2942,13 @@ impl App {
         self.choose_default_device(device);
     }
 
-    /// Rows in the device list: the devices, plus System default while the default-output chooser is open.
+    /// Rows in the device list: the devices, plus System default while the default-output
+    /// chooser is open. The Devices page's rows are its kept rows while `/` filters them.
     pub(crate) fn device_rows(&self) -> usize {
-        self.devices.len() + usize::from(self.modal == Modal::DefaultDevice)
+        if self.modal == Modal::DefaultDevice {
+            return self.devices.len() + 1;
+        }
+        self.shown_len(page_filter::FilterScope::Devices, self.devices.len())
     }
 
     /// Enter in the library: replace the queue with the row's list and play from the row (spec, Play).
@@ -2969,15 +3003,15 @@ impl App {
     /// and the library move only on the Library page.
     fn list_len(&self) -> usize {
         if self.modal == Modal::None && self.shown_page() == Page::Radio {
-            self.stations.len()
+            self.station_rows()
         } else if self.settings_page_open() {
-            self.settings_rows.len()
+            self.settings_row_count()
         } else if self.shown_page() == Page::Playlists {
             self.playlists_rows()
         } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_rows()
         } else if self.shown_page() == Page::Messages {
-            self.toasts.history_len()
+            self.message_rows()
         } else if self.shown_page() != Page::Library {
             0
         } else if self.focus == Focus::Queue && self.queue_open {
@@ -3096,7 +3130,7 @@ impl App {
             return;
         }
         if self.settings_page_open() {
-            self.set_settings_cursor(self.settings_rows.len().saturating_sub(1));
+            self.set_settings_cursor(self.settings_row_count().saturating_sub(1));
             return;
         }
         let len = self.list_len();

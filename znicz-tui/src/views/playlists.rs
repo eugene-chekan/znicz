@@ -6,7 +6,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 
-use crate::app::{App, PlaylistPrompt};
+use crate::app::{App, FilterScope, PlaylistPrompt, underlying_in};
 use crate::format;
 use crate::hit::ListHit;
 use crate::theme;
@@ -16,23 +16,35 @@ use crate::views::{self, MainTitle, queue};
 /// Draws the Playlists page in `main` and returns its title: the open playlist's rows
 /// under `Playlists › name`, else the saved list under `Playlists`.
 pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
-    let Some(view) = app.playlist_view.as_mut() else {
+    let Some(name) = app.playlist_view.as_ref().map(|view| view.name.clone()) else {
         return render_list(frame, main, app);
     };
     let title = MainTitle {
-        text: views::breadcrumb(&["Playlists", view.name.as_str()], views::title_width(main)),
+        text: views::breadcrumb(&["Playlists", name.as_str()], views::title_width(main)),
         right: None,
         focused: true,
     };
+    let (main, filter_row) = views::pages::split_filter_row(app, main);
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
 
-    let entries = view.doc.entries();
-    let len = entries.len();
-    if len == 0 {
+    let underlying = app
+        .playlist_view
+        .as_ref()
+        .map_or(0, |view| view.doc.entries().len());
+    if underlying == 0 {
         frame.render_widget(Paragraph::new(views::placeholder("(no rows)")), main);
         return title;
     }
 
-    // Only the rows on screen are built, as the Library and Radio lists do.
+    // Only the rows on screen are built, as the Library and Radio lists do. A row is
+    // drawn from its underlying index, so the marks and the file's rows stay put.
+    let len = app.shown_len(FilterScope::PlaylistView, underlying);
+    let filter = app.page_filter.as_ref();
+    let Some(view) = app.playlist_view.as_mut() else {
+        return title;
+    };
     let selected = view.cursor.selected(len);
     let window = visible_window(
         len,
@@ -41,11 +53,12 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         usize::from(main.height),
     );
     let width = main.width as usize;
-    let items: Vec<ListItem> = entries[window.clone()]
-        .iter()
-        .enumerate()
-        .map(|(shown, entry)| {
-            let row = window.start + shown;
+    let entries = view.doc.entries();
+    let items: Vec<ListItem> = window
+        .clone()
+        .filter_map(|shown| underlying_in(filter, FilterScope::PlaylistView, shown))
+        .filter_map(|row| Some((row, entries.get(row)?)))
+        .map(|(row, entry)| {
             let mark = if view.marks.is_marked(&row) {
                 "● "
             } else {
@@ -99,9 +112,13 @@ fn render_list(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         frame.render_widget(Paragraph::new(hint), main);
         return title;
     }
+    let (main, filter_row) = views::pages::split_filter_row(app, main);
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
 
     // Only the names on screen are built, as the playlist rows are.
-    let len = app.playlists.len();
+    let len = app.shown_len(FilterScope::Playlists, app.playlists.len());
     let selected = app.playlist_cursor.selected(len);
     let window = visible_window(
         len,
@@ -110,8 +127,10 @@ fn render_list(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         usize::from(main.height),
     );
     let width = main.width as usize;
-    let items: Vec<ListItem> = app.playlists[window.clone()]
-        .iter()
+    let items: Vec<ListItem> = window
+        .clone()
+        .filter_map(|shown| underlying_in(app.page_filter.as_ref(), FilterScope::Playlists, shown))
+        .filter_map(|row| app.playlists.get(row))
         .map(|name| {
             let label = format::truncate(name, width);
             ListItem::new(Line::from(Span::styled(label, theme::text())))

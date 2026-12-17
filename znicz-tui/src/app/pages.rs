@@ -23,6 +23,7 @@ impl App {
     pub(crate) fn open_page(&mut self, page: Page) {
         self.close_all_modals();
         self.drop_settings_prompts();
+        self.drop_page_filter();
         if self.in_spotify_mode() {
             self.leave_spotify_mode();
         }
@@ -76,14 +77,15 @@ impl App {
     /// its station cursor, Messages moves its message cursor, Devices moves its device cursor,
     /// and Settings moves its row cursor (a row past the end is not a row).
     pub(crate) fn on_page_row_click(&mut self, index: usize) {
+        // The index is a shown row: the rows `/` keeps, when a filter is kept.
         match self.page {
             Page::Playlists => {
                 let len = self.playlists_rows();
                 self.playlists_cursor_mut().set(index, len);
             }
-            Page::Radio => self.station_cursor.set(index, self.stations.len()),
+            Page::Radio => self.station_cursor.set(index, self.station_rows()),
             Page::Messages => {
-                self.message_cursor.set(index, self.toasts.history_len());
+                self.message_cursor.set(index, self.message_rows());
                 self.message_h_offset = 0;
             }
             Page::Devices => {
@@ -91,7 +93,7 @@ impl App {
                 self.device_cursor.set(index, len);
             }
             Page::Settings => {
-                if index < self.settings_rows.len() {
+                if index < self.settings_row_count() {
                     self.set_settings_cursor(index);
                 }
             }
@@ -102,6 +104,7 @@ impl App {
     /// Close the open page and its prompts, and return to the Library.
     pub(crate) fn close_page(&mut self) {
         self.leave_messages();
+        self.drop_page_filter();
         self.modal = Modal::None;
         self.page = Page::Library;
         self.playlist_prompt = None;

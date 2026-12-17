@@ -10,8 +10,8 @@ use znicz_tui::keys::{
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/keys_today.txt");
 
-/// All 26 contexts, in declaration order.
-const ALL_CONTEXTS: [Context; 26] = [
+/// All 27 contexts, in declaration order.
+const ALL_CONTEXTS: [Context; 27] = [
     Context::Library,
     Context::LibraryTree,
     Context::Search,
@@ -33,6 +33,7 @@ const ALL_CONTEXTS: [Context; 26] = [
     Context::StationPrompt,
     Context::Help,
     Context::HelpFilter,
+    Context::PageFilter,
     Context::SpotifyBrowse,
     Context::SpotifySearch,
     Context::SpotifyStage,

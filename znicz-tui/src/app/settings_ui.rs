@@ -10,6 +10,7 @@ use ratatui_image::picker::ProtocolType;
 use znicz_core::{Command, FadeTimes, LibraryOp, SpotifyConfig, SpotifyOp};
 use znicz_spotify::browser::OpenBrowser;
 
+use super::page_filter::FilterScope;
 use super::{App, Modal, Page};
 use crate::config_file::ConfigFile;
 use crate::keymap::{self, Action};
@@ -112,7 +113,7 @@ impl App {
         if self.settings_prompt.is_some() {
             return;
         }
-        let last = self.settings_rows.len().saturating_sub(1);
+        let last = self.settings_row_count().saturating_sub(1);
         let target = self.settings_cursor.saturating_add_signed(delta).min(last);
         if target != self.settings_cursor {
             self.set_settings_cursor(target);
@@ -141,7 +142,11 @@ impl App {
             return self.on_spotify_panel_key(key);
         }
         let action = keymap::action_for(Context::Settings, key);
-        let Some(row) = self.settings_rows.get(self.settings_cursor).cloned() else {
+        let Some(row) = self
+            .settings_row_index()
+            .and_then(|i| self.settings_rows.get(i))
+            .cloned()
+        else {
             return false;
         };
         if self.settings_confirm.is_some() && key.code == KeyCode::Enter {
@@ -230,7 +235,9 @@ impl App {
     fn select_setting(&mut self, row: &Row) {
         self.set_settings_tab(row.tab());
         if let Some(index) = self.settings_rows.iter().position(|r| r == row) {
-            self.set_settings_cursor(index);
+            let scope = FilterScope::Settings(self.settings_tab);
+            let shown = self.shown_row(scope, index).unwrap_or(0);
+            self.set_settings_cursor(shown);
         }
     }
 
@@ -282,16 +289,23 @@ impl App {
         if rows == self.settings_rows {
             return;
         }
-        let current = self.settings_rows.get(self.settings_cursor).cloned();
+        let current = self
+            .settings_row_index()
+            .and_then(|i| self.settings_rows.get(i))
+            .cloned();
         self.settings_rows = rows;
-        let index = match current.and_then(|row| self.settings_rows.iter().position(|r| *r == row))
-        {
-            Some(index) => index,
-            None => self
-                .settings_cursor
-                .min(self.settings_rows.len().saturating_sub(1)),
-        };
-        self.set_settings_cursor(index);
+        // The kept rows follow the new rows, and the cursor stays on the same row when
+        // it still exists and `/` keeps it.
+        self.refresh_page_filter();
+        let scope = FilterScope::Settings(self.settings_tab);
+        let kept = current
+            .and_then(|row| self.settings_rows.iter().position(|r| *r == row))
+            .and_then(|index| self.shown_row(scope, index));
+        let shown = kept.unwrap_or_else(|| {
+            self.settings_cursor
+                .min(self.settings_row_count().saturating_sub(1))
+        });
+        self.set_settings_cursor(shown);
     }
 
     /// Change `row` the way `change` asks, then save it. A save that fails puts

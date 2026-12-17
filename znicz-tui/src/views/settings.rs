@@ -10,6 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::app::{App, Focus, LoginPanel, SpotifyConfirm, SpotifyPaste};
+use crate::app::{FilterScope, underlying_in};
 use crate::folder_complete;
 use crate::format;
 use crate::hit::ListHit;
@@ -57,8 +58,10 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         ..main
     };
 
+    // The `/` filter row takes the bottom row of the list area, while a filter is kept.
+    let (list_area, filter_row) = views::pages::split_filter_row(app, list_area);
     let cursor = app.settings_cursor;
-    let len = app.settings_rows.len();
+    let len = app.settings_row_count();
     let window = visible_window(
         len,
         Some(cursor),
@@ -75,17 +78,23 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         });
     }
     let app: &App = app;
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
 
-    // With the sidebar focused the rows show no cursor.
+    // With the sidebar focused the rows show no cursor. Only the rows on screen are built;
+    // each is read through the `/` filter's map from its shown row.
     let rows_focused = app.focus != Focus::Sidebar;
     let values = values(app);
     let width = usize::from(list_area.width);
-    let lines: Vec<Line> = app.settings_rows[window.clone()]
-        .iter()
-        .enumerate()
-        .map(|(i, row)| {
-            let selected = rows_focused && window.start + i == cursor;
-            row_line(row, &values, selected, width)
+    let scope = FilterScope::Settings(app.settings_tab);
+    let lines: Vec<Line> = window
+        .clone()
+        .filter_map(|shown| {
+            let row = underlying_in(app.page_filter.as_ref(), scope, shown)
+                .and_then(|index| app.settings_rows.get(index))?;
+            let selected = rows_focused && shown == cursor;
+            Some(row_line(row, &values, selected, width))
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), list_area);
@@ -206,7 +215,10 @@ fn login_panel_body(panel: &LoginPanel) -> Vec<Line<'static>> {
 /// The dim strip text: the explanation of the row under the cursor (or why it
 /// cannot be changed yet).
 fn strip_explanation(app: &App, values: &Values) -> String {
-    match app.settings_rows.get(app.settings_cursor) {
+    match app
+        .settings_row_index()
+        .and_then(|i| app.settings_rows.get(i))
+    {
         Some(row) if settings::dimmed(row, values) => spotify_rows::CLIENT_FIRST.into(),
         Some(row)
             if values.spotify.player_differs

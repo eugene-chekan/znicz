@@ -105,6 +105,7 @@ pub enum Action {
     FilterHelp,
     KeepFilter,
     ClearFilter,
+    PageFilter,
     CloseHelp,
     CheckUpdates,
     // Settings
@@ -237,6 +238,7 @@ pub const TEXT_CONTEXTS: &[Context] = &[
     Context::StationPrompt,
     Context::SettingsPrompt,
     Context::HelpFilter,
+    Context::PageFilter,
     Context::SpotifySearch,
 ];
 
@@ -251,6 +253,7 @@ const CTRL_C_CONTEXTS: &[Context] = &[
     Context::Sidebar,
     Context::SettingsLogin,
     Context::SettingsPrompt,
+    Context::PageFilter,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -745,6 +748,8 @@ pub const TABLE: &[Entry] = &[
     // Messages
     ent(&[Context::Messages], ch('C'), Action::ClearMessages, Some("C clear"), row(MESSAGES_G, "C", "clear the history")),
     ent(&[Context::Messages], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(MESSAGES_G, "Esc", "close")),
+    // `/` filters the rows of the open page (D33). The Queue has no `/`.
+    ent(&[Context::Playlists, Context::PlaylistView, Context::Radio, Context::Devices, Context::Messages, Context::Settings], ch('/'), Action::PageFilter, None, row(NAV_G, "/", "filter this page")),
     // Update and help. Update's Enter is a confirm; its step decides what it does.
     ent(&[Context::Update], key(KeyCode::Enter), Action::Confirm, None, None),
     ent(UPDATE_SCROLL, ch('j'), Action::MoveDown, None, None),
@@ -767,6 +772,8 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::PlaylistPicker], key(KeyCode::Enter), Action::Confirm, Some("Enter add"), None),
     ent(&[Context::HelpFilter], key(KeyCode::Enter), Action::KeepFilter, Some("Enter keep"), None),
     ent(&[Context::HelpFilter], key(KeyCode::Esc), Action::ClearFilter, Some("Esc clear"), None),
+    ent(&[Context::PageFilter], key(KeyCode::Enter), Action::KeepFilter, Some("Enter keep"), None),
+    ent(&[Context::PageFilter], key(KeyCode::Esc), Action::ClearFilter, Some("Esc clear"), None),
     ent(&[Context::SpotifySearch], key(KeyCode::Enter), Action::Confirm, Some("Enter search"), None),
     ent(&[Context::Search], key(KeyCode::Esc), Action::SearchCancel, Some("Esc cancel"), None),
     ent(&[Context::FolderPrompt, Context::PlaylistPicker, Context::Prompt, Context::StationPrompt, Context::SettingsPrompt, Context::SpotifySearch], key(KeyCode::Esc), Action::Cancel, Some("Esc cancel"), None),

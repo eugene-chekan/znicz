@@ -10,6 +10,7 @@ use ratatui::widgets::ListState;
 use znicz_core::{Command, Document, QueueItem, saved_path};
 
 use super::marking::mark_keys;
+use super::page_filter::FilterScope;
 use super::playlist_picker::MarkOrigin;
 use super::{App, Modal};
 use crate::cursor::Cursor;
@@ -41,12 +42,21 @@ impl App {
         }
     }
 
-    /// How many rows the Playlists page's cursor moves over.
+    /// How many rows the Playlists page's cursor moves over: the kept rows while `/`
+    /// filters the view or the list.
     pub(crate) fn playlists_rows(&self) -> usize {
         match &self.playlist_view {
-            Some(view) => view.doc.entries().len(),
-            None => self.playlists.len(),
+            Some(view) => self.shown_len(FilterScope::PlaylistView, view.doc.entries().len()),
+            None => self.shown_len(FilterScope::Playlists, self.playlists.len()),
         }
+    }
+
+    /// The underlying row under the open view's cursor.
+    pub(crate) fn view_cursor_row(&self) -> Option<usize> {
+        let view = self.playlist_view.as_ref()?;
+        let len = self.shown_len(FilterScope::PlaylistView, view.doc.entries().len());
+        let shown = view.cursor.selected(len)?;
+        self.underlying_row(FilterScope::PlaylistView, shown)
     }
 
     /// `l` on the list of names: opens the highlighted playlist's rows.
@@ -126,7 +136,7 @@ impl App {
             let all: Vec<usize> = (0..len).collect();
             return view.marks.in_list_order(&all);
         }
-        view.cursor.selected(len).into_iter().collect()
+        self.view_cursor_row().into_iter().collect()
     }
 
     /// The present rows among `rows`, as queue items in the order given.
@@ -143,13 +153,13 @@ impl App {
     /// Enter: the queue becomes the playlist's present rows, playing from the
     /// cursor's row. A missing row plays nothing.
     fn play_view_row(&mut self) {
+        let Some(row) = self.view_cursor_row() else {
+            return;
+        };
         let Some(view) = self.playlist_view.as_ref() else {
             return;
         };
         let entries = view.doc.entries();
-        let Some(row) = view.cursor.selected(entries.len()) else {
-            return;
-        };
         if entries[row].item.is_none() {
             self.toasts.warn("missing file");
             return;
@@ -171,7 +181,7 @@ impl App {
     fn jump_view_to_playing(&mut self) {
         let state = self.player.state();
         let playing = state.queue.get(state.queue_position);
-        let Some(view) = self.playlist_view.as_mut() else {
+        let Some(view) = self.playlist_view.as_ref() else {
             return;
         };
         let entries = view.doc.entries();
@@ -180,9 +190,18 @@ impl App {
                 .iter()
                 .position(|entry| entry.item.as_ref() == Some(item))
         });
-        match row {
-            Some(row) => view.cursor.set(row, entries.len()),
-            None => self.toasts.info("playing track is not in this playlist"),
+        let Some(row) = row else {
+            self.toasts.info("playing track is not in this playlist");
+            return;
+        };
+        // A row the kept rows hide is shown by dropping the filter, so the jump lands.
+        if self.shown_row(FilterScope::PlaylistView, row).is_none() {
+            self.drop_page_filter();
+        }
+        let shown = self.shown_row(FilterScope::PlaylistView, row);
+        let len = self.playlists_rows();
+        if let (Some(shown), Some(view)) = (shown, self.playlist_view.as_mut()) {
+            view.cursor.set(shown, len);
         }
     }
 
@@ -272,19 +291,28 @@ impl App {
         if !self.playlist_view_is_current() {
             return;
         }
+        // The move is in the saved order, so a neighbour the filter hides still counts.
+        let Some(from) = self.view_cursor_row() else {
+            return;
+        };
         let Some(view) = self.playlist_view.as_mut() else {
             return;
         };
         let len = view.doc.entries().len();
-        let Some(from) = view.cursor.selected(len) else {
-            return;
-        };
         let Some(to) = from.checked_add_signed(delta).filter(|to| *to < len) else {
             return;
         };
         view.doc.move_row(from, to);
-        view.cursor.set(to, len);
         self.save_playlist_view(None);
+        // The row moved: the kept rows are built again and the cursor follows the row.
+        self.refresh_page_filter();
+        let shown_len = self.playlists_rows();
+        if let (Some(shown), Some(view)) = (
+            self.shown_row(FilterScope::PlaylistView, to),
+            self.playlist_view.as_mut(),
+        ) {
+            view.cursor.set(shown, shown_len);
+        }
     }
 
     /// Before an edit: true when the file is as the view last read or wrote
@@ -346,11 +374,10 @@ impl App {
 
     /// `x` on the cursor's row (`toggle`), or Shift-↑/↓ moving with marks.
     fn mark_view_row(&mut self, toggle: bool) {
-        let Some(view) = self.playlist_view.as_mut() else {
+        let Some(row) = self.view_cursor_row() else {
             return;
         };
-        let len = view.doc.entries().len();
-        if let Some(row) = view.cursor.selected(len) {
+        if let Some(view) = self.playlist_view.as_mut() {
             mark_keys(&mut view.marks, vec![row], toggle);
         }
     }

@@ -3,11 +3,15 @@
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
+use ratatui::widgets::Paragraph;
 use znicz_core::PlayerState;
 
 use crate::app::{App, Page};
 use crate::format;
-use crate::views::{MainTitle, devices, messages, playlists, radio, settings};
+use crate::views::{self, MainTitle, devices, messages, playlists, radio, settings};
+
+/// The `/` filter's prefix on the bottom edge: the same as Help's filter row.
+const FILTER_PREFIX: &str = "/ ";
 
 /// Draws the open page in `main` and returns its title. Library and Spotify never reach
 /// it: the caller draws them.
@@ -17,6 +21,8 @@ pub(crate) fn render_page(
     app: &mut App,
     state: &PlayerState,
 ) -> MainTitle {
+    // A list whose length moved since its filter was built is filtered again.
+    app.refresh_page_filter_if_stale();
     match app.page {
         Page::Playlists => playlists::render_page(frame, main, app),
         Page::Radio => radio::render_page(frame, main, app),
@@ -25,6 +31,37 @@ pub(crate) fn render_page(
         Page::Settings => settings::render_page(frame, main, app),
         Page::Library => unreachable!("the caller draws the library and Spotify"),
     }
+}
+
+/// Splits off the bottom row of a page's area for the `/` filter, while a filter is kept.
+/// Returns the rows above it, and the filter row when there is one.
+pub(crate) fn split_filter_row(app: &App, area: Rect) -> (Rect, Option<Rect>) {
+    if app.page_filter.is_none() || area.height < 2 {
+        return (area, None);
+    }
+    let rows = Rect {
+        height: area.height - 1,
+        ..area
+    };
+    let filter = Rect {
+        y: area.y + area.height - 1,
+        height: 1,
+        ..area
+    };
+    (rows, Some(filter))
+}
+
+/// Draws the `/` filter row: the typed text, with its caret while the prompt is open.
+pub(crate) fn draw_filter_row(frame: &mut Frame, row: Rect, app: &App) {
+    let Some(filter) = app.page_filter.as_ref() else {
+        return;
+    };
+    let line = if filter.editing {
+        views::prompt_line(FILTER_PREFIX, &filter.query)
+    } else {
+        views::prompt_line_idle(FILTER_PREFIX, filter.query.as_str())
+    };
+    frame.render_widget(Paragraph::new(line), row);
 }
 
 /// The Devices page's title: `Devices`, and the stream it has open when there is one.

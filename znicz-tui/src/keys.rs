@@ -46,6 +46,8 @@ pub enum Context {
     Help,
     /// Help with its filter row taking keys.
     HelpFilter,
+    /// A page's `/` filter prompt, taking keys: text, Enter keeps, Esc clears.
+    PageFilter,
     /// Spotify mode, the browser column.
     SpotifyBrowse,
     /// Spotify mode, the search prompt.
@@ -142,6 +144,7 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         | Context::Prompt
         | Context::StationPrompt
         | Context::HelpFilter
+        | Context::PageFilter
         | Context::PlaylistPicker => None,
     }
 }
@@ -254,7 +257,7 @@ mod tests {
         }
     }
 
-    const ALL_CONTEXTS: [Context; 26] = [
+    const ALL_CONTEXTS: [Context; 27] = [
         Context::Library,
         Context::LibraryTree,
         Context::Search,
@@ -276,6 +279,7 @@ mod tests {
         Context::StationPrompt,
         Context::Help,
         Context::HelpFilter,
+        Context::PageFilter,
         Context::SpotifyBrowse,
         Context::SpotifySearch,
         Context::SpotifyStage,
@@ -313,6 +317,7 @@ mod tests {
                 | Context::Update
                 | Context::Help
                 | Context::HelpFilter
+                | Context::PageFilter
                 | Context::PlaylistPicker
                 | Context::SpotifySearch => {
                     assert_eq!(more_hint(context), None, "{context:?}")

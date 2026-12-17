@@ -1059,6 +1059,9 @@ fn library_keys_do_nothing_on_a_page() {
         let page = app.page;
         press_char(&mut app, '/');
         assert!(!app.library.is_typing(), "/ opens no search on {page:?}");
+        // `/` opens the page's own filter (Task 8); Esc closes that prompt before the keys below.
+        assert!(app.page_filter.is_some(), "/ filters {page:?}");
+        press(&mut app, KeyCode::Esc);
         press_char(&mut app, 'A');
         assert!(app.state().queue.is_empty(), "A queues nothing on {page:?}");
         press_char(&mut app, 'F');
@@ -1073,4 +1076,211 @@ fn library_keys_do_nothing_on_a_page() {
         );
         assert_eq!(app.page, page);
     }
+}
+
+// --- `/` filters a page's rows (Task 8, D33) ---
+
+fn type_text(app: &mut App, text: &str) {
+    for c in text.chars() {
+        press_char(app, c);
+    }
+}
+
+/// The screen's rows at a size tall enough for a short list.
+fn screen_rows(app: &mut App) -> Vec<String> {
+    let buf = draw_buffer(app, 120, 30);
+    (0..buf.area.height).map(|y| row_text(&buf, y)).collect()
+}
+
+#[test]
+fn slash_filters_the_playlists_page_and_enter_keeps_it() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "rock");
+    write_playlist(&app, "rockabilly");
+    write_playlist(&app, "jazz");
+    press_char(&mut app, '2');
+    press_char(&mut app, '/');
+    type_text(&mut app, "rock");
+    let rows = screen_rows(&mut app);
+    assert!(rows.iter().any(|r| r.contains("rockabilly")), "{rows:?}");
+    assert!(!rows.iter().any(|r| r.contains("jazz")), "{rows:?}");
+    press(&mut app, KeyCode::Enter);
+    let rows = screen_rows(&mut app);
+    assert!(!rows.iter().any(|r| r.contains("jazz")), "Enter keeps it");
+    assert_eq!(app.page, Page::Playlists);
+}
+
+#[test]
+fn esc_clears_a_page_filter_then_returns_to_the_library() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "rock");
+    write_playlist(&app, "jazz");
+    press_char(&mut app, '2');
+    press_char(&mut app, '/');
+    type_text(&mut app, "rock");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc);
+    let rows = screen_rows(&mut app);
+    assert!(
+        rows.iter().any(|r| r.contains("jazz")),
+        "Esc clears the filter"
+    );
+    assert_eq!(app.page, Page::Playlists, "the first Esc keeps the page");
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.page, Page::Library, "the second Esc closes the page");
+}
+
+#[test]
+fn enter_on_a_filtered_station_plays_that_station() {
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    press_char(&mut app, '3');
+    press_char(&mut app, '/');
+    type_text(&mut app, "thr");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Enter);
+    // The filtered row is the station that plays: its stream is the queue's one item.
+    let state = app.state();
+    let queued: Vec<&QueueItem> = state.queue.iter().collect();
+    assert_eq!(
+        queued,
+        vec![&QueueItem::stream("three", "https://example.com/three")]
+    );
+}
+
+#[test]
+fn a_filter_in_settings_keeps_only_the_shown_sections_matching_rows() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, '7');
+    show_section(&mut app, Tab::Display);
+    press_char(&mut app, '/');
+    type_text(&mut app, "cover");
+    press(&mut app, KeyCode::Enter);
+    let rows = screen_rows(&mut app);
+    assert!(rows.iter().any(|r| r.contains("Cover size")), "{rows:?}");
+    assert!(
+        !rows.iter().any(|r| r.contains("Scroll long titles")),
+        "{rows:?}"
+    );
+    assert!(
+        !rows.iter().any(|r| r.contains("Crossfade")),
+        "other sections stay out"
+    );
+}
+
+#[test]
+fn d_on_a_filtered_playlist_row_deletes_that_row_not_the_unfiltered_index() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "alpha");
+    write_playlist(&app, "beta");
+    write_playlist(&app, "gamma");
+    press_char(&mut app, '2');
+    press_char(&mut app, '/');
+    type_text(&mut app, "gam");
+    press(&mut app, KeyCode::Enter);
+    press_char(&mut app, 'd');
+    assert!(
+        !app.playlists_dir.join("gamma.m3u").exists(),
+        "the filtered row is deleted"
+    );
+    assert!(app.playlists_dir.join("alpha.m3u").exists());
+    assert!(app.playlists_dir.join("beta.m3u").exists());
+}
+
+#[test]
+fn a_filtered_list_builds_only_the_visible_rows_in_immediate_mode() {
+    let (mut app, _dir) = fixture();
+    for i in 0..200 {
+        write_playlist(&app, &format!("item-{i:03}"));
+    }
+    press_char(&mut app, '2');
+    press_char(&mut app, '/');
+    type_text(&mut app, "item-1");
+    press(&mut app, KeyCode::Enter);
+    let rows = screen_rows(&mut app);
+    let hit = app.hits.page_list.expect("the filtered rows are recorded");
+    assert_eq!(hit.len, 100, "the kept rows, not the whole list");
+    assert!(rows.iter().any(|r| r.contains("item-100")), "{rows:?}");
+    assert!(
+        !rows.iter().any(|r| r.contains("item-150")),
+        "only the window is drawn"
+    );
+}
+
+#[test]
+fn switching_pages_drops_a_kept_filter() {
+    let (mut app, _dir) = fixture();
+    write_playlist(&app, "rock");
+    write_playlist(&app, "jazz");
+    press_char(&mut app, '2');
+    press_char(&mut app, '/');
+    type_text(&mut app, "rock");
+    press(&mut app, KeyCode::Enter);
+    press_char(&mut app, '2');
+    press_char(&mut app, '6');
+    press_char(&mut app, '2');
+    let rows = screen_rows(&mut app);
+    assert!(
+        rows.iter().any(|r| r.contains("jazz")),
+        "the filter is gone: {rows:?}"
+    );
+}
+
+/// A saved playlist whose rows are the given files.
+fn write_playlist_rows(app: &App, name: &str, files: &[&str]) {
+    std::fs::create_dir_all(&app.playlists_dir).unwrap();
+    let body: String = files.iter().map(|f| format!("/music/{f}.flac\n")).collect();
+    std::fs::write(
+        app.playlists_dir.join(format!("{name}.m3u")),
+        format!("#EXTM3U\n{body}"),
+    )
+    .unwrap();
+}
+
+#[test]
+fn enter_in_a_filtered_open_playlist_plays_the_kept_row() {
+    let (mut app, dir) = fixture();
+    let music = dir.path().join("music");
+    std::fs::create_dir_all(&music).unwrap();
+    let files: Vec<String> = ["one", "two", "three"]
+        .iter()
+        .map(|name| {
+            let path = music.join(format!("{name}.flac"));
+            std::fs::write(&path, b"not audio").unwrap();
+            path.display().to_string()
+        })
+        .collect();
+    std::fs::create_dir_all(&app.playlists_dir).unwrap();
+    std::fs::write(
+        app.playlists_dir.join("mix.m3u"),
+        format!("#EXTM3U\n{}\n", files.join("\n")),
+    )
+    .unwrap();
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, '/');
+    type_text(&mut app, "two");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Enter);
+    let state = app.state();
+    assert_eq!(state.queue_position, 1, "the kept row is the one played");
+}
+
+#[test]
+fn d_in_a_filtered_open_playlist_deletes_the_kept_row_only() {
+    let (mut app, _dir) = fixture();
+    write_playlist_rows(&app, "mix", &["one", "two", "three"]);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, '/');
+    type_text(&mut app, "thr");
+    press(&mut app, KeyCode::Enter);
+    press_char(&mut app, 'd');
+    let saved = std::fs::read_to_string(app.playlists_dir.join("mix.m3u")).unwrap();
+    assert!(!saved.contains("three"), "{saved}");
+    assert!(saved.contains("one") && saved.contains("two"), "{saved}");
 }
