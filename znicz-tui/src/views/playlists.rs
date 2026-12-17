@@ -1,5 +1,5 @@
 //! Saved M3U playlists, as a page in the main area: the list of names, or the rows of
-//! the one `o` opened. The save, rename and copy prompt is a popup over the page.
+//! the one `l` opened. The save, rename and copy prompt is a popup over the page.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;

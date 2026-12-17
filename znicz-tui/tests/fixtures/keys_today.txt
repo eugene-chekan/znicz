@@ -5,7 +5,6 @@ more: ? more
 help: Library
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -14,7 +13,7 @@ help: Library
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Playback
   Space | play / pause
@@ -26,7 +25,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -48,7 +46,7 @@ help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -56,10 +54,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -67,6 +65,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -76,15 +76,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -106,7 +106,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -128,12 +128,11 @@ filter "o": Library, Playback, Navigation, Queue, Playlists, Playlist view, Radi
 filter "": 13
 == LibraryTree
 title: Library
-hints: / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); o expand | Char('o') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
+hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); l expand | Char('l') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
 more: ? more
 help: Library
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -142,7 +141,7 @@ help: Library
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Playback
   Space | play / pause
@@ -154,7 +153,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -176,7 +174,7 @@ help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -184,10 +182,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -195,6 +193,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -204,15 +204,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -234,7 +234,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -261,7 +261,6 @@ more: none
 help: Library
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -270,7 +269,7 @@ help: Library
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Playback
   Space | play / pause
@@ -282,7 +281,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -304,7 +302,7 @@ help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -312,10 +310,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -323,6 +321,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -332,15 +332,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -362,7 +362,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -396,7 +396,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -417,7 +416,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -426,13 +424,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -440,10 +438,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -451,6 +449,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -460,15 +460,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -490,7 +490,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -512,13 +512,13 @@ filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radi
 filter "": 13
 == Queue
 title: Queue
-hints: Enter play | Enter | KeyModifiers(0x0); d remove | Char('d') | KeyModifiers(0x0); o jump | Char('o') | KeyModifiers(0x0); C clear | Char('C') | KeyModifiers(0x0); ] close | Char(']') | KeyModifiers(0x0)
+hints: Enter play | Enter | KeyModifiers(0x0); d remove | Char('d') | KeyModifiers(0x0); J jump | Char('J') | KeyModifiers(0x0); C clear | Char('C') | KeyModifiers(0x0); ] close | Char(']') | KeyModifiers(0x0)
 more: ? more
 help: Queue
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -534,7 +534,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -555,7 +554,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -564,14 +562,14 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -579,6 +577,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -588,15 +588,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -618,7 +618,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -640,11 +640,11 @@ filter "o": Queue, Playback, Navigation, Library, Playlists, Playlist view, Radi
 filter "": 13
 == Devices
 title: Devices
-hints: Enter select | Enter | KeyModifiers(0x0); r rescan | Char('r') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+hints: Enter select | Enter | KeyModifiers(0x0); Ctrl-r rescan | Char('r') | KeyModifiers(CONTROL); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 help: Devices
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Playback
   Space | play / pause
@@ -656,7 +656,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -677,7 +676,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -686,13 +684,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -700,10 +698,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -711,6 +709,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -720,11 +720,11 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -746,7 +746,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -789,7 +789,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -810,7 +809,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -819,13 +817,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -833,10 +831,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -844,6 +842,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -853,15 +853,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -874,7 +874,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -908,7 +908,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -929,7 +928,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -938,13 +936,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -952,10 +950,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -963,6 +961,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -972,15 +972,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -1002,7 +1002,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1045,7 +1045,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1066,7 +1065,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1075,13 +1073,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1089,10 +1087,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -1100,6 +1098,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1109,15 +1109,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -1130,7 +1130,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1173,7 +1173,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1194,7 +1193,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1203,13 +1201,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1217,10 +1215,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -1228,6 +1226,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1237,15 +1237,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Stage [dim]
   v / i / Esc | back to browse
@@ -1258,7 +1258,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1294,7 +1294,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1315,7 +1314,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1324,13 +1322,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1338,10 +1336,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -1349,6 +1347,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1358,15 +1358,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -1386,7 +1386,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1408,14 +1408,14 @@ filter "o": Stage, Playback, Navigation, Library, Queue, Playlists, Playlist vie
 filter "": 13
 == Playlists
 title: Playlists
-hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); n new | Char('n') | KeyModifiers(0x0); e edit | Char('e') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); N new | Char('N') | KeyModifiers(0x0); R edit | Char('R') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 help: Playlists
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -1429,7 +1429,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1450,7 +1449,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1459,13 +1457,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1475,6 +1473,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1484,15 +1484,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -1514,7 +1514,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1536,12 +1536,14 @@ filter "o": Playlists, Playback, Navigation, Library, Queue, Playlist view, Radi
 filter "": 13
 == PlaylistView
 title: Playlist view
-hints: Enter play | Enter | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Alt-↑↓ move | Down | KeyModifiers(ALT); Esc back | Esc | KeyModifiers(0x0)
+hints: Enter play | Enter | KeyModifiers(0x0); J jump | Char('J') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Alt-↑↓ move | Down | KeyModifiers(ALT); Esc back | Esc | KeyModifiers(0x0)
 more: ? more
 help: Playlist view
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1558,7 +1560,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1579,7 +1580,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1588,13 +1588,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1602,25 +1602,25 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -1642,7 +1642,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1676,7 +1676,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1697,7 +1696,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1706,13 +1704,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1720,10 +1718,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -1731,6 +1729,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1740,15 +1740,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -1770,7 +1770,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1792,16 +1792,16 @@ filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radi
 filter "": 13
 == Radio
 title: Radio
-hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); n new | Char('n') | KeyModifiers(0x0); e edit | Char('e') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); N new | Char('N') | KeyModifiers(0x0); R edit | Char('R') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 help: Radio
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Playback
   Space | play / pause
@@ -1813,7 +1813,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1834,7 +1833,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1843,13 +1841,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1857,10 +1855,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -1868,6 +1866,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1876,7 +1876,7 @@ help: Playlist view [dim]
   Esc | drop marks, else back to the list
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -1898,7 +1898,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -1935,7 +1935,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -1956,7 +1955,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -1965,13 +1963,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -1979,10 +1977,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -1990,6 +1988,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -1999,15 +1999,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2026,7 +2026,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2060,7 +2060,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2081,7 +2080,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -2090,13 +2088,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -2104,10 +2102,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -2115,6 +2113,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -2124,15 +2124,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2154,7 +2154,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2188,7 +2188,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2209,7 +2208,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -2218,13 +2216,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -2232,10 +2230,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -2243,6 +2241,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -2252,15 +2252,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2282,7 +2282,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2316,7 +2316,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2337,7 +2336,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -2346,13 +2344,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -2360,10 +2358,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -2371,6 +2369,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -2380,15 +2380,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2410,7 +2410,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2446,7 +2446,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2467,7 +2466,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -2476,13 +2474,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -2490,10 +2488,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -2501,6 +2499,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -2510,15 +2510,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2538,7 +2538,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2572,7 +2572,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2593,7 +2592,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -2602,13 +2600,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -2616,10 +2614,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -2627,6 +2625,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -2636,15 +2636,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2666,7 +2666,7 @@ help: Spotify [dim]
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2694,7 +2694,7 @@ help: Spotify
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2722,7 +2722,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2743,7 +2742,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -2752,13 +2750,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -2766,10 +2764,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -2777,6 +2775,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -2786,15 +2786,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2822,7 +2822,7 @@ help: Spotify
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2850,7 +2850,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2871,7 +2870,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -2880,13 +2878,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -2894,10 +2892,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -2905,6 +2903,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -2914,15 +2914,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -2950,7 +2950,7 @@ help: Spotify
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -2978,7 +2978,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -2999,7 +2998,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -3008,13 +3006,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -3022,10 +3020,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -3033,6 +3031,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -3042,15 +3042,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -3078,7 +3078,7 @@ help: Spotify
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -3106,7 +3106,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -3127,7 +3126,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -3136,13 +3134,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -3150,10 +3148,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -3161,6 +3159,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -3170,15 +3170,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change
@@ -3206,7 +3206,7 @@ help: Spotify
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
-  r | reload the list
+  Ctrl-r | reload the list
   / | search Spotify
   a | add the track to Spotify's queue
   ] | Spotify's queue: open / close
@@ -3234,7 +3234,6 @@ help: Playback
   + / - | volume up / down
   m | mute
   e | repeat: off, all, one
-  r | reload list
   z | shuffle
   ] | open / close queue
   Tab | next area: sidebar, main, queue
@@ -3255,7 +3254,6 @@ help: Navigation
 help: Library [dim]
   / | search the library
   Enter | replace the queue and play from here
-  Space / o | expand or collapse (tree)
   a | add marked tracks, or the selection
   A | add everything listed
   x | mark / unmark the track or album
@@ -3264,13 +3262,13 @@ help: Library [dim]
   L | add to a playlist
   J | jump to the playing track
   F | add a music folder
-  U | rescan music folders
+  Ctrl-r | rescan music folders
   Esc | drop marks, or back one browse level
 help: Queue [dim]
   Enter | play the selected track
   d / Del | remove marked rows, or the selected
   C | clear the queue
-  o | jump to the playing track
+  J | jump to the playing track
   Alt-↑ / Alt-↓ | move the row up / down
   x | mark / unmark the row
   Shift-↑ / Shift-↓ | mark while moving
@@ -3278,10 +3276,10 @@ help: Queue [dim]
   L | add to a playlist
 help: Playlists [dim]
   Enter | clear the queue and play
-  o | open the playlist's rows
+  l | open the playlist's rows
   a | add to the queue
-  n | new (save the queue)
-  e | edit name
+  N | new (save the queue)
+  R | edit name
   c | copy
   d | delete
   Esc | close
@@ -3289,6 +3287,8 @@ help: Playlist view [dim]
   Enter | clear the queue and play from here
   a | add the row or marks to the queue
   L | add the row or marks to a playlist
+  J | jump to the playing track
+  A | add every row to the queue
   d / Del | delete the row or marks
   Alt-↑↓ | move the row up / down
   x | mark / unmark the row
@@ -3298,15 +3298,15 @@ help: Playlist view [dim]
 help: Radio [dim]
   Enter | clear the queue and play
   a | add to the queue
-  n | new station
-  e | edit name, URL, and art
+  N | new station
+  R | edit name, URL, and art
   c | copy
   d | delete
-  r | reload stations.toml
+  Ctrl-r | reload stations.toml
   Esc | close
 help: Devices [dim]
   Enter | use this output device
-  r | rescan devices
+  Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
   Enter / Space | change

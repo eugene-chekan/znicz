@@ -380,7 +380,7 @@ fn shift_c_clears_the_whole_queue() {
 fn queue_keys_on_an_empty_queue_do_nothing() {
     let mut app = new_app();
     open_queue(&mut app);
-    for key in ['d', 'C', 'o'] {
+    for key in ['d', 'C', 'J'] {
         press_char(&mut app, key);
     }
     press(&mut app, KeyCode::Enter);
@@ -501,7 +501,7 @@ fn playing_a_missing_file_shows_an_error() {
 }
 
 #[test]
-fn o_jumps_the_cursor_to_the_playing_track() {
+fn capital_j_in_the_queue_jumps_to_the_playing_track_and_o_does_nothing() {
     let mut app = new_app();
     queue(&mut app, 10);
     open_queue(&mut app);
@@ -510,10 +510,12 @@ fn o_jumps_the_cursor_to_the_playing_track() {
     assert_eq!(app.queue_cursor.index(), 9);
 
     press_char(&mut app, 'o');
+    assert_eq!(app.queue_cursor.index(), 9, "o no longer jumps");
+    press_char(&mut app, 'J');
     assert_eq!(
         app.queue_cursor.index(),
         app.state().queue_position,
-        "o should return to whatever is playing"
+        "J should return to whatever is playing"
     );
 }
 
@@ -627,12 +629,13 @@ fn a_appends_the_playlist_without_clearing() {
 }
 
 #[test]
-fn n_on_an_empty_queue_does_not_open_the_save_prompt() {
+fn n_on_playlists_skips_and_never_opens_the_save_prompt() {
     let mut app = new_app();
     press_char(&mut app, '2');
     press_char(&mut app, 'n');
     assert!(app.playlist_prompt.is_none());
-    assert_eq!(app.toasts.current().unwrap().text, "queue is empty");
+    assert!(app.state().queue.is_empty());
+    assert_eq!(app.page, Page::Playlists);
 }
 
 #[test]
@@ -663,7 +666,7 @@ fn save_prompt_treats_s_as_a_letter() {
     let mut app = new_app();
     queue(&mut app, 1);
     press_char(&mut app, '2');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     assert!(app.playlist_prompt.is_some());
     press_char(&mut app, 's');
     press_char(&mut app, 'o');
@@ -682,7 +685,7 @@ fn save_prompt_left_inserts_in_the_middle() {
     let mut app = new_app();
     queue(&mut app, 1);
     press_char(&mut app, '2');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     press_typed(&mut app, "sogs");
     press(&mut app, KeyCode::Left);
     press(&mut app, KeyCode::Left);
@@ -700,7 +703,7 @@ fn save_prompt_accepts_to_listen() {
     let mut app = new_app();
     queue(&mut app, 1);
     press_char(&mut app, '2');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     press_typed(&mut app, "To Listen");
     assert_eq!(
         app.playlist_prompt.as_ref().map(PlaylistPrompt::as_str),
@@ -710,10 +713,10 @@ fn save_prompt_accepts_to_listen() {
 }
 
 #[test]
-fn e_edits_the_highlighted_playlist() {
+fn capital_r_edits_the_highlighted_playlist() {
     let (mut app, dir) = playlist_fixture();
     press_char(&mut app, '2');
-    press_char(&mut app, 'e');
+    press_char(&mut app, 'R');
     assert!(
         matches!(
             app.playlist_prompt,
@@ -756,11 +759,17 @@ fn three_opens_the_radio_page_and_esc_returns_to_the_library() {
 }
 
 #[test]
-fn r_on_the_library_reloads_instead_of_repeat() {
+fn ctrl_r_on_the_library_rescans_and_r_does_nothing() {
     let mut app = new_app();
     let before = app.state().repeat;
+    press_ctrl(&mut app, 'r');
+    assert_eq!(
+        app.toasts.current().unwrap().text,
+        "no music library configured",
+        "Ctrl-r runs the library rescan"
+    );
     press_char(&mut app, 'r');
-    assert_eq!(app.state().repeat, before);
+    assert_eq!(app.state().repeat, before, "plain r is retired");
     assert_eq!(app.modal, Modal::None);
 }
 
@@ -768,7 +777,7 @@ fn r_on_the_library_reloads_instead_of_repeat() {
 fn radio_add_prompt_treats_letters_as_text() {
     let (mut app, _dir, _path) = station_fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     press_typed(&mut app, "songs");
     assert_eq!(radio_form_name(&app), Some("songs"));
     assert!(!app.should_quit);
@@ -778,7 +787,7 @@ fn radio_add_prompt_treats_letters_as_text() {
 fn radio_add_prompt_left_inserts_in_the_middle() {
     let (mut app, _dir, _path) = station_fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     press_typed(&mut app, "Exmple");
     press(&mut app, KeyCode::Left);
     press(&mut app, KeyCode::Left);
@@ -797,7 +806,7 @@ fn radio_add_prompt_left_inserts_in_the_middle() {
 fn radio_add_prompt_right_moves_the_caret_forward() {
     let (mut app, _dir, _path) = station_fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     press_typed(&mut app, "abc");
     press(&mut app, KeyCode::Left);
     press(&mut app, KeyCode::Left);
@@ -815,7 +824,7 @@ fn radio_add_prompt_right_moves_the_caret_forward() {
 fn radio_add_writes_the_file_after_name_and_url() {
     let (mut app, _dir, path) = station_fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     press_typed(&mut app, "Example");
     press(&mut app, KeyCode::Tab);
     press_typed(&mut app, "https://example.com/stream");
@@ -910,7 +919,7 @@ fn playlist_save_of_a_stream_queue_opens_the_prompt() {
         )]))
         .unwrap();
     press_char(&mut app, '2');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     assert!(
         matches!(app.playlist_prompt, Some(PlaylistPrompt::Save(_))),
         "n should save a station-only queue, got {:?}",
@@ -919,29 +928,36 @@ fn playlist_save_of_a_stream_queue_opens_the_prompt() {
 }
 
 #[test]
-fn n_on_playlists_opens_save_instead_of_next() {
+fn capital_n_on_playlists_opens_the_save_prompt_and_n_skips() {
     let mut app = new_app();
     queue(&mut app, 2);
     press_char(&mut app, '2');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     assert!(
         matches!(app.playlist_prompt, Some(PlaylistPrompt::Save(_))),
-        "n should save the queue while Playlists is open, got {:?}",
+        "N should save the queue while Playlists is open, got {:?}",
         app.playlist_prompt
     );
     assert_eq!(app.state().queue.len(), 2);
+    press(&mut app, KeyCode::Esc);
+    press_char(&mut app, 'n');
+    assert_eq!(
+        app.state().queue_position,
+        1,
+        "n skips to the next track on Playlists"
+    );
 }
 
 #[test]
-fn e_on_playlists_does_not_cycle_repeat() {
+fn e_on_playlists_cycles_repeat() {
     let (mut app, _dir) = playlist_fixture();
     press_char(&mut app, '2');
     press_char(&mut app, 'e');
-    assert!(matches!(
-        app.playlist_prompt,
-        Some(PlaylistPrompt::Rename(_))
-    ));
-    assert_eq!(app.state().repeat, RepeatMode::Off);
+    assert!(
+        app.playlist_prompt.is_none(),
+        "e opens no prompt on Playlists"
+    );
+    assert_eq!(app.state().repeat, RepeatMode::All, "e cycles repeat");
 }
 
 #[test]
@@ -1047,7 +1063,7 @@ fn playlist_save_of_a_mixed_queue_opens_the_prompt() {
         ]))
         .unwrap();
     press_char(&mut app, '2');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     assert!(
         matches!(app.playlist_prompt, Some(PlaylistPrompt::Save(_))),
         "n should save a mixed queue, got {:?}",
@@ -1056,11 +1072,11 @@ fn playlist_save_of_a_mixed_queue_opens_the_prompt() {
 }
 
 #[test]
-fn n_on_radio_opens_a_form_instead_of_next() {
+fn capital_n_on_radio_opens_a_form() {
     let mut app = new_app();
     queue(&mut app, 2);
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     assert!(matches!(
         app.radio_prompt,
         Some(RadioPrompt::Form {
@@ -1076,7 +1092,7 @@ fn n_on_radio_opens_a_form_instead_of_next() {
 fn tab_moves_the_station_form_to_the_url_field() {
     let (mut app, _dir, _path) = station_fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     press_typed(&mut app, "songs");
     press(&mut app, KeyCode::Tab);
     assert!(
@@ -1094,7 +1110,7 @@ fn tab_moves_the_station_form_to_the_url_field() {
 }
 
 #[test]
-fn e_on_radio_edits_name_and_url_together() {
+fn capital_r_on_radio_edits_name_and_url_together() {
     let (mut app, _dir, path) = station_fixture();
     znicz_core::save_stations(
         &path,
@@ -1107,7 +1123,7 @@ fn e_on_radio_edits_name_and_url_together() {
     )
     .unwrap();
     press_char(&mut app, '3');
-    press_char(&mut app, 'e');
+    press_char(&mut app, 'R');
     assert!(
         matches!(
             app.radio_prompt,
@@ -1409,7 +1425,7 @@ fn j_and_k_move_through_messages() {
 fn library_and_queue_keys_stay_out_of_the_messages_list() {
     let mut app = app_with_library_rows();
     press_char(&mut app, '6');
-    for c in ['a', '/', 'o'] {
+    for c in ['a', '/', 'J'] {
         press_char(&mut app, c);
     }
     press(&mut app, KeyCode::Enter);
@@ -1632,5 +1648,126 @@ fn alt_arrows_move_a_list_overlay_cursor_like_plain_arrows() {
         app.state().queue[0],
         znicz_core::QueueItem::file("/music/track-0.flac"),
         "the queue must not move"
+    );
+}
+
+#[test]
+fn n_on_radio_goes_to_the_next_track() {
+    let mut app = new_app();
+    queue(&mut app, 2);
+    press_char(&mut app, '3');
+    press_char(&mut app, 'n');
+    assert_eq!(app.page, Page::Radio);
+    assert_eq!(app.state().queue_position, 1);
+}
+
+#[test]
+fn ctrl_r_on_radio_rereads_the_stations_file() {
+    let (mut app, _dir, path) = station_fixture();
+    press_char(&mut app, '3');
+    assert!(app.stations.is_empty());
+    znicz_core::save_stations(
+        &path,
+        &[znicz_core::Station {
+            name: "Example".into(),
+            url: "http://127.0.0.1:1/stream".into(),
+            art: None,
+            cover_search: true,
+        }],
+    )
+    .unwrap();
+    press_ctrl(&mut app, 'r');
+    assert_eq!(app.stations.len(), 1, "Ctrl-r re-reads stations.toml");
+}
+
+#[test]
+fn l_expands_a_tree_node_and_space_never_does() {
+    let mut app = app_with_library_rows();
+    app.tui.library_layout = znicz_tui::LibraryLayout::Tree;
+    press_char(&mut app, 'k');
+    assert_eq!(app.library.tree_rows().len(), 2, "two artists, collapsed");
+    press_char(&mut app, 'l');
+    let expanded = app.library.tree_rows().len();
+    assert!(expanded > 2, "l expands the node under the cursor");
+    press_char(&mut app, ' ');
+    assert_eq!(
+        app.library.tree_rows().len(),
+        expanded,
+        "Space plays or pauses and leaves the tree as it is"
+    );
+}
+
+#[test]
+fn capital_a_adds_every_row_of_the_open_playlist() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut paths = Vec::new();
+    for name in ["one", "two", "three"] {
+        let path = dir.path().join(format!("{name}.flac"));
+        std::fs::write(&path, b"x").unwrap();
+        paths.push(path);
+    }
+    let body: String = paths.iter().map(|p| format!("{}\n", p.display())).collect();
+    std::fs::write(dir.path().join("evening.m3u"), body).unwrap();
+    let mut app = new_app();
+    app.playlists_dir = dir.path().to_path_buf();
+
+    press_char(&mut app, '2');
+    press_char(&mut app, 'A');
+    press_char(&mut app, '3');
+    press_char(&mut app, 'A');
+    assert!(
+        app.state().queue.is_empty(),
+        "A is unbound on Playlists and Radio"
+    );
+
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, 'A');
+    let expected: Vec<QueueItem> = paths.iter().cloned().map(QueueItem::file).collect();
+    assert_eq!(app.state().queue, expected, "A queues the rows in order");
+}
+
+#[test]
+fn h_in_an_open_playlist_goes_back_to_the_list() {
+    let (mut app, _dir) = playlist_fixture();
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    assert_eq!(app.context(), Context::PlaylistView);
+    press_char(&mut app, 'h');
+    assert_eq!(
+        app.context(),
+        Context::Playlists,
+        "h closes the open playlist"
+    );
+    assert_eq!(app.page, Page::Playlists);
+}
+
+#[test]
+fn capital_j_in_an_open_playlist_jumps_to_the_playing_row_or_says_it_is_not_there() {
+    let (mut app, dir) = playlist_fixture();
+    let (a, b) = (dir.path().join("a.flac"), dir.path().join("b.flac"));
+    std::fs::write(
+        dir.path().join("evening.m3u"),
+        format!("{}\n{}\n", a.display(), b.display()),
+    )
+    .unwrap();
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, 'J');
+    assert_eq!(
+        app.toasts.current().unwrap().text,
+        "playing track is not in this playlist",
+        "nothing is queued, so no row of the playlist is playing"
+    );
+
+    app.player
+        .send_blocking(Command::QueueAdd(vec![QueueItem::file(b.clone())]))
+        .unwrap();
+    press_char(&mut app, 'J');
+    press(&mut app, KeyCode::Enter);
+    assert_eq!(
+        app.state().queue_position,
+        1,
+        "J moved the cursor to b, the playing row, so Enter plays from it"
     );
 }

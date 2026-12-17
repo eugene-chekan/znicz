@@ -773,14 +773,15 @@ fn the_footer_keeps_more_and_drops_low_priority_hints_when_narrow() {
 }
 
 #[test]
-fn the_tree_footer_offers_expand_instead_of_pause() {
+fn the_tree_footer_offers_expand_with_l_and_pause_with_space() {
     let mut app = App::with_library(player(), None);
     app.library
         .set_preferred_layout(znicz_tui::LibraryLayout::Tree);
     let screen = draw(&mut app, 100, 24);
     let row = footer(&screen);
-    assert!(row.contains("o expand"), "{row}");
-    assert!(!row.contains("Space pause"), "{row}");
+    assert!(row.contains("l expand"), "{row}");
+    assert!(row.contains("Space pause"), "{row}");
+    assert!(!row.contains("o expand"), "{row}");
 }
 
 #[test]
@@ -792,6 +793,7 @@ fn the_queue_footer_lists_queue_keys() {
     let row = footer(&screen);
     assert!(row.contains("d remove"), "{row}");
     assert!(row.contains("] close"), "{row}");
+    assert!(row.contains("J jump"), "{row}");
 }
 
 #[test]

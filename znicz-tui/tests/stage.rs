@@ -223,10 +223,10 @@ fn tab_keeps_focus_on_the_queue_while_on_stage() {
 }
 
 #[test]
-fn r_does_not_reload_the_hidden_library_on_stage() {
+fn ctrl_r_does_not_reload_the_hidden_library_on_stage() {
     let mut app = app();
     app.view = View::Stage;
-    press(&mut app, 'r');
+    app.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
     assert!(app.toasts.current().is_none());
 }
 

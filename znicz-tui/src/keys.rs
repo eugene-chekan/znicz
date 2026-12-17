@@ -34,7 +34,7 @@ pub enum Context {
     SettingsLogin,
     Stage,
     Playlists,
-    /// The rows of one saved playlist, open on the Playlists page (`o`).
+    /// The rows of one saved playlist, open on the Playlists page (`l`).
     PlaylistView,
     /// The `L` picker of saved playlists.
     PlaylistPicker,
@@ -350,7 +350,13 @@ mod tests {
             .collect();
         assert_eq!(
             labels,
-            ["Enter play", "d delete", "Alt-↑↓ move", "Esc back"]
+            [
+                "Enter play",
+                "J jump",
+                "d delete",
+                "Alt-↑↓ move",
+                "Esc back"
+            ]
         );
         assert_eq!(
             help_sections(Context::PlaylistView)[0].title,
@@ -359,13 +365,14 @@ mod tests {
     }
 
     #[test]
-    fn the_tree_offers_expand_instead_of_pause() {
+    fn the_tree_offers_expand_with_l_and_pause_with_space() {
         let labels: Vec<&str> = context_hints(Context::LibraryTree)
             .iter()
             .map(|h| h.label)
             .collect();
-        assert!(labels.contains(&"o expand"), "{labels:?}");
-        assert!(!labels.contains(&"Space pause"), "{labels:?}");
+        assert!(labels.contains(&"l expand"), "{labels:?}");
+        assert!(labels.contains(&"Space pause"), "{labels:?}");
+        assert!(!labels.contains(&"o expand"), "{labels:?}");
     }
 
     #[test]
@@ -381,13 +388,14 @@ mod tests {
                     "←/→" => KeyCode::Right,
                     "↓" => KeyCode::Down,
                     "Alt-↑↓" => KeyCode::Down,
+                    "Ctrl-r" => KeyCode::Char('r'),
                     one => KeyCode::Char(one.chars().next().unwrap()),
                 };
-                // Alt-↑↓ is the one hint with a modifier: it sends Alt-↓.
-                let modifiers = if token == "Alt-↑↓" {
-                    KeyModifiers::ALT
-                } else {
-                    KeyModifiers::NONE
+                // Alt-↑↓ sends Alt-↓ and Ctrl-r sends Ctrl-r; the rest send no modifier.
+                let modifiers = match token {
+                    "Alt-↑↓" => KeyModifiers::ALT,
+                    "Ctrl-r" => KeyModifiers::CONTROL,
+                    _ => KeyModifiers::NONE,
                 };
                 assert_eq!(hint.key.code, expected, "{context:?}: {}", hint.label);
                 assert_eq!(hint.key.modifiers, modifiers, "{context:?}: {}", hint.label);
@@ -529,7 +537,7 @@ mod tests {
         assert!(has("1–7", "sidebar entry"));
         assert!(has("p", "previous"));
         assert!(has("e", "repeat"));
-        assert!(has("r", "reload"));
+        assert!(!has("r", "reload"), "r is retired; Ctrl-r reloads");
         assert!(has("v / i", "now playing"));
         assert!(playback().iter().any(|b| b.keys.contains("Alt-→")));
         assert!(playback().iter().all(|b| !b.keys.contains('N')));
@@ -542,7 +550,12 @@ mod tests {
         assert!(
             area("Devices")
                 .iter()
-                .any(|b| b.keys == "r" && b.action.contains("rescan"))
+                .any(|b| b.keys == "Ctrl-r" && b.action.contains("rescan"))
+        );
+        assert!(
+            area("Library")
+                .iter()
+                .any(|b| b.keys == "Ctrl-r" && b.action.contains("rescan"))
         );
     }
 
@@ -556,7 +569,7 @@ mod tests {
             "h",
             "l",
             "Enter",
-            "r",
+            "Ctrl-r",
             "/",
             "a",
             "]",

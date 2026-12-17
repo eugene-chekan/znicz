@@ -394,7 +394,7 @@ pub struct App {
     pub(crate) playlist_picker: Option<playlist_picker::PlaylistPicker>,
     /// The playlist the last `L` added to; the next picker opens on it.
     pub(crate) last_playlist: Option<String>,
-    /// The rows of the playlist `o` opened, while the Playlists page shows them.
+    /// The rows of the playlist `l` opened, while the Playlists page shows them.
     pub(crate) playlist_view: Option<playlist_view::PlaylistView>,
     pub(crate) picker_list_state: ratatui::widgets::ListState,
     pub stations_path: PathBuf,
@@ -2004,11 +2004,18 @@ impl App {
         }
     }
 
+    /// Control keys: Quit, the paging keys, and Ctrl-r, which reloads the page shown.
+    /// Each reload is the one its page's list takes; the context already limits Ctrl-r
+    /// to the library, Devices, Radio and the Spotify browser.
     fn on_control_key(&mut self, key: KeyEvent) {
         match keymap::action_for(self.context(), key) {
             Some(Action::Quit) => self.should_quit = true,
             Some(Action::HalfPageDown) => self.page(HALF_PAGE),
             Some(Action::HalfPageUp) => self.page(-HALF_PAGE),
+            Some(Action::RescanLibrary) => self.rescan_folders(),
+            Some(Action::ReloadList) => self.spotify_reload(),
+            Some(Action::RescanDevices) => self.reload_devices(),
+            Some(Action::RadioReload) => self.reload_stations(),
             _ => {}
         }
     }
@@ -2060,12 +2067,7 @@ impl App {
             Action::FocusNext => self.cycle_focus(true),
             Action::FocusPrevious => self.cycle_focus(false),
 
-            // Space plays or pauses; in a tree it expands or collapses a parent first.
-            Action::PlayPause => {
-                if !self.library_toggle_tree_expand() {
-                    self.toggle_pause();
-                }
-            }
+            Action::PlayPause => self.toggle_pause(),
             Action::Stop => self.apply(Command::Stop, None),
             Action::NextTrack => self.skip_track(false),
             Action::PreviousTrack => self.skip_track(true),
@@ -2089,7 +2091,6 @@ impl App {
             Action::Mute => self.toggle_mute(),
             Action::CycleRepeat => self.cycle_repeat(),
             Action::ToggleShuffle => self.toggle_shuffle(),
-            Action::ReloadList | Action::RescanDevices | Action::RadioReload => self.reload_front(),
 
             Action::MoveDown => self.step(1),
             Action::MoveUp => self.step(-1),
@@ -2356,28 +2357,6 @@ impl App {
                 self.station_cursor.clamp(self.stations.len());
             }
             Err(e) => self.toasts.error(e.to_string()),
-        }
-    }
-
-    fn reload_front(&mut self) {
-        match self.modal {
-            Modal::Update => {}
-            Modal::DefaultDevice => self.reload_devices(),
-            Modal::None if self.shown_page() == Page::Settings => {}
-            Modal::None if self.shown_page() == Page::Radio => self.reload_stations(),
-            Modal::None if self.shown_page() == Page::Playlists => {
-                self.reload_playlists();
-                self.reload_playlist_view();
-            }
-            Modal::None if self.shown_page() == Page::Devices => self.reload_devices(),
-            Modal::None if self.shown_page() == Page::Messages => {}
-            _ if self.view == View::Stage => {}
-            _ => {
-                self.library.reload_albums();
-                // Re-resolve from the reloaded library on the next frame.
-                self.playing = None;
-                self.toasts.success("library reloaded");
-            }
         }
     }
 
@@ -2806,10 +2785,6 @@ impl App {
             }
             Some(Action::JumpToPlaying) => self.jump_to_playing(),
             Some(Action::AddFolder) => self.open_folder_prompt(),
-            Some(Action::RescanLibrary) => self.rescan_folders(),
-            Some(Action::Expand) => {
-                let _ = self.library_toggle_tree_expand();
-            }
             _ => {}
         }
     }
@@ -2864,29 +2839,6 @@ impl App {
         };
         if !found {
             self.toasts.info("playing track is not in the library");
-        }
-    }
-
-    /// Space (global) and `o` (library): expand/collapse tree parents.
-    fn library_toggle_tree_expand(&mut self) -> bool {
-        let strip = self.library_strip();
-        if self.view != View::Browse
-            || self.focus != Focus::Library
-            || !matches!(self.library.mode(), Mode::Browse)
-            || self.modal != Modal::None
-            || self.shown_page() != Page::Library
-        {
-            return false;
-        }
-        if self.library.effective_layout(strip) != EffectiveLayout::Tree {
-            return false;
-        }
-        match self.library.selected(strip) {
-            Some(Item::Artist(_) | Item::Album(_)) => {
-                self.library.toggle_expand_at_cursor();
-                true
-            }
-            _ => false,
         }
     }
 
@@ -3718,18 +3670,6 @@ mod tests {
             PlaybackStatus::Stopped,
             "adding must not start playback"
         );
-    }
-
-    #[test]
-    fn reloading_the_library_forgets_the_resolved_playing_row() {
-        let mut app = App::with_library(test_player(), None);
-        app.playing = Some(crate::playing::PlayingRef {
-            path: std::path::PathBuf::from("/music/a.flac"),
-            artist: Some("A".into()),
-            album: None,
-        });
-        app.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
-        assert_eq!(app.playing, None, "the next frame must re-resolve");
     }
 
     use crate::update::{Release, Updates};

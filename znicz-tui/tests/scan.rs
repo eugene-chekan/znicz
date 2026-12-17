@@ -140,7 +140,7 @@ fn a_path_that_is_not_a_folder_keeps_the_prompt_open() {
 }
 
 #[test]
-fn capital_f_opens_the_prompt_and_capital_u_rescans() {
+fn capital_f_opens_the_prompt_and_ctrl_r_rescans() {
     let mut s = setup();
     let music = music(&s.root);
     s.service
@@ -152,17 +152,19 @@ fn capital_f_opens_the_prompt_and_capital_u_rescans() {
     press(&mut s.app, KeyCode::Char('F'));
     assert!(s.app.folder_prompt.is_some());
     press(&mut s.app, KeyCode::Esc);
-    press(&mut s.app, KeyCode::Char('U'));
+    s.app
+        .on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
     assert_eq!(s.app.toasts.current().unwrap().text, "rescanning 1 folder");
     wait(&s.service, 2);
 }
 
 #[test]
-fn u_without_folders_explains() {
+fn ctrl_r_without_folders_explains() {
     let mut s = setup();
     draw(&mut s.app);
     press(&mut s.app, KeyCode::Esc);
-    press(&mut s.app, KeyCode::Char('U'));
+    s.app
+        .on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
     assert_eq!(
         s.app.toasts.current().unwrap().text,
         "no music folders yet — press F to add one"

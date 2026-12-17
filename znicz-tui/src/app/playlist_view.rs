@@ -1,4 +1,4 @@
-//! The Playlists page's playlist view: `o` opens a saved playlist's rows,
+//! The Playlists page's playlist view: `l` opens a saved playlist's rows,
 //! where `d` deletes, Alt-↑/↓ moves, Enter plays, `a` queues and `L` adds to
 //! another playlist. Marks work as in the library and the queue. Lives beside
 //! `app.rs` as a second `impl App`.
@@ -49,7 +49,7 @@ impl App {
         }
     }
 
-    /// `o` on the list of names: opens the highlighted playlist's rows.
+    /// `l` on the list of names: opens the highlighted playlist's rows.
     pub(super) fn open_playlist_view(&mut self) {
         let Some(name) = self.selected_playlist_name() else {
             return;
@@ -77,14 +77,17 @@ impl App {
     /// movement keys fall through to the page's usual cursor.
     pub(super) fn on_playlist_view_key(&mut self, key: KeyEvent) -> bool {
         let Some(action) = keymap::action_for(self.context(), key) else {
-            // Page prompts (new, edit, copy) and open are not for the view's rows,
-            // so the view takes them without acting. No table entry says so.
-            return key.modifiers.is_empty()
-                && matches!(key.code, KeyCode::Char('n' | 'e' | 'c' | 'o'));
+            return false;
         };
         match action {
             Action::PlaylistRowPlay => self.play_view_row(),
             Action::AddToQueue => self.queue_view_rows(),
+            Action::AddAllToQueue => self.queue_all_view_rows(),
+            Action::JumpToPlaying => self.jump_view_to_playing(),
+            // `h` is Esc here: it drops the marks first, else closes the view.
+            Action::Back => {
+                self.on_playlist_view_esc();
+            }
             Action::AddToPlaylist => self.picker_from_view(),
             Action::PlaylistRowDelete => self.delete_view_rows(),
             Action::MoveRowUp => self.move_view_row(-1),
@@ -164,10 +167,46 @@ impl App {
         }
     }
 
+    /// `J`: the cursor moves to the playing row, or says it is not in this playlist.
+    fn jump_view_to_playing(&mut self) {
+        let state = self.player.state();
+        let playing = state.queue.get(state.queue_position);
+        let Some(view) = self.playlist_view.as_mut() else {
+            return;
+        };
+        let entries = view.doc.entries();
+        let row = playing.and_then(|item| {
+            entries
+                .iter()
+                .position(|entry| entry.item.as_ref() == Some(item))
+        });
+        match row {
+            Some(row) => view.cursor.set(row, entries.len()),
+            None => self.toasts.info("playing track is not in this playlist"),
+        }
+    }
+
+    /// `A`: appends every present row of the open playlist to the queue, marks or not.
+    fn queue_all_view_rows(&mut self) {
+        let Some(view) = self.playlist_view.as_ref() else {
+            return;
+        };
+        let rows: Vec<usize> = (0..view.doc.entries().len()).collect();
+        if rows.is_empty() {
+            return;
+        }
+        self.queue_rows(&rows);
+    }
+
     /// `a`: appends the selection's present rows to the queue, without playing.
     fn queue_view_rows(&mut self) {
         let rows = self.view_selection();
-        let items = self.present_items(&rows);
+        self.queue_rows(&rows);
+    }
+
+    /// Appends the present rows among `rows` to the queue, in the order given.
+    fn queue_rows(&mut self, rows: &[usize]) {
+        let items = self.present_items(rows);
         if items.is_empty() {
             self.toasts.warn("missing file");
             return;
@@ -402,10 +441,10 @@ mod tests {
         app.on_key(KeyEvent::new(code, KeyModifiers::ALT));
     }
 
-    /// `P` then `o` on the first playlist, the usual way in.
+    /// `2` then `l` on the first playlist, the usual way in.
     fn open_view(app: &mut App) {
         press(app, KeyCode::Char('2'));
-        press(app, KeyCode::Char('o'));
+        press(app, KeyCode::Char('l'));
     }
 
     fn queued_paths(app: &App) -> Vec<PathBuf> {
@@ -452,7 +491,7 @@ mod tests {
     }
 
     #[test]
-    fn o_opens_the_highlighted_playlist_and_esc_steps_back_then_closes() {
+    fn l_opens_the_highlighted_playlist_and_esc_steps_back_then_closes() {
         let root = tempfile::tempdir().unwrap();
         let alpha = track(root.path(), "alpha");
         write_playlist(root.path(), "evening.m3u", &format!("{alpha}\n"));
@@ -770,7 +809,7 @@ mod tests {
     }
 
     #[test]
-    fn o_d_and_alt_arrows_leave_playback_alone() {
+    fn l_d_and_alt_arrows_leave_playback_alone() {
         let root = tempfile::tempdir().unwrap();
         let alpha = track(root.path(), "alpha");
         let beta = track(root.path(), "beta");

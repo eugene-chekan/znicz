@@ -74,7 +74,6 @@ pub enum Action {
     // Library
     Activate,
     LibrarySearch,
-    Expand,
     AddFolder,
     RescanLibrary,
     SearchSubmit,
@@ -274,6 +273,7 @@ const LIB: &[Context] = &[Context::Library, Context::LibraryTree];
 const TREE: &[Context] = &[Context::LibraryTree];
 const SPACE_HINT: &[Context] = &[
     Context::Library,
+    Context::LibraryTree,
     Context::Stage,
     Context::SpotifyBrowse,
     Context::SpotifyStage,
@@ -408,9 +408,9 @@ const NO_SETTINGS_ROWS: &[Context] = &[
     Context::SpotifyStage,
     Context::SpotifyQueue,
 ];
-/// Global keys without the playlist and radio lists (`e` edits there). The
-/// Spotify device list takes no `e`.
-const NO_PLAYLISTS_RADIO: &[Context] = &[
+/// Where `e` cycles repeat: every context that takes the playback keys, the playlist
+/// and radio lists included. The Spotify device list takes no `e`.
+const REPEAT_CONTEXTS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
@@ -419,25 +419,13 @@ const NO_PLAYLISTS_RADIO: &[Context] = &[
     Context::Sidebar,
     Context::SettingsLogin,
     Context::Stage,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
     Context::Messages,
     Context::SpotifyBrowse,
     Context::SpotifyStage,
     Context::SpotifyQueue,
-];
-/// Global keys without devices and radio (`r` rescans or reloads there). Spotify's
-/// browser reloads with its own `r`; its stage, queue and device list do nothing.
-const NO_DEVICES_RADIO: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Queue,
-    Context::Settings,
-    Context::Sidebar,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Messages,
-    Context::SpotifyBrowse,
 ];
 /// Global keys without the Spotify browser, queue and devices (`]` is Spotify's queue there).
 /// Spotify's transport takes `]` in its stage, and its device list takes every key.
@@ -467,8 +455,8 @@ const SPACE_DISPATCH: &[Context] = &[
     Context::Messages,
     Context::SettingsLogin,
 ];
-/// Dispatch-only: `n` skips where its hint is not shown. The playlist view takes
-/// plain `n` for itself.
+/// Dispatch-only: `n` skips where its hint is not shown. Every list page takes it, the
+/// playlist and radio lists included, since their new and edit keys are `N` and `R`.
 const NEXT_DISPATCH: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -478,6 +466,9 @@ const NEXT_DISPATCH: &[Context] = &[
     Context::Sidebar,
     Context::SettingsLogin,
     Context::Messages,
+    Context::Playlists,
+    Context::PlaylistView,
+    Context::Radio,
 ];
 /// `j`, `k`, `g`, `G`, Up and Down: the list panes, the sidebar, help (which scrolls
 /// with them), Spotify's browser, and Settings. The Spotify device list has its own
@@ -552,15 +543,13 @@ const TOGGLE_STAGE_DISPATCH: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// `h` and `l`: the list panes without the picker and Devices (they ignore them).
-/// Spotify's browser takes them for its own; its queue and device list do nothing with them.
+/// `h` and `l` move between columns and levels in the library, the queue and Messages.
+/// The playlist and radio lists have their own `l` and `h`; Spotify's browser takes
+/// them for its own, and its queue and device list do nothing with them.
 const NAV_LIST: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
     Context::Messages,
 ];
 /// Ctrl-d and Ctrl-u page the lists, Settings (its cursor), the Spotify browser,
@@ -633,10 +622,8 @@ pub const TABLE: &[Entry] = &[
     ent(SPACE_HINT, ch(' '), Action::PlayPause, Some("Space pause"), row(PLAYBACK_G, "Space", "play / pause")),
     ent(LIB, ch('/'), Action::LibrarySearch, Some("/ search"), row(LIBRARY_G, "/", "search the library")),
     ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(LIBRARY_G, "Enter", "replace the queue and play from here")),
-    // Space plays or pauses; in a tree it expands or collapses a parent first.
-    ent(TREE, ch(' '), Action::PlayPause, None, row(LIBRARY_G, "Space / o", "expand or collapse (tree)")),
     ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(LIBRARY_G, "a", "add marked tracks, or the selection")),
-    ent(TREE, ch('o'), Action::Expand, Some("o expand"), None),
+    ent(TREE, ch('l'), Action::ColumnRight, Some("l expand"), None),
     // Same key and action as the Playback `]` row; split so this hint sits before `P` in the footer.
     ent(LIB, ch(']'), Action::ToggleQueue, Some("] queue"), None),
     ent(NO_SPOTIFY, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
@@ -651,14 +638,13 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch('L'), Action::AddToPlaylist, None, row(LIBRARY_G, "L", "add to a playlist")),
     ent(LIB, ch('J'), Action::JumpToPlaying, None, row(LIBRARY_G, "J", "jump to the playing track")),
     ent(LIB, ch('F'), Action::AddFolder, Some("F add folder"), row(LIBRARY_G, "F", "add a music folder")),
-    ent(LIB, ch('U'), Action::RescanLibrary, None, row(LIBRARY_G, "U", "rescan music folders")),
+    ent(LIB, with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanLibrary, None, row(LIBRARY_G, "Ctrl-r", "rescan music folders")),
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(LIBRARY_G, "Esc", "drop marks, or back one browse level")),
     ent(NO_SETTINGS_ROWS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
     ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
-    ent(NO_PLAYLISTS_RADIO, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
-    ent(NO_DEVICES_RADIO, ch('r'), Action::ReloadList, None, row(PLAYBACK_G, "r", "reload list")),
+    ent(REPEAT_CONTEXTS, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
     ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
     ent(TAB_FOCUS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next area: sidebar, main, queue")),
@@ -680,8 +666,8 @@ pub const TABLE: &[Entry] = &[
     // Dispatch-only: Del removes too; its help row is the `d / Del` one above.
     ent(&[Context::Queue], key(KeyCode::Delete), Action::QueueRemove, None, None),
     ent(&[Context::Queue], ch('C'), Action::QueueClear, None, row(QUEUE_G, "C", "clear the queue")),
-    ent(&[Context::Queue], ch('o'), Action::JumpToPlaying, Some("o jump"), row(QUEUE_G, "o", "jump to the playing track")),
-    // Same key and action as the `C` help row above; split so this hint sits after `o`.
+    ent(&[Context::Queue], ch('J'), Action::JumpToPlaying, Some("J jump"), row(QUEUE_G, "J", "jump to the playing track")),
+    // Same key and action as the `C` help row above; split so this hint sits after `J`.
     ent(&[Context::Queue], ch('C'), Action::QueueClear, Some("C clear"), None),
     ent(&[Context::Queue], ch(']'), Action::ToggleQueue, Some("] close"), None),
     ent(&[Context::Queue], with(KeyCode::Up, KeyModifiers::ALT), Action::MoveRowUp, None, row(QUEUE_G, "Alt-↑ / Alt-↓", "move the row up / down")),
@@ -693,7 +679,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Queue], ch('L'), Action::AddToPlaylist, None, row(QUEUE_G, "L", "add to a playlist")),
     // Devices
     ent(&[Context::Devices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), row(DEVICES_G, "Enter", "use this output device")),
-    ent(&[Context::Devices], ch('r'), Action::RescanDevices, Some("r rescan"), row(DEVICES_G, "r", "rescan devices")),
+    ent(&[Context::Devices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanDevices, Some("Ctrl-r rescan"), row(DEVICES_G, "Ctrl-r", "rescan devices")),
     ent(&[Context::Devices], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(DEVICES_G, "Esc", "close")),
     ent(&[Context::SpotifyDevices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), None),
     ent(&[Context::SpotifyDevices], key(KeyCode::Esc), Action::Close, Some("Esc close"), None),
@@ -735,26 +721,29 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Settings], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(SETTINGS_G, "Esc", "close")),
     // Playlists
     ent(&[Context::Playlists], key(KeyCode::Enter), Action::PlaylistPlay, Some("Enter play"), row(PLAYLISTS_G, "Enter", "clear the queue and play")),
-    ent(&[Context::Playlists], ch('o'), Action::PlaylistOpen, None, row(PLAYLISTS_G, "o", "open the playlist's rows")),
+    ent(&[Context::Playlists], ch('l'), Action::PlaylistOpen, None, row(PLAYLISTS_G, "l", "open the playlist's rows")),
     ent(&[Context::Playlists], ch('a'), Action::AddToQueue, Some("a add"), row(PLAYLISTS_G, "a", "add to the queue")),
-    ent(&[Context::Playlists], ch('n'), Action::PlaylistNew, Some("n new"), row(PLAYLISTS_G, "n", "new (save the queue)")),
-    ent(&[Context::Playlists], ch('e'), Action::PlaylistRename, Some("e edit"), row(PLAYLISTS_G, "e", "edit name")),
+    ent(&[Context::Playlists], ch('N'), Action::PlaylistNew, Some("N new"), row(PLAYLISTS_G, "N", "new (save the queue)")),
+    ent(&[Context::Playlists], ch('R'), Action::PlaylistRename, Some("R edit"), row(PLAYLISTS_G, "R", "edit name")),
     ent(&[Context::Playlists], ch('c'), Action::PlaylistCopy, None, row(PLAYLISTS_G, "c", "copy")),
     ent(&[Context::Playlists], ch('d'), Action::PlaylistDelete, Some("d delete"), row(PLAYLISTS_G, "d", "delete")),
     ent(&[Context::Playlists], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(PLAYLISTS_G, "Esc", "close")),
     // Radio
     ent(&[Context::Radio], key(KeyCode::Enter), Action::RadioPlay, Some("Enter play"), row(RADIO_G, "Enter", "clear the queue and play")),
     ent(&[Context::Radio], ch('a'), Action::AddToQueue, Some("a add"), row(RADIO_G, "a", "add to the queue")),
-    ent(&[Context::Radio], ch('n'), Action::RadioNew, Some("n new"), row(RADIO_G, "n", "new station")),
-    ent(&[Context::Radio], ch('e'), Action::RadioEdit, Some("e edit"), row(RADIO_G, "e", "edit name, URL, and art")),
+    ent(&[Context::Radio], ch('N'), Action::RadioNew, Some("N new"), row(RADIO_G, "N", "new station")),
+    ent(&[Context::Radio], ch('R'), Action::RadioEdit, Some("R edit"), row(RADIO_G, "R", "edit name, URL, and art")),
     ent(&[Context::Radio], ch('c'), Action::RadioCopy, None, row(RADIO_G, "c", "copy")),
     ent(&[Context::Radio], ch('d'), Action::RadioDelete, Some("d delete"), row(RADIO_G, "d", "delete")),
-    ent(&[Context::Radio], ch('r'), Action::RadioReload, None, row(RADIO_G, "r", "reload stations.toml")),
+    ent(&[Context::Radio], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RadioReload, None, row(RADIO_G, "Ctrl-r", "reload stations.toml")),
     ent(&[Context::Radio], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(RADIO_G, "Esc", "close")),
     // Playlist view
     ent(&[Context::PlaylistView], key(KeyCode::Enter), Action::PlaylistRowPlay, Some("Enter play"), row(PLAYVIEW_G, "Enter", "clear the queue and play from here")),
     ent(&[Context::PlaylistView], ch('a'), Action::AddToQueue, None, row(PLAYVIEW_G, "a", "add the row or marks to the queue")),
     ent(&[Context::PlaylistView], ch('L'), Action::AddToPlaylist, None, row(PLAYVIEW_G, "L", "add the row or marks to a playlist")),
+    ent(&[Context::PlaylistView], ch('J'), Action::JumpToPlaying, Some("J jump"), row(PLAYVIEW_G, "J", "jump to the playing track")),
+    ent(&[Context::PlaylistView], ch('h'), Action::Back, None, None),
+    ent(&[Context::PlaylistView], ch('A'), Action::AddAllToQueue, None, row(PLAYVIEW_G, "A", "add every row to the queue")),
     ent(&[Context::PlaylistView], ch('d'), Action::PlaylistRowDelete, Some("d delete"), row(PLAYVIEW_G, "d / Del", "delete the row or marks")),
     // Dispatch-only: Del deletes too; its help row is the `d / Del` one above.
     ent(&[Context::PlaylistView], key(KeyCode::Delete), Action::PlaylistRowDelete, None, None),
@@ -806,7 +795,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, None, row(SPOTIFY_G, "Enter", "play the highlighted item")),
     ent(&[Context::SpotifyBrowse], ch('l'), Action::SpotifyOpen, None, row(SPOTIFY_G, "l", "open the highlighted item")),
     ent(&[Context::SpotifyBrowse], ch('h'), Action::SpotifyBack, None, row(SPOTIFY_G, "h / Esc", "back one browser level")),
-    ent(&[Context::SpotifyBrowse], ch('r'), Action::ReloadList, None, row(SPOTIFY_G, "r", "reload the list")),
+    ent(&[Context::SpotifyBrowse], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, row(SPOTIFY_G, "Ctrl-r", "reload the list")),
     ent(&[Context::SpotifyBrowse], ch('/'), Action::SpotifySearch, Some("/ search"), row(SPOTIFY_G, "/", "search Spotify")),
     // Same key and action as the `Enter` help row above; split so this hint sits after `/`.
     ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, Some("Enter play"), None),
@@ -864,12 +853,6 @@ pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[
     (Context::Settings, KeyCode::Char(' ')),
     (Context::Settings, KeyCode::Left),
     (Context::Settings, KeyCode::Right),
-    // Playlists page: `n` is new and `e` is rename; Next and Repeat are not bound there.
-    (Context::Playlists, KeyCode::Char('n')),
-    (Context::Playlists, KeyCode::Char('e')),
-    // Radio page: `n` is new and `e` is edit; Next and Repeat are not bound there.
-    (Context::Radio, KeyCode::Char('n')),
-    (Context::Radio, KeyCode::Char('e')),
     // Spotify browser, stage and queue: `s` is refused with a toast (Space pauses); Stop is not bound in Spotify.
     (Context::SpotifyBrowse, KeyCode::Char('s')),
     (Context::SpotifyStage, KeyCode::Char('s')),
@@ -932,10 +915,11 @@ mod tests {
 
     #[test]
     fn hint_keys_have_no_modifiers_but_the_alt_move_hint() {
-        // `Alt-↑↓ move` is the one hint that sends a modifier (Alt-↓).
+        // `Alt-↑↓ move` (Alt-↓) and `Ctrl-r rescan` are the hints that send a modifier.
         assert!(TABLE.iter().filter(|e| e.hint.is_some()).all(|e| {
             e.key.modifiers == KeyModifiers::NONE
                 || (e.key.code == KeyCode::Down && e.key.modifiers == KeyModifiers::ALT)
+                || (e.key.code == KeyCode::Char('r') && e.key.modifiers == KeyModifiers::CONTROL)
         }));
     }
 
@@ -1124,10 +1108,14 @@ mod tests {
     }
 
     #[test]
-    fn o_expands_only_in_the_tree() {
+    fn l_expands_in_the_tree_and_o_does_nothing() {
+        assert_eq!(
+            action_for(Context::LibraryTree, press(KeyCode::Char('l'))),
+            Some(Action::ColumnRight)
+        );
         assert_eq!(
             action_for(Context::LibraryTree, press(KeyCode::Char('o'))),
-            Some(Action::Expand)
+            None
         );
         assert_eq!(
             action_for(Context::Library, press(KeyCode::Char('o'))),
@@ -1208,7 +1196,7 @@ mod tests {
             Some(Action::QueueClear)
         );
         assert_eq!(
-            action_for(Context::Queue, press(KeyCode::Char('o'))),
+            action_for(Context::Queue, press(KeyCode::Char('J'))),
             Some(Action::JumpToPlaying)
         );
         assert_eq!(
@@ -1218,18 +1206,26 @@ mod tests {
     }
 
     #[test]
-    fn playlists_o_opens_rows_and_n_e_c_d_manage() {
+    fn playlists_l_opens_rows_and_capital_n_r_c_d_manage() {
         assert_eq!(
-            action_for(Context::Playlists, press(KeyCode::Char('o'))),
+            action_for(Context::Playlists, press(KeyCode::Char('l'))),
             Some(Action::PlaylistOpen)
         );
         assert_eq!(
-            action_for(Context::Playlists, press(KeyCode::Char('n'))),
+            action_for(Context::Playlists, press(KeyCode::Char('N'))),
             Some(Action::PlaylistNew)
         );
         assert_eq!(
-            action_for(Context::Playlists, press(KeyCode::Char('e'))),
+            action_for(Context::Playlists, press(KeyCode::Char('R'))),
             Some(Action::PlaylistRename)
+        );
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('n'))),
+            Some(Action::NextTrack)
+        );
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('e'))),
+            Some(Action::CycleRepeat)
         );
         assert_eq!(
             action_for(Context::Playlists, press(KeyCode::Char('c'))),
@@ -1329,14 +1325,23 @@ mod tests {
     }
 
     #[test]
-    fn radio_n_is_a_new_station_and_r_reloads() {
+    fn radio_capital_n_is_a_new_station_and_ctrl_r_reloads() {
         assert_eq!(
-            action_for(Context::Radio, press(KeyCode::Char('n'))),
+            action_for(Context::Radio, press(KeyCode::Char('N'))),
             Some(Action::RadioNew)
         );
         assert_eq!(
-            action_for(Context::Radio, press(KeyCode::Char('r'))),
+            action_for(Context::Radio, ctrl('r')),
             Some(Action::RadioReload)
+        );
+        assert_eq!(
+            action_for(Context::Radio, press(KeyCode::Char('r'))),
+            None,
+            "plain r is retired"
+        );
+        assert_eq!(
+            action_for(Context::Radio, press(KeyCode::Char('n'))),
+            Some(Action::NextTrack)
         );
     }
 
@@ -1345,8 +1350,8 @@ mod tests {
         let keys = [
             (KeyCode::Enter, Action::RadioPlay),
             (KeyCode::Char('a'), Action::AddToQueue),
-            (KeyCode::Char('n'), Action::RadioNew),
-            (KeyCode::Char('e'), Action::RadioEdit),
+            (KeyCode::Char('N'), Action::RadioNew),
+            (KeyCode::Char('R'), Action::RadioEdit),
             (KeyCode::Char('c'), Action::RadioCopy),
             (KeyCode::Char('d'), Action::RadioDelete),
         ];
@@ -1420,14 +1425,18 @@ mod tests {
     }
 
     #[test]
-    fn devices_enter_uses_and_r_rescans() {
+    fn devices_enter_uses_and_ctrl_r_rescans() {
         assert_eq!(
             action_for(Context::Devices, press(KeyCode::Enter)),
             Some(Action::UseDevice)
         );
         assert_eq!(
-            action_for(Context::Devices, press(KeyCode::Char('r'))),
+            action_for(Context::Devices, ctrl('r')),
             Some(Action::RescanDevices)
+        );
+        assert_eq!(
+            action_for(Context::Devices, press(KeyCode::Char('r'))),
+            None
         );
     }
 
@@ -1833,6 +1842,12 @@ mod tests {
             Some(Action::CycleRepeat)
         );
         assert_eq!(
+            action_for(c, ctrl('r')),
+            Some(Action::ReloadList),
+            "Spotify's list reloads with Ctrl-r"
+        );
+        assert_eq!(action_for(c, press(KeyCode::Char('r'))), None);
+        assert_eq!(
             action_for(c, press(KeyCode::Char(']'))),
             Some(Action::SpotifyQueueToggle)
         );
@@ -1857,7 +1872,6 @@ mod tests {
             (KeyCode::PageDown, Action::SpotifyPageDown),
             (KeyCode::PageUp, Action::SpotifyPageUp),
             (KeyCode::Char('l'), Action::SpotifyOpen),
-            (KeyCode::Char('r'), Action::ReloadList),
             (KeyCode::Char('/'), Action::SpotifySearch),
         ] {
             assert_eq!(action_for(c, press(code)), Some(action), "{code:?}");
@@ -2168,5 +2182,97 @@ mod tests {
                 "{c:?} {code:?} is allow-listed but does not clash"
             );
         }
+    }
+
+    #[test]
+    fn n_is_next_track_and_e_is_repeat_on_every_list_page() {
+        let pages = [
+            Context::Library,
+            Context::LibraryTree,
+            Context::Queue,
+            Context::Devices,
+            Context::Settings,
+            Context::Sidebar,
+            Context::Messages,
+            Context::Playlists,
+            Context::PlaylistView,
+            Context::Radio,
+        ];
+        for c in pages {
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('n'))),
+                Some(Action::NextTrack),
+                "n in {c:?}"
+            );
+            assert_eq!(
+                action_for(c, press(KeyCode::Char('e'))),
+                Some(Action::CycleRepeat),
+                "e in {c:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn space_plays_or_pauses_in_the_tree() {
+        assert_eq!(
+            action_for(Context::LibraryTree, press(KeyCode::Char(' '))),
+            Some(Action::PlayPause)
+        );
+    }
+
+    #[test]
+    fn ctrl_r_reloads_each_list_and_plain_r_does_nothing() {
+        let reloads = [
+            (Context::Library, Action::RescanLibrary),
+            (Context::LibraryTree, Action::RescanLibrary),
+            (Context::Devices, Action::RescanDevices),
+            (Context::Radio, Action::RadioReload),
+            (Context::SpotifyBrowse, Action::ReloadList),
+        ];
+        for (c, action) in reloads {
+            assert_eq!(action_for(c, ctrl('r')), Some(action), "Ctrl-r in {c:?}");
+            assert_eq!(action_for(c, press(KeyCode::Char('r'))), None, "r in {c:?}");
+        }
+        assert_eq!(action_for(Context::Stage, ctrl('r')), None);
+        assert_eq!(action_for(Context::Playlists, ctrl('r')), None);
+        assert_eq!(action_for(Context::Queue, ctrl('r')), None);
+    }
+
+    #[test]
+    fn capital_j_jumps_in_the_queue_and_the_open_playlist() {
+        assert_eq!(
+            action_for(Context::Queue, press(KeyCode::Char('J'))),
+            Some(Action::JumpToPlaying)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('J'))),
+            Some(Action::JumpToPlaying)
+        );
+        assert_eq!(action_for(Context::Queue, press(KeyCode::Char('o'))), None);
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('o'))),
+            None
+        );
+    }
+
+    #[test]
+    fn in_the_open_playlist_h_goes_back_and_a_queues_every_row() {
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('h'))),
+            Some(Action::Back)
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('l'))),
+            None
+        );
+        assert_eq!(
+            action_for(Context::PlaylistView, press(KeyCode::Char('A'))),
+            Some(Action::AddAllToQueue)
+        );
+        assert_eq!(
+            action_for(Context::Playlists, press(KeyCode::Char('A'))),
+            None
+        );
+        assert_eq!(action_for(Context::Radio, press(KeyCode::Char('A'))), None);
     }
 }

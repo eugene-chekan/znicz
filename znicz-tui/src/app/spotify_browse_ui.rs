@@ -107,8 +107,8 @@ impl App {
         }
     }
 
-    /// `r`: the current list again from its first page.
-    fn spotify_reload(&mut self) {
+    /// Ctrl-r: the current list again from its first page.
+    pub(crate) fn spotify_reload(&mut self) {
         if let Some((request, list, op)) = self.spotify_browser.reload() {
             self.spotify_load(request, list, op);
         }
@@ -211,7 +211,7 @@ impl App {
 mod tests {
     use std::sync::Arc;
 
-    use crossterm::event::KeyCode;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use znicz_core::{
         SpotifyErrorKind, SpotifyHost, SpotifyItem, SpotifyKind, SpotifyLogin, SpotifyOp,
         SpotifyPage, SpotifyReply, SpotifyState, ZniczError,
@@ -504,12 +504,12 @@ mod tests {
     }
 
     #[test]
-    fn r_reloads_the_list_from_page_zero() {
+    fn ctrl_r_reloads_the_list_from_page_zero() {
         let dir = tempfile::tempdir().unwrap();
         let browse = Arc::new(FakeHost::default());
         let transport = Arc::new(FakeHost::default());
         let mut app = playlists_open_with(&dir, &browse, transport.clone());
-        press(&mut app, KeyCode::Char('r'));
+        app.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
         // The reload asks for page zero again: wait for the second request to arrive.
         let asked = |op: &SpotifyOp| matches!(op, SpotifyOp::Playlists { offset: 0, .. });
         assert_eq!(wait_for_count(&browse, asked, 2), 2);
@@ -924,7 +924,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_send_settles_the_level_and_a_later_reload_sends_again() {
+    fn a_failed_send_settles_the_level_and_a_later_ctrl_r_reload_sends_again() {
         let dir = tempfile::tempdir().unwrap();
         let browse = Arc::new(FakeHost::default());
         *browse.reply.lock().unwrap() = Some(page(vec![playlist(1)], 1));
@@ -943,7 +943,7 @@ mod tests {
         assert_eq!(app.spotify_browser.level().pending(), 0, "not left loading");
         // The lane comes up, and the reload sends the first page again.
         let mut app = app.with_spotify_worker(browse.clone()).unwrap();
-        press(&mut app, KeyCode::Char('r'));
+        app.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
         assert!(wait_for_op(&browse, |op| matches!(
             op,
             SpotifyOp::Playlists { .. }

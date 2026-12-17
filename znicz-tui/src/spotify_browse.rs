@@ -65,7 +65,7 @@ pub struct Level {
     pub total: u32,
     /// The request ids this level is still waiting for.
     in_flight: Vec<u64>,
-    /// A page failed: no more is asked until the cursor moves or `r` reloads it.
+    /// A page failed: no more is asked until the cursor moves or Ctrl-r reloads it.
     pub stalled: bool,
     /// A page came back with no raw rows: the list has no more.
     pub at_end: bool,

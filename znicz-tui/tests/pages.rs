@@ -111,7 +111,7 @@ fn esc_returns_to_the_library_from_each_page() {
 fn esc_closes_a_radio_station_prompt_first_and_keeps_the_page() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     assert!(matches!(app.radio_prompt, Some(RadioPrompt::Form { .. })));
     press(&mut app, KeyCode::Esc);
     assert!(app.radio_prompt.is_none());
@@ -266,20 +266,20 @@ fn every_page_draws_at_tiny_sizes() {
         ("playlists", |app| press_char(app, '2')),
         ("playlist view", |app| {
             press_char(app, '2');
-            press_char(app, 'o');
+            press_char(app, 'l');
         }),
         ("save prompt", |app| {
             press_char(app, '2');
-            press_char(app, 'n');
+            press_char(app, 'N');
         }),
         ("rename prompt", |app| {
             press_char(app, '2');
-            press_char(app, 'e');
+            press_char(app, 'R');
         }),
         ("radio", |app| press_char(app, '3')),
         ("station form", |app| {
             press_char(app, '3');
-            press_char(app, 'n');
+            press_char(app, 'N');
         }),
         ("copy prompt", |app| {
             press_char(app, '3');
@@ -341,7 +341,7 @@ fn an_open_playlist_breadcrumb_reads_playlists_then_the_name() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, "evening");
     press_char(&mut app, '2');
-    press_char(&mut app, 'o');
+    press_char(&mut app, 'l');
     let buf = draw_buffer(&mut app, 120, 40);
     assert!(
         row_text(&buf, 0).contains("Playlists › evening"),
@@ -355,7 +355,7 @@ fn a_long_breadcrumb_is_cut_before_the_top_right_corner() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, &"x".repeat(60));
     press_char(&mut app, '2');
-    press_char(&mut app, 'o');
+    press_char(&mut app, 'l');
     let buf = draw_buffer(&mut app, 80, 24);
     let top = row_text(&buf, 0);
     assert_eq!(buf[(79, 0)].symbol(), "╮", "the corner stays: {top:?}");
@@ -383,7 +383,7 @@ fn a_long_playlist_scrolls_with_its_cursor_and_clicks_land_on_the_rows_drawn() {
     let (mut app, _dir) = fixture();
     write_long_playlist(&app, "long", 200);
     press_char(&mut app, '2');
-    press_char(&mut app, 'o');
+    press_char(&mut app, 'l');
     for _ in 0..150 {
         press(&mut app, KeyCode::Down);
     }
@@ -410,7 +410,7 @@ fn esc_on_an_open_playlist_returns_to_the_list_then_to_the_library() {
     let (mut app, _dir) = fixture();
     write_playlist(&app, "evening");
     press_char(&mut app, '2');
-    press_char(&mut app, 'o');
+    press_char(&mut app, 'l');
     press(&mut app, KeyCode::Esc);
     let buf = draw_buffer(&mut app, 120, 40);
     assert!(
@@ -432,7 +432,7 @@ fn the_save_prompt_is_a_popup_over_the_playlists_page() {
         ]))
         .expect("queue add");
     press_char(&mut app, '2');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     let buf = draw_buffer(&mut app, 120, 40);
     let popup = app.hits.overlay.expect("the prompt records its box");
     assert_eq!(app.page, Page::Playlists);
@@ -548,7 +548,7 @@ fn the_radio_page_title_is_radio_with_the_station_count() {
 fn the_station_form_is_a_popup_over_the_radio_page() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     let buf = draw_buffer(&mut app, 120, 40);
     let popup = app.hits.overlay.expect("the form records its box");
     assert_eq!(app.page, Page::Radio);
@@ -564,7 +564,7 @@ fn the_station_form_is_a_popup_over_the_radio_page() {
 fn a_click_outside_the_station_form_cancels_it_and_keeps_the_page() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, '3');
-    press_char(&mut app, 'n');
+    press_char(&mut app, 'N');
     draw_buffer(&mut app, 120, 40);
     app.on_mouse(click(0, 0));
     assert!(app.radio_prompt.is_none());
@@ -977,7 +977,7 @@ fn esc_with_the_queue_focused_leaves_an_open_playlist_alone() {
         write_playlist(&app, "evening");
         draw(&mut app, width, height);
         press_char(&mut app, '2');
-        press_char(&mut app, 'o');
+        press_char(&mut app, 'l');
         assert!(row_text(&draw_buffer(&mut app, width, height), 0).contains('›'));
         press_char(&mut app, ']');
         assert_eq!(app.focus, Focus::Queue, "at {width}x{height}");
@@ -1040,9 +1040,8 @@ fn playback_keys_work_over_every_page() {
         );
         assert_eq!(app.page, page, "the page stays open");
     }
-    // `n` skips a track on Devices, Messages and Settings. On Playlists and Radio it is
-    // the new-row key, as the keymap has it.
-    for page_key in ['5', '6', '7'] {
+    // `n` skips a track on every page: Playlists and Radio take it too, since new is `N` now.
+    for page_key in ['2', '3', '5', '6', '7'] {
         let (mut app, _dir) = fixture();
         queue_three(&mut app);
         press_char(&mut app, page_key);
