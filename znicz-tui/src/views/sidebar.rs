@@ -65,11 +65,16 @@ pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)>
     entries
 }
 
-/// The entry that shows as the current place: Spotify in Spotify mode, otherwise the
-/// entry of the open page (Library when no page is open).
+/// The entry that shows as the current place: Spotify in Spotify mode (Devices while the
+/// Connect devices page shows in it), otherwise the entry of the open page (Library when
+/// no page is open).
 pub(crate) fn current_entry(app: &App) -> SidebarEntry {
     if app.in_spotify_mode() {
-        return SidebarEntry::Spotify;
+        return if app.spotify_devices_page() {
+            SidebarEntry::Devices
+        } else {
+            SidebarEntry::Spotify
+        };
     }
     match app.page {
         Page::Library => SidebarEntry::Library,
@@ -239,13 +244,16 @@ mod tests {
     }
 
     #[test]
-    fn a_spotify_click_with_a_login_toggles_the_mode() {
+    fn a_spotify_click_in_the_mode_keeps_the_mode_and_shows_the_browser() {
         let mut app = app();
         logged_in(&mut app);
         app.open_sidebar_entry(SidebarEntry::Spotify);
         assert!(app.in_spotify_mode());
+        app.open_sidebar_entry(SidebarEntry::Devices);
+        assert_eq!(app.shown_page(), crate::app::Page::Devices);
         app.open_sidebar_entry(SidebarEntry::Spotify);
-        assert!(!app.in_spotify_mode());
+        assert!(app.in_spotify_mode(), "the mode is kept (D35)");
+        assert_eq!(app.shown_page(), crate::app::Page::Library);
     }
 
     #[test]
@@ -464,7 +472,7 @@ mod tests {
         let terminal = draw_app(&mut app);
         assert!(highlighted(&app, &terminal, SidebarEntry::Spotify));
         assert!(!highlighted(&app, &terminal, SidebarEntry::Radio));
-        click_entry(&mut app, SidebarEntry::Spotify);
+        app.toggle_spotify_mode();
         assert!(!app.in_spotify_mode());
         assert_eq!(app.page, Page::Radio);
         let terminal = draw_app(&mut app);

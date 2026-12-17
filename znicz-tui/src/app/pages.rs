@@ -135,8 +135,8 @@ mod tests {
             login: SpotifyLogin::LoggedIn,
             ..SpotifyState::default()
         };
-        press(&mut app, KeyCode::Char('5'));
-        assert_eq!(app.page, Page::Devices);
+        press(&mut app, KeyCode::Char('2'));
+        assert_eq!(app.page, Page::Playlists);
         // `O` is bound in Stage and the library, not on a page: enter Spotify mode from Stage.
         press(&mut app, KeyCode::Char('i'));
         press(&mut app, KeyCode::Char('O'));
@@ -158,7 +158,7 @@ mod tests {
         // Leaving the mode shows the page again, with the main area focused.
         press(&mut app, KeyCode::Char('O'));
         assert!(!app.in_spotify_mode());
-        assert_eq!(app.shown_page(), Page::Devices);
+        assert_eq!(app.shown_page(), Page::Playlists);
         assert_eq!(app.focus, Focus::Library);
     }
 
@@ -199,34 +199,57 @@ mod tests {
         assert_eq!(app.shown_page(), Page::Playlists);
     }
 
-    #[test]
-    fn closing_the_spotify_device_list_keeps_the_page_under_spotify_mode() {
+    /// Spotify mode on, with the Connect devices page shown (`4`, then `5`).
+    fn connect_devices_app() -> App {
         use znicz_core::{SpotifyLogin, SpotifyState};
         let mut app = app();
         app.spotify_state = SpotifyState {
             login: SpotifyLogin::LoggedIn,
             ..SpotifyState::default()
         };
+        press(&mut app, KeyCode::Char('4'));
         press(&mut app, KeyCode::Char('5'));
-        press(&mut app, KeyCode::Char('i'));
-        press(&mut app, KeyCode::Char('O'));
-        press(&mut app, KeyCode::Char('i'));
         assert!(app.in_spotify_mode());
-        press(&mut app, KeyCode::Char(','));
-        assert_eq!(app.modal, Modal::SpotifyDevices);
+        assert_eq!(app.shown_page(), Page::Devices);
+        app
+    }
+
+    #[test]
+    fn esc_on_the_connect_devices_returns_to_the_spotify_browser() {
+        let mut app = connect_devices_app();
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::None);
-        assert_eq!(
-            app.page,
-            Page::Devices,
-            "Esc on the device list keeps the page"
-        );
+        assert_eq!(app.page, Page::Library);
+        assert_eq!(app.shown_page(), Page::Library);
+        assert!(app.in_spotify_mode(), "the mode is kept");
+    }
+
+    #[test]
+    fn four_on_the_connect_devices_returns_to_the_spotify_browser() {
+        let mut app = connect_devices_app();
+        press(&mut app, KeyCode::Char('4'));
+        assert_eq!(app.page, Page::Library);
+        assert!(app.in_spotify_mode());
+        press(&mut app, KeyCode::Char('4'));
+        assert_eq!(app.page, Page::Library, "4 does nothing in the browser");
+        assert!(app.in_spotify_mode());
+    }
+
+    #[test]
+    fn two_in_the_mode_leaves_it_and_opens_playlists() {
+        let mut app = connect_devices_app();
+        press(&mut app, KeyCode::Char('2'));
+        assert!(!app.in_spotify_mode());
+        assert_eq!(app.page, Page::Playlists);
+        assert_eq!(app.shown_page(), Page::Playlists);
+    }
+
+    #[test]
+    fn leaving_the_mode_from_the_connect_devices_with_o_shows_the_library() {
+        let mut app = connect_devices_app();
         press(&mut app, KeyCode::Char('O'));
-        assert_eq!(
-            app.shown_page(),
-            Page::Devices,
-            "leaving Spotify mode shows the page"
-        );
+        assert!(!app.in_spotify_mode());
+        assert_eq!(app.page, Page::Library);
+        assert_eq!(app.shown_page(), Page::Library);
     }
 
     #[test]

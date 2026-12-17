@@ -199,14 +199,20 @@ fn queue_line(label: &str, track: &SpotifyTrack, width: usize, style: Style) -> 
 }
 
 /// The Spotify Connect device list, in the main area. The active device is marked.
-pub fn render_devices(frame: &mut Frame, popup: Rect, app: &mut App) {
-    let inner = views::draw_popup(frame, popup, "Spotify Connect", "");
+/// The Devices page in Spotify mode: Spotify Connect's devices, one row each, in the
+/// main area (D35). Enter transfers playback to the row under the cursor.
+pub fn render_connect_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let title = MainTitle {
+        text: "Spotify Connect".to_string(),
+        right: None,
+        focused: true,
+    };
     let devices = &app.spotify_state.devices;
     if devices.is_empty() {
-        frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), inner);
-        return;
+        frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), main);
+        return title;
     }
-    let width = usize::from(inner.width);
+    let width = usize::from(main.width);
     let len = devices.len();
     let items: Vec<ListItem> = devices
         .iter()
@@ -226,12 +232,13 @@ pub fn render_devices(frame: &mut Frame, popup: Rect, app: &mut App) {
     app.device_list_state
         .select(app.spotify_devices_cursor.selected(len));
     let widget = List::new(items).highlight_style(views::highlight(true));
-    frame.render_stateful_widget(widget, inner, &mut app.device_list_state);
-    app.hits.overlay_list = Some(ListHit {
-        inner,
+    frame.render_stateful_widget(widget, main, &mut app.device_list_state);
+    app.hits.page_list = Some(ListHit {
+        inner: main,
         offset: app.device_list_state.offset(),
         len,
     });
+    title
 }
 
 #[cfg(test)]
@@ -244,7 +251,7 @@ pub(crate) mod tests {
         SpotifyState, SpotifyTrack,
     };
 
-    use crate::app::{App, Modal};
+    use crate::app::{App, Page};
     use crate::line_edit::LineEdit;
     use crate::spotify_browse::BrowseAction;
     use crate::stage_model::SPOTIFY_NOTHING_TEXT;
@@ -462,7 +469,7 @@ pub(crate) mod tests {
     #[test]
     fn the_device_list_says_so_when_there_are_no_devices() {
         let mut app = mode();
-        app.modal = Modal::SpotifyDevices;
+        app.page = Page::Devices;
         assert!(shows(
             &screen(&mut app),
             "No Spotify devices: open Spotify on a device"
@@ -473,7 +480,7 @@ pub(crate) mod tests {
     fn the_device_list_marks_the_active_device() {
         let mut app = mode();
         app.spotify_state.devices = vec![device("Kitchen", false), device("Desk", true)];
-        app.modal = Modal::SpotifyDevices;
+        app.page = Page::Devices;
         let rows = screen(&mut app);
         assert!(shows(&rows, "Spotify Connect"));
         assert!(shows(&rows, "● Desk"), "the active device is marked");

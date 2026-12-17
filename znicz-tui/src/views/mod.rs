@@ -219,7 +219,9 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             app.playing.as_ref(),
         );
 
-        let title = if app.in_spotify_mode() {
+        let title = if app.spotify_devices_page() {
+            spotify::render_connect_page(frame, list, app)
+        } else if app.in_spotify_mode() {
             spotify::render_browser(frame, list, app)
         } else if matches!(
             app.page,
@@ -306,13 +308,9 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         }
         (Modal::PlaylistPicker, Some(popup)) => playlist_picker::render_modal(frame, popup, app),
         (Modal::Update, Some(popup)) => update::render_modal(frame, popup, app),
-        (Modal::SpotifyDevices, Some(popup)) => spotify::render_devices(frame, popup, app),
         (Modal::None, _) | (_, None) => {}
     }
 }
-
-/// The narrowest the Spotify device list draws, in columns.
-const DEVICES_MIN_WIDTH: u16 = 59;
 
 /// The box an open popup draws in, inside `region` (the main area, or Stage's area).
 /// `None` when no popup is open. The freeze check and the draw both use this rect.
@@ -323,11 +321,6 @@ pub(crate) fn modal_area(modal: Modal, region: Rect) -> Option<Rect> {
             region,
             help::MAX_WIDTH,
             region.height,
-        )),
-        // The Spotify device list is never narrower than the Settings tab bar was.
-        Modal::SpotifyDevices => Some(crate::layout::popup_rect_min_width(
-            region,
-            DEVICES_MIN_WIDTH,
         )),
         Modal::DefaultDevice | Modal::PlaylistPicker | Modal::Update => {
             Some(crate::layout::popup_rect(region))

@@ -119,9 +119,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Library, Playback, Navigation, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -247,9 +246,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Library, Playback, Navigation, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -375,9 +373,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Library, Playback, Navigation, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -503,9 +500,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -631,9 +627,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Queue, Playback, Navigation, Library, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -759,9 +754,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Devices, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Settings, Stage, Messages, Help, Spotify
@@ -887,9 +881,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Settings, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Stage, Messages, Help, Spotify
@@ -1015,9 +1008,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -1143,9 +1135,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Settings, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Stage, Messages, Help, Spotify
@@ -1271,9 +1262,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Settings, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Stage, Messages, Help, Spotify
@@ -1399,9 +1389,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Stage, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Messages, Help, Spotify
@@ -1527,9 +1516,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playlists, Playback, Navigation, Library, Queue, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -1655,9 +1643,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playlist view, Playback, Navigation, Library, Queue, Playlists, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -1783,9 +1770,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -1911,9 +1897,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Radio, Playback, Navigation, Library, Queue, Playlists, Playlist view, Devices, Settings, Stage, Messages, Help, Spotify
@@ -2039,9 +2024,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Messages, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Help, Spotify
@@ -2167,9 +2151,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -2295,9 +2278,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -2423,9 +2405,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -2551,9 +2532,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Help, Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Spotify
@@ -2679,9 +2659,8 @@ help: Spotify [dim]
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 filter "o": Playback, Navigation, Library, Queue, Playlists, Playlist view, Radio, Devices, Settings, Stage, Messages, Help, Spotify
@@ -2707,9 +2686,8 @@ help: Spotify
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 help: Playback
@@ -2835,9 +2813,8 @@ help: Spotify
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 help: Playback
@@ -2963,9 +2940,8 @@ help: Spotify
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 help: Playback
@@ -3091,9 +3067,8 @@ help: Spotify
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 help: Playback
@@ -3200,7 +3175,7 @@ filter "o": Spotify, Playback, Navigation, Library, Queue, Playlists, Playlist v
 filter "": 13
 == SpotifyDevices
 title: Spotify
-hints: Enter select | Enter | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+hints: Enter select | Enter | KeyModifiers(0x0); Esc back | Esc | KeyModifiers(0x0)
 more: ? more
 help: Spotify
   Enter | play the highlighted item
@@ -3219,9 +3194,8 @@ help: Spotify
   m | mute / restore (50% if none was saved)
   e | repeat: off, all, one
   z | shuffle
-  , | Spotify Connect devices
-  s | no stop in Spotify: a toast; Space pauses
-  A / L / F / U / J | not in Spotify mode: a toast
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
   v / i | now playing (stage) / browse
   O | leave Spotify mode
 help: Playback

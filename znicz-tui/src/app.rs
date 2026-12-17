@@ -199,8 +199,6 @@ pub enum Modal {
     /// Choose a saved playlist to append the selection to; see `playlist_picker`.
     PlaylistPicker,
     Update,
-    /// The Spotify Connect device list (Spotify mode's `,`).
-    SpotifyDevices,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,11 +304,7 @@ impl Modal {
     pub(crate) fn blocks_list_focus(self) -> bool {
         matches!(
             self,
-            Self::Help
-                | Self::DefaultDevice
-                | Self::PlaylistPicker
-                | Self::Update
-                | Self::SpotifyDevices
+            Self::Help | Self::DefaultDevice | Self::PlaylistPicker | Self::Update
         )
     }
 }
@@ -1155,11 +1149,19 @@ impl App {
         self.should_quit = true;
     }
 
-    /// The page the keys and clicks reach. Stage and Spotify mode cover the main area, so
-    /// a page open under either is hidden and takes nothing until they close.
+    /// The page the keys and clicks reach. Stage covers the main area, so a page open
+    /// under it is hidden and takes nothing until Stage closes. In Spotify mode the main
+    /// area is Spotify's browser, which is `Library` here, except on the Devices page: that
+    /// page shows Spotify Connect's devices (D35). Any other page is hidden under the mode.
     pub(crate) fn shown_page(&self) -> Page {
-        if self.view == View::Stage || self.in_spotify_mode() {
+        if self.view == View::Stage {
             Page::Library
+        } else if self.in_spotify_mode() {
+            if self.page == Page::Devices {
+                Page::Devices
+            } else {
+                Page::Library
+            }
         } else {
             self.page
         }
@@ -1313,10 +1315,6 @@ impl App {
             Modal::Update => {
                 self.update_scroll = self.update_scroll.saturating_add_signed(delta);
             }
-            Modal::SpotifyDevices => {
-                let len = self.spotify_state.devices.len();
-                self.spotify_devices_cursor.step(delta, len);
-            }
             // The open Spotify drawer is read-only: the wheel moves nothing.
             Modal::None if self.spotify_drawer_blocks_moves() => {}
             Modal::None if self.queue_takes_moves() => {
@@ -1324,6 +1322,10 @@ impl App {
                 self.queue_cursor.step(delta, len);
             }
             Modal::None if self.in_spotify_browser() => self.spotify_browser.step(delta),
+            Modal::None if self.spotify_devices_page() => {
+                let len = self.spotify_state.devices.len();
+                self.spotify_devices_cursor.step(delta, len);
+            }
             Modal::None if self.shown_page() == Page::Settings => self.settings_move(delta),
             Modal::None if self.shown_page() == Page::Radio => {
                 self.station_cursor.step(delta, self.stations.len());
@@ -1472,6 +1474,18 @@ impl App {
             }
         }
 
+        // The Connect devices page's rows select and take focus, as the browser's do.
+        if self.spotify_devices_page()
+            && self.modal == Modal::None
+            && !self.drawer_over_main()
+            && let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row))
+        {
+            let len = self.spotify_state.devices.len();
+            self.spotify_devices_cursor.set(index, len);
+            self.focus = Focus::Library;
+            return;
+        }
+
         // The browser's rows select and take focus, as a library click does; Enter or
         // `l` plays or opens. The wide panel's queue does not block them.
         if self.spotify_browser_clickable() && self.spotify_row_clicked(column, row) {
@@ -1532,10 +1546,12 @@ impl App {
             SidebarEntry::Library => self.open_page(Page::Library),
             SidebarEntry::Spotify => {
                 // Spotify mode covers the page without closing it, so the page is back
-                // when the mode is left.
+                // when the mode is left. The entry returns to the browser; the mode stays (D35).
                 self.close_popups();
                 self.drop_settings_prompts();
-                if views::sidebar::spotify_logged_in(self) {
+                if self.in_spotify_mode() {
+                    self.close_page();
+                } else if views::sidebar::spotify_logged_in(self) {
                     self.toggle_spotify_mode();
                 } else {
                     self.settings_tab = Tab::Spotify;
@@ -1544,6 +1560,13 @@ impl App {
             }
             SidebarEntry::Playlists => self.open_page(Page::Playlists),
             SidebarEntry::Radio => self.open_page(Page::Radio),
+            // In Spotify mode the Devices page lists Spotify Connect's devices, and the mode stays (D35).
+            SidebarEntry::Devices if self.in_spotify_mode() => {
+                self.close_popups();
+                self.close_queue();
+                self.page = Page::Devices;
+                self.show_connect_devices();
+            }
             SidebarEntry::Devices => self.open_page(Page::Devices),
             SidebarEntry::Messages => self.open_page(Page::Messages),
             SidebarEntry::Settings => self.open_page(Page::Settings),
@@ -1597,10 +1620,6 @@ impl App {
                         self.device_cursor.set(index, len);
                     }
                     Modal::PlaylistPicker => self.set_playlist_picker_cursor(index),
-                    Modal::SpotifyDevices => {
-                        let len = self.spotify_state.devices.len();
-                        self.spotify_devices_cursor.set(index, len);
-                    }
                     _ => {}
                 }
             }
@@ -1687,6 +1706,15 @@ impl App {
         {
             return;
         }
+        // The Connect devices page owns its keys in Spotify mode: its rows move and
+        // transfer; the keys that are not its own are swallowed below.
+        if self.spotify_devices_page()
+            && self.modal == Modal::None
+            && self.focus == Focus::Library
+            && self.on_spotify_devices_key(key)
+        {
+            return;
+        }
         // Spotify's transport keys take Space, the arrows, `m` and the rest before the
         // Znicz keys see them, in the browser and in the Stage alike.
         if self.in_spotify_mode()
@@ -1738,12 +1766,6 @@ impl App {
             && self.focus == Focus::Library
             && self.on_devices_key(key)
         {
-            return;
-        }
-
-        // The Spotify device list owns its keys before the global map, so `,` closes it
-        // rather than opening Znicz's output list.
-        if self.modal == Modal::SpotifyDevices && self.on_spotify_devices_key(key) {
             return;
         }
 
@@ -1800,6 +1822,11 @@ impl App {
             self.focus = Focus::Library;
             return;
         }
+        // Esc on the Connect devices page goes back to the Spotify browser, the mode kept (D35).
+        if self.spotify_devices_page() && self.focus == Focus::Library {
+            self.close_page();
+            return;
+        }
         // The login panel's Esc: a paste prompt closes back to the panel,
         // otherwise the login is cancelled. Settings stays open.
         if self.settings_page_open() && self.spotify_login.is_some() {
@@ -1841,10 +1868,7 @@ impl App {
             self.spotify_confirm = None;
             return;
         }
-        if matches!(
-            self.modal,
-            Modal::DefaultDevice | Modal::Update | Modal::SpotifyDevices
-        ) {
+        if matches!(self.modal, Modal::DefaultDevice | Modal::Update) {
             self.close_modal();
         } else if self.shown_page() != Page::Library && self.focus == Focus::Library {
             self.close_page();
@@ -2043,7 +2067,12 @@ impl App {
             Action::OpenSpotify if !self.in_spotify_mode() => {
                 self.open_digit(SidebarEntry::Spotify)
             }
-            Action::OpenSpotify => {}
+            // In the mode `4` returns from the Connect devices page; on the browser it does nothing.
+            Action::OpenSpotify => {
+                if self.spotify_devices_page() {
+                    self.close_page();
+                }
+            }
             Action::OpenDevices => self.open_digit(SidebarEntry::Devices),
             Action::OpenMessages => self.open_digit(SidebarEntry::Messages),
             Action::OpenSettings => self.open_digit(SidebarEntry::Settings),
@@ -2112,20 +2141,27 @@ impl App {
         if self.view == View::Stage {
             return;
         }
-        // Spotify's queue is read-only and reached with `]`, not by Tab (D13).
+        // Spotify's queue is read-only and reached with `]`, not by Tab (D13). Focused
+        // there anyway, it still sits in the cycle's place: Tab from it goes to the sidebar.
         let queue_is_a_stop = !self.in_spotify_mode()
             && (self.frame_shape == Some(layout::FrameShape::Wide) || self.queue_open);
-        let order: &[Focus] = if queue_is_a_stop {
-            &[Focus::Sidebar, Focus::Library, Focus::Queue]
-        } else {
-            &[Focus::Sidebar, Focus::Library]
+        let order = [Focus::Sidebar, Focus::Library, Focus::Queue];
+        let step = |from: usize| {
+            if forward {
+                (from + 1) % order.len()
+            } else {
+                (from + order.len() - 1) % order.len()
+            }
         };
         let here = order.iter().position(|f| *f == self.focus).unwrap_or(0);
-        let next = if forward {
-            (here + 1) % order.len()
-        } else {
-            (here + order.len() - 1) % order.len()
-        };
+        let mut next = step(here);
+        if !queue_is_a_stop && order[next] == Focus::Queue {
+            next = step(next);
+        }
+        // Spotify's queue is not a stop, so leaving it closes its drawer: the browser is back.
+        if self.in_spotify_mode() && self.focus == Focus::Queue {
+            self.queue_open = false;
+        }
         match order[next] {
             Focus::Sidebar => self.focus_sidebar(),
             area => self.focus = area,
@@ -2209,7 +2245,6 @@ impl App {
             Modal::Help if self.help.editing => Context::HelpFilter,
             Modal::Help => Context::Help,
             Modal::DefaultDevice => Context::Devices,
-            Modal::SpotifyDevices => Context::SpotifyDevices,
             Modal::None
                 if self.settings_page_open()
                     && self
@@ -2241,6 +2276,7 @@ impl App {
                 Context::SpotifySearch
             }
             Modal::None if self.spotify_mode && self.queue_open => Context::SpotifyQueue,
+            Modal::None if self.spotify_devices_page() => Context::SpotifyDevices,
             Modal::None if self.spotify_mode => Context::SpotifyBrowse,
             Modal::None if self.shown_page() == Page::Playlists && self.playlist_view.is_some() => {
                 Context::PlaylistView

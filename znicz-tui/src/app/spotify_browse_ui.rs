@@ -4,7 +4,7 @@
 use crossterm::event::KeyEvent;
 use znicz_core::{SpotifyErrorKind, SpotifyOp, SpotifyReply, ZniczError};
 
-use super::{App, HALF_PAGE, Modal, View};
+use super::{App, HALF_PAGE, Modal, Page, View};
 use crate::keymap::{self, Action};
 use crate::keys::Context;
 use crate::line_edit::LineEdit;
@@ -21,6 +21,7 @@ impl App {
             && self.modal == Modal::None
             && self.view == View::Browse
             && !self.queue_open
+            && self.shown_page() == Page::Library
     }
 
     /// Whether the browser takes clicks: Spotify mode in Browse, with no modal and no
@@ -30,6 +31,7 @@ impl App {
             && self.modal == Modal::None
             && self.view == View::Browse
             && !self.drawer_over_main()
+            && self.shown_page() == Page::Library
     }
 
     /// The browser's keys. True when the key was the browser's.
@@ -895,15 +897,15 @@ mod tests {
                 volume_percent: None,
             },
         ];
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         draw(&mut app);
         let hit = app
             .hits
-            .overlay_list
-            .expect("the device rows are hit-tested");
+            .page_list
+            .expect("the Connect device rows are hit-tested");
         click(&mut app, hit.inner.x + 1, hit.inner.y + 1);
         assert_eq!(app.spotify_devices_cursor.selected(2), Some(1));
-        assert_eq!(app.modal, crate::app::Modal::SpotifyDevices);
+        assert_eq!(app.page, crate::app::Page::Devices);
         assert!(
             !settle(&app, &[&*browse, &*transport])
                 .iter()

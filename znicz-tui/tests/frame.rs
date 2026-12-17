@@ -707,7 +707,6 @@ fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
         (Modal::Help, "Keys"),
         (Modal::DefaultDevice, "Default output device"),
         (Modal::Update, "Update"),
-        (Modal::SpotifyDevices, "Spotify Connect"),
     ];
     for (modal, title) in modals {
         let mut app = library_app();

@@ -27,7 +27,8 @@ pub const NO_LANE: &str = "Spotify is not connected in this session";
 pub const NETWORK_TEXT: &str =
     "Spotify did not answer: the change may still happen; the next status read shows the truth";
 /// Whether a key keeps its global meaning in Spotify mode: the digits `1`–`7`, `?`, `q`,
-/// `v`, `i`, `O`, and Tab. A digit leaves the mode and opens its entry (`4` does nothing in it).
+/// `v`, `i`, `O`, and Tab. A digit leaves the mode and opens its entry, except `5` (the
+/// Connect devices page, which keeps the mode) and `4` (back to the browser from that page).
 pub fn keeps_global(key: KeyEvent) -> bool {
     matches!(
         key.code,

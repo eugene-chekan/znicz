@@ -7,7 +7,7 @@ use znicz_core::{SpotifyKind, SpotifyLogin, SpotifyOp, SpotifyRepeat, ZniczError
 
 use crossterm::event::KeyEvent;
 
-use super::{App, Modal};
+use super::{App, Page};
 use crate::cursor::Cursor;
 use crate::keymap::{self, Action};
 use crate::spotify_browse::Row;
@@ -92,11 +92,10 @@ impl App {
                     .is_none_or(|p| !p.shuffle);
                 self.spotify_send_play(SpotifyOp::SetShuffle { on });
             }
-            Action::SpotifyStopRefused => self.toasts.info(spotify_mode::NO_STOP),
+            Action::Stop => self.toasts.info(spotify_mode::NO_STOP),
             Action::LibraryOnlyRefused => self.toasts.info(spotify_mode::NOT_IN_MODE),
             Action::SpotifyQueueAdd => self.spotify_queue_add(),
             Action::SpotifyQueueToggle => self.toggle_spotify_queue(),
-            Action::SpotifyDevices => self.toggle_spotify_devices(),
             _ => return false,
         }
         true
@@ -143,45 +142,42 @@ impl App {
         }
     }
 
-    /// `,` in the mode: open or close the Spotify Connect device list. The list
-    /// asks the player for its devices, so the rows are current when it opens.
-    pub(crate) fn toggle_spotify_devices(&mut self) {
-        if self.modal == Modal::SpotifyDevices {
-            self.modal = Modal::None;
-            return;
-        }
-        if self.modal != Modal::None {
-            return;
-        }
+    /// Whether the Devices page is the Spotify Connect device list: Spotify mode with
+    /// the Devices page open (D35).
+    pub(crate) fn spotify_devices_page(&self) -> bool {
+        self.in_spotify_mode() && self.shown_page() == Page::Devices
+    }
+
+    /// Ready the Connect device list: its cursor on the active device, and a request
+    /// for the devices, so the rows are current when they show.
+    pub(crate) fn show_connect_devices(&mut self) {
         let devices = &self.spotify_state.devices;
         let active = devices.iter().position(|d| d.is_active);
         self.spotify_devices_cursor = Cursor::new();
         if let Some(index) = active {
             self.spotify_devices_cursor.set(index, devices.len());
         }
-        self.modal = Modal::SpotifyDevices;
         self.request_devices();
     }
 
-    /// Keys of the Spotify device list: `j`/`k` and the arrows move, `Enter`
-    /// moves playback to the chosen device, `,` closes. The list swallows every
-    /// other key except the global ones (`q`, `S`, `?`, ...), so no Znicz key
-    /// reaches the engine while it is open. `Esc` goes through its own path.
+    /// Keys of the Connect devices page: `j`/`k` and the arrows move, `Enter` moves
+    /// playback to the chosen device. The page swallows every other key except the
+    /// global ones (`1`–`7`, `O`, `Tab`, `q`, ...), so no Znicz key reaches the engine
+    /// while it shows. `Esc` and `4` go through the global path.
     pub(crate) fn on_spotify_devices_key(&mut self, key: KeyEvent) -> bool {
         let len = self.spotify_state.devices.len();
         match self.spotify_action(key) {
             Some(Action::MoveDown) => self.spotify_devices_cursor.step(1, len),
             Some(Action::MoveUp) => self.spotify_devices_cursor.step(-1, len),
             Some(Action::UseDevice) => self.transfer_to_selected_device(),
-            Some(Action::SpotifyDevices) => self.toggle_spotify_devices(),
             _ if spotify_mode::keeps_global(key) => return false,
             _ => {}
         }
         true
     }
 
-    /// Enter in the device list: transfer playback to the device under the cursor
-    /// on the transport lane, and close the list. An empty list does nothing.
+    /// Enter on the device list: transfer playback to the device under the cursor
+    /// on the transport lane. The page stays open. An empty list does nothing.
     fn transfer_to_selected_device(&mut self) {
         let len = self.spotify_state.devices.len();
         let Some(device) = self
@@ -192,7 +188,6 @@ impl App {
         else {
             return;
         };
-        self.modal = Modal::None;
         let op = SpotifyOp::Transfer {
             device_id: device.id,
             play: true,
@@ -321,6 +316,10 @@ impl App {
         self.spotify_unavailable = None;
         self.spotify_polled_at = None;
         self.spotify_queue_error = None;
+        // Entered from the local Devices page, that page now lists Spotify's devices.
+        if self.page == Page::Devices {
+            self.show_connect_devices();
+        }
     }
 
     /// Leave Spotify mode. Nothing is sent: Spotify keeps playing where it is.
@@ -329,8 +328,9 @@ impl App {
         self.spotify_queue_error = None;
         self.spotify_browser.reset();
         self.spotify_search = None;
-        if self.modal == Modal::SpotifyDevices {
-            self.modal = Modal::None;
+        // The Connect devices page is Spotify's: leaving the mode from it shows the Library (D35).
+        if self.page == Page::Devices {
+            self.page = Page::Library;
         }
         self.page_shown_again();
     }
@@ -359,7 +359,7 @@ mod tests {
     use crate::app::spotify_ui::tests::{
         FakeHost, settle, wait_for_count, wait_for_op, wait_until,
     };
-    use crate::app::{App, Modal, View};
+    use crate::app::{App, Focus, Modal, View};
     use crate::keys::{Context, context_hints};
     use crate::spotify_mode;
     use crate::spotify_worker::{Done, SpotifyAsk};
@@ -820,12 +820,14 @@ mod tests {
     }
 
     #[test]
-    fn comma_in_the_mode_opens_the_spotify_list_not_the_output_list() {
+    fn five_in_the_mode_shows_the_connect_devices_and_keeps_the_mode() {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
-        press(&mut app, KeyCode::Char(','));
-        assert_eq!(app.modal, Modal::SpotifyDevices);
+        press(&mut app, KeyCode::Char('5'));
+        assert_eq!(app.page, Page::Devices);
+        assert_eq!(app.shown_page(), Page::Devices);
+        assert!(app.in_spotify_mode());
         assert!(wait_for_op(&host, |op| *op == SpotifyOp::Devices));
     }
 
@@ -835,7 +837,7 @@ mod tests {
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
         app.spotify_state.devices = two_devices("");
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
         assert!(wait_for_op(&host, |op| *op == transfer_to("d1")));
@@ -848,7 +850,7 @@ mod tests {
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
         app.spotify_state.devices = two_devices("Desk");
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         press(&mut app, KeyCode::Enter);
         assert!(wait_for_op(&host, |op| *op == transfer_to("d1")));
     }
@@ -860,7 +862,7 @@ mod tests {
         *host.transfer_refusal.lock().unwrap() = Some("device did not take over".into());
         let mut app = mode_app(&dir, &host);
         app.spotify_state.devices = two_devices("");
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         press(&mut app, KeyCode::Enter);
         wait_until(&mut app, |a| {
             settings_tests::toast_texts(a)
@@ -875,7 +877,7 @@ mod tests {
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
         app.spotify_state.devices = two_devices("");
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         press(&mut app, KeyCode::Char('j'));
         press(&mut app, KeyCode::Enter);
         wait_until(&mut app, |a| {
@@ -891,9 +893,10 @@ mod tests {
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
         app.spotify_state.devices = two_devices("");
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         press(&mut app, KeyCode::Esc);
-        assert_eq!(app.modal, Modal::None);
+        assert_eq!(app.page, Page::Library, "Esc goes back to the browser");
+        assert!(app.in_spotify_mode(), "the mode is kept");
         assert!(
             !settle(&app, &[&*host])
                 .iter()
@@ -906,9 +909,9 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         press(&mut app, KeyCode::Enter);
-        assert_eq!(app.modal, Modal::SpotifyDevices);
+        assert_eq!(app.page, Page::Devices, "the page stays open");
         assert!(
             !settle(&app, &[&*host])
                 .iter()
@@ -949,7 +952,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
-        for key in ['A', 'L', 'F', 'U', 'J'] {
+        for key in ['A', 'L', 'F', 'J'] {
             press(&mut app, KeyCode::Char(key));
             assert!(
                 settings_tests::toast_texts(&app)
@@ -1013,17 +1016,98 @@ mod tests {
         let host = Arc::new(FakeHost::default());
         let mut app = mode_app(&dir, &host);
         seed_znicz_queue(&app);
-        press(&mut app, KeyCode::Char(','));
-        assert_eq!(app.modal, Modal::SpotifyDevices);
+        press(&mut app, KeyCode::Char('5'));
+        assert_eq!(app.page, Page::Devices);
         let queue = app.player.state().queue;
         let status = app.player.state().status;
         let toasts = settings_tests::toast_texts(&app);
         press(&mut app, KeyCode::Char(' '));
         press(&mut app, KeyCode::Char('n'));
-        assert_eq!(app.modal, Modal::SpotifyDevices, "the list stays open");
+        assert_eq!(app.page, Page::Devices, "the page stays open");
         assert_eq!(app.player.state().queue, queue);
         assert_eq!(app.player.state().status, status, "nothing started");
         assert_eq!(settings_tests::toast_texts(&app), toasts, "no Znicz toast");
+    }
+
+    #[test]
+    fn tab_in_the_mode_moves_between_the_sidebar_and_the_browser_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        assert_eq!(app.focus, Focus::Library);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.focus, Focus::Sidebar);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.focus, Focus::Library);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.focus, Focus::Sidebar, "the queue is not a stop");
+    }
+
+    #[test]
+    fn tab_from_the_focused_spotify_queue_goes_to_the_sidebar_not_the_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        press(&mut app, KeyCode::Char(']'));
+        assert_eq!(app.focus, Focus::Queue);
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.focus, Focus::Sidebar, "Tab runs from the queue's place");
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.focus, Focus::Library);
+        press(&mut app, KeyCode::Char(']'));
+        assert_eq!(app.focus, Focus::Queue);
+        press(&mut app, KeyCode::BackTab);
+        assert_eq!(app.focus, Focus::Library, "Shift-Tab from the queue");
+    }
+
+    #[test]
+    fn alt_arrows_in_the_mode_move_no_znicz_queue() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        seed_znicz_queue(&app);
+        press(&mut app, KeyCode::Char(']'));
+        assert_eq!(app.focus, Focus::Queue);
+        let queue = app.player.state().queue;
+        let offset = app.queue_h_offset;
+        for code in [KeyCode::Left, KeyCode::Right] {
+            app.on_key(key_with(code, KeyModifiers::ALT));
+        }
+        assert_eq!(app.queue_h_offset, offset, "the Znicz queue's titles stay");
+        assert_eq!(app.player.state().queue, queue);
+        press(&mut app, KeyCode::Char(']'));
+        for code in [KeyCode::Left, KeyCode::Right] {
+            app.on_key(key_with(code, KeyModifiers::ALT));
+        }
+        assert_eq!(app.queue_h_offset, offset, "nor from the browser");
+        assert!(app.in_spotify_mode());
+    }
+
+    #[test]
+    fn s_in_the_mode_is_refused_with_a_toast_and_keeps_the_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        press(&mut app, KeyCode::Char('s'));
+        assert!(
+            settings_tests::toast_texts(&app)
+                .iter()
+                .any(|t| t == spotify_mode::NO_STOP)
+        );
+        assert!(app.in_spotify_mode());
+        assert!(settle(&app, &[&*host]).is_empty(), "no stop is sent");
+    }
+
+    #[test]
+    fn comma_does_nothing_in_the_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        press(&mut app, KeyCode::Char(','));
+        assert_eq!(app.page, Page::Library);
+        assert_eq!(app.modal, Modal::None);
+        assert!(app.in_spotify_mode());
+        assert!(settle(&app, &[&*host]).is_empty());
     }
 
     #[test]
