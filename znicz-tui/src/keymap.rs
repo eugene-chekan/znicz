@@ -303,13 +303,14 @@ const GLOBAL: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Shift Left/Right seek here. Settings and its tab bar take them as the plain
-/// arrows, so they are left out. The Spotify device list does nothing with them.
+/// Shift Left/Right seek here, Settings included. The Spotify device list does
+/// nothing with them.
 const GLOBAL_ARROWS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
+    Context::Settings,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -384,13 +385,14 @@ const TAB_FOCUS: &[Context] = &[
     Context::SpotifyQueue,
     Context::SpotifyDevices,
 ];
-/// Plain Left/Right seek here. Settings takes them for its rows.
-/// The Spotify device list takes neither.
-const NO_SETTINGS_ROWS: &[Context] = &[
+/// Plain Left/Right seek here, Settings included: its rows change with `h` and
+/// `l` only. The Spotify device list takes neither.
+const PLAIN_ARROW_SEEK: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
+    Context::Settings,
     Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
@@ -439,6 +441,7 @@ const NO_BROWSE_QUEUE: &[Context] = &[
 /// Dispatch-only: `Space` plays or pauses where its hint is not shown. The login
 /// panel passes it on, so it reaches the playback keys.
 const SPACE_DISPATCH: &[Context] = &[
+    Context::Settings,
     Context::Sidebar,
     Context::Queue,
     Context::Devices,
@@ -590,7 +593,7 @@ pub const TABLE: &[Entry] = &[
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('='), Action::VolumeUp, None, None),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('-'), Action::VolumeDown, None, None),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('_'), Action::VolumeDown, None, None),
-    ent(NO_SETTINGS_ROWS, key(KeyCode::Left), Action::SeekBackward5, None, None),
+    ent(PLAIN_ARROW_SEEK, key(KeyCode::Left), Action::SeekBackward5, None, None),
     ent(GLOBAL_ARROWS, with(KeyCode::Left, KeyModifiers::SHIFT), Action::SeekBackward30, None, None),
     ent(PAN_ARROWS, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
     ent(NAV_HELP, ch('G'), Action::Last, None, None),
@@ -633,7 +636,7 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch('F'), Action::AddFolder, Some("F add folder"), row(LIBRARY_G, "F", "add a music folder")),
     ent(LIB, with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanLibrary, None, row(LIBRARY_G, "Ctrl-r", "rescan music folders")),
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(LIBRARY_G, "Esc", "drop marks, or back one browse level")),
-    ent(NO_SETTINGS_ROWS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
+    ent(PLAIN_ARROW_SEEK, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
     ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
@@ -692,22 +695,11 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Sidebar], ch('G'), Action::Last, None, None),
     ent(&[Context::Sidebar], key(KeyCode::End), Action::Last, None, None),
     // Settings
-    // Stands for `Enter / Space`; the table holds Enter only.
-    ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, Some("Enter change"), row(SETTINGS_G, "Enter / Space", "change")),
+    ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, Some("Enter change"), row(SETTINGS_G, "Enter", "change")),
     // Guarded: the slider's Enter, for the row that takes a typed value.
     ent(&[Context::Settings], key(KeyCode::Enter), Action::SettingsChange, None, row(SETTINGS_G, "Enter on a slider", "type a value")),
-    // Dispatch-only: Space changes a row too.
-    ent(&[Context::Settings], ch(' '), Action::SettingsChange, None, None),
     ent(&[Context::Settings], ch('h'), Action::SettingsPrevious, Some("h/l choose"), row(SETTINGS_G, "h / l", "choose")),
-    // Dispatch-only: the arrows choose too; the h / l help row covers them.
-    ent(&[Context::Settings], key(KeyCode::Left), Action::SettingsPrevious, None, None),
     ent(&[Context::Settings], ch('l'), Action::SettingsNext, None, None),
-    ent(&[Context::Settings], key(KeyCode::Right), Action::SettingsNext, None, None),
-    // Dispatch-only: Shift and Alt arrows change a row as the plain arrows do.
-    ent(&[Context::Settings], with(KeyCode::Left, KeyModifiers::SHIFT), Action::SettingsPrevious, None, None),
-    ent(&[Context::Settings], with(KeyCode::Left, KeyModifiers::ALT), Action::SettingsPrevious, None, None),
-    ent(&[Context::Settings], with(KeyCode::Right, KeyModifiers::SHIFT), Action::SettingsNext, None, None),
-    ent(&[Context::Settings], with(KeyCode::Right, KeyModifiers::ALT), Action::SettingsNext, None, None),
     ent(&[Context::Settings], ch('d'), Action::SettingsRemoveFolder, None, row(SETTINGS_G, "d", "remove folder")),
     ent(&[Context::SettingsLogin], ch('c'), Action::LoginCopy, Some("c copy URL"), row(SETTINGS_G, "Login: c", "copy the login URL")),
     ent(&[Context::SettingsLogin], key(KeyCode::Enter), Action::LoginPaste, Some("Enter paste"), row(SETTINGS_G, "Login: Enter", "paste the redirect address")),
@@ -834,19 +826,11 @@ pub const TABLE: &[Entry] = &[
     ent(NAV_HELP, ch('g'), Action::First, None, row(NAV_G, "g / G", "first / last row")),
 ];
 
-/// Today's intentional clashes. Step 4 of the TUI redesign empties this list.
-///
-/// A `(context, key)` pair here is allowed to have more than one action in that
-/// context, or to mean something other than the shared action of its key. Every
-/// entry needs a comment saying why its two meanings agree or never meet.
-/// Entries are keyed on `KeyCode` alone, so `(Settings, Left)` also covers
-/// Shift-← and Alt-← in that context.
-pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[
-    // Settings: Space and ←/→ change the value; playback is not bound here.
-    (Context::Settings, KeyCode::Char(' ')),
-    (Context::Settings, KeyCode::Left),
-    (Context::Settings, KeyCode::Right),
-];
+/// Empty: no key has two actions in one context, and every shared key means its
+/// shared action everywhere it is bound. An entry would need a comment naming
+/// both meanings and why they never meet, and the test
+/// `shared_keys_appear_in_the_allow_list_only_when_they_clash` would then accept it.
+pub const CLASH_ALLOW_LIST: &[(Context, KeyCode)] = &[];
 
 /// The action a key sends in a context, from the first table entry that
 /// matches. SHIFT is ignored for `KeyCode::Char` on both sides, since terminals
@@ -1584,50 +1568,43 @@ mod tests {
     }
 
     #[test]
-    fn settings_arrows_with_shift_or_alt_act_as_the_plain_arrows() {
-        for context in [Context::Settings] {
-            for (plain, shifted, alted) in [
-                (KeyCode::Right, shift(KeyCode::Right), alt(KeyCode::Right)),
-                (KeyCode::Left, shift(KeyCode::Left), alt(KeyCode::Left)),
-            ] {
-                let expected = action_for(context, press(plain));
-                assert!(expected.is_some(), "{context:?} {plain:?} has an action");
-                assert_eq!(
-                    action_for(context, shifted),
-                    expected,
-                    "{context:?} shift {plain:?}"
-                );
-                assert_eq!(
-                    action_for(context, alted),
-                    expected,
-                    "{context:?} alt {plain:?}"
-                );
-                for seek_or_pan in [
-                    Action::SeekForward30,
-                    Action::SeekBackward30,
-                    Action::PanTitleRight,
-                    Action::PanTitleLeft,
-                ] {
-                    assert_ne!(expected, Some(seek_or_pan));
-                }
-            }
-        }
+    fn settings_arrows_seek_and_never_change_a_value() {
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Left)),
+            Some(Action::SeekBackward5)
+        );
+        assert_eq!(
+            action_for(Context::Settings, shift(KeyCode::Left)),
+            Some(Action::SeekBackward30)
+        );
+        assert_eq!(
+            action_for(Context::Settings, press(KeyCode::Right)),
+            Some(Action::SeekForward5)
+        );
+        assert_eq!(
+            action_for(Context::Settings, shift(KeyCode::Right)),
+            Some(Action::SeekForward30)
+        );
+        // Settings has no pannable title, so Alt-arrows do nothing there.
+        assert_eq!(action_for(Context::Settings, alt(KeyCode::Left)), None);
+        assert_eq!(action_for(Context::Settings, alt(KeyCode::Right)), None);
     }
 
     #[test]
     fn settings_rows_and_sidebar_keys_come_from_the_table() {
-        // Rows: Space, the arrows and h/l change a value; Up and k move between rows.
+        // Rows: h and l change a value, Enter changes it, Space plays or pauses;
+        // Up and k move between rows.
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Char(' '))),
-            Some(Action::SettingsChange)
+            Some(Action::PlayPause)
         );
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Left)),
-            Some(Action::SettingsPrevious)
+            Some(Action::SeekBackward5)
         );
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Right)),
-            Some(Action::SettingsNext)
+            Some(Action::SeekForward5)
         );
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Char('l'))),

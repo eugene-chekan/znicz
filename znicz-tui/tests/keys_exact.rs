@@ -118,23 +118,26 @@ fn alt_q_in_the_library_does_not_quit() {
 }
 
 #[test]
-fn shift_right_in_settings_changes_the_value_like_right() {
-    // Settings has a switch on its first row (Display: show cover). Right
-    // switches it on and Left off; Shift-Right must do what Right does.
+fn arrows_in_settings_seek_and_leave_the_values_alone() {
+    // Settings has a switch on its first row (Display: show cover). The arrows
+    // seek, as on every other page, so they never switch it; h does.
     let mut app = new_app();
     press_char(&mut app, '7');
     assert_eq!(app.page, Page::Settings);
     assert!(app.tui.show_cover, "show cover starts on");
 
     press(&mut app, KeyCode::Left);
-    assert!(!app.tui.show_cover, "Left switches show cover off");
-
+    assert!(app.tui.show_cover, "Left leaves show cover on");
+    press(&mut app, KeyCode::Right);
+    assert!(app.tui.show_cover, "Right leaves show cover on");
     press_shift(&mut app, KeyCode::Right);
-    assert!(
-        app.tui.show_cover,
-        "Shift-Right switches it on, as Right does"
-    );
+    assert!(app.tui.show_cover, "Shift-Right leaves show cover on");
+    press_alt(&mut app, KeyCode::Right);
+    assert!(app.tui.show_cover, "Alt-Right leaves show cover on");
     assert_eq!(app.page, Page::Settings, "Settings stays open");
+
+    press_char(&mut app, 'h');
+    assert!(!app.tui.show_cover, "h switches show cover off");
 }
 
 /// A library with one music folder, scanned, and a Settings modal on its

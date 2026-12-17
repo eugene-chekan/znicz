@@ -25,11 +25,11 @@ pub(super) mod spotify;
 /// How a key changes a Settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Change {
-    /// Enter or Space: flip a switch, or step a choice forward and wrap.
+    /// Enter: flip a switch, or step a choice forward and wrap.
     Activate,
-    /// `l` or `→`: switch on, or step a choice forward and stop at the end.
+    /// `l`: switch on, or step a choice forward and stop at the end.
     Forward,
-    /// `h` or `←`: switch off, or step a choice back and stop at the start.
+    /// `h`: switch off, or step a choice back and stop at the start.
     Back,
 }
 
@@ -150,11 +150,6 @@ impl App {
         }
         if self.spotify_confirm.is_some() && key.code == KeyCode::Enter {
             self.confirm_spotify();
-            return true;
-        }
-        // Space is not a confirm: while the question waits, it does nothing, so
-        // it neither opens the row's prompt nor starts a login.
-        if self.spotify_confirm.is_some() && action == Some(Action::SettingsChange) {
             return true;
         }
         match action {
@@ -328,7 +323,7 @@ impl App {
         self.save_setting(row, before, replace_client_id);
     }
 
-    /// Enter or Space on a slider row: a prompt holding the current value, in
+    /// Enter on a slider row: a prompt holding the current value, in
     /// the row's unit, with the caret at the end.
     fn open_slider_prompt(&mut self, row: &Row) {
         let (Some(slider), Some(time)) = (
@@ -437,8 +432,8 @@ impl App {
                     settings::step_choice(row, &mut self.tui, forward, wrap)
                 }
             }
-            // Enter and Space open the typed-value prompt (`open_slider_prompt`);
-            // here only the arrows step, one grid value at a time, and stop at the ends.
+            // Enter opens the typed-value prompt (`open_slider_prompt`); here only
+            // h and l step, one grid value at a time, and stop at the ends.
             Kind::Slider(slider) => {
                 let forward = match change {
                     Change::Forward => true,
@@ -907,7 +902,7 @@ pub(crate) mod tests {
         assert_eq!(app.cover_draw_key, None, "the cover is drawn again");
 
         for _ in 0..3 {
-            press(&mut app, KeyCode::Left);
+            press(&mut app, KeyCode::Char('h'));
         }
         assert_eq!(app.tui.cover_size, CoverSize::P100);
         press(&mut app, KeyCode::Char('h'));
@@ -925,7 +920,7 @@ pub(crate) mod tests {
             press(&mut app, KeyCode::Enter);
         }
         assert_eq!(app.tui.cover_size, CoverSize::P25);
-        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Enter);
         assert_eq!(app.tui.cover_size, CoverSize::P100, "wraps to 100%");
         assert_eq!(saved(&dir)["tui"]["cover_size"].as_integer(), Some(100));
     }

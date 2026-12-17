@@ -1021,10 +1021,9 @@ fn a_click_on_a_narrow_drawer_row_over_a_page_does_not_reach_the_page_row() {
 
 #[test]
 fn playback_keys_work_over_every_page() {
-    // Space reaches playback on Playlists, Radio, Devices and Messages. An empty queue
+    // Space reaches playback on Playlists, Radio, Devices, Messages and Settings. An empty queue
     // makes playback say so, which shows the key got through without an audio device.
-    // Settings binds Space to its own rows, so it is not checked here.
-    for page_key in ['2', '3', '5', '6'] {
+    for page_key in ['2', '3', '5', '6', '7'] {
         let (mut app, _dir) = fixture();
         press_char(&mut app, page_key);
         let page = app.page;

@@ -87,7 +87,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -215,7 +215,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -343,7 +343,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -471,7 +471,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -599,7 +599,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -727,7 +727,7 @@ help: Radio [dim]
   Ctrl-r | reload stations.toml
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -771,7 +771,7 @@ title: Settings
 hints: Enter change | Enter | KeyModifiers(0x0); h/l choose | Char('h') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 help: Settings
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -983,7 +983,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -1027,7 +1027,7 @@ title: Settings
 hints: Enter save | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: none
 help: Settings
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -1155,7 +1155,7 @@ title: Settings
 hints: c copy URL | Char('c') | KeyModifiers(0x0); Enter paste | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: ? more
 help: Settings
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -1369,7 +1369,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -1495,7 +1495,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -1623,7 +1623,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -1751,7 +1751,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -1879,7 +1879,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2010,7 +2010,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2135,7 +2135,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2263,7 +2263,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2391,7 +2391,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2521,7 +2521,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2647,7 +2647,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2797,7 +2797,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -2925,7 +2925,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -3053,7 +3053,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -3181,7 +3181,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
@@ -3309,7 +3309,7 @@ help: Devices [dim]
   Ctrl-r | rescan devices
   Esc | close
 help: Settings [dim]
-  Enter / Space | change
+  Enter | change
   Enter on a slider | type a value
   h / l | choose
   d | remove folder

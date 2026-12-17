@@ -328,7 +328,7 @@ mod tests {
         press(&mut app, KeyCode::Char('7'));
         app.open_section(Tab::Spotify);
         select(&mut app, Row::PlaybackDevice);
-        press(&mut app, KeyCode::Left);
+        press(&mut app, KeyCode::Char('h'));
         assert!(saved(&dir)["spotify"].get("device").is_none());
         assert!(app.spotify.device.is_empty());
     }
@@ -1359,7 +1359,7 @@ mod tests {
     }
 
     #[test]
-    fn space_under_a_pending_client_id_question_opens_no_prompt_and_keeps_the_question() {
+    fn space_under_a_pending_client_id_question_plays_or_pauses_and_keeps_the_question() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('7'));
@@ -1367,7 +1367,14 @@ mod tests {
         select(&mut app, Row::ClientId);
         app.spotify_confirm = Some(SpotifyConfirm::ClientId("x".into()));
         press(&mut app, KeyCode::Char(' '));
-        assert!(app.settings_prompt.is_none());
+        assert!(app.settings_prompt.is_none(), "Space opens no prompt");
+        assert!(
+            app.toasts
+                .current()
+                .is_some_and(|t| t.text.contains("queue is empty")),
+            "Space reaches playback: {:?}",
+            app.toasts.current().map(|t| t.text.clone())
+        );
         assert_eq!(
             app.spotify_confirm,
             Some(SpotifyConfirm::ClientId("x".into()))
