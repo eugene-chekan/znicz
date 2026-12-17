@@ -33,6 +33,8 @@ pub struct HitMap {
     pub library_albums: Option<ListHit>,
     pub library_tracks: Option<ListHit>,
     pub queue: Option<ListHit>,
+    /// The narrow shape's queue drawer, whole: its border, title and blank rows included.
+    pub drawer: Option<Rect>,
     pub overlay: Option<Rect>,
     pub overlay_list: Option<ListHit>,
     /// The rows of the open page in the main area (Messages, Devices).

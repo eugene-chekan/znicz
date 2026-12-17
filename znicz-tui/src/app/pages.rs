@@ -274,6 +274,32 @@ mod tests {
     }
 
     #[test]
+    fn leaving_the_mode_with_o_returns_to_the_devices_page_it_was_entered_from() {
+        use znicz_core::{SpotifyLogin, SpotifyState};
+        let mut app = app();
+        app.spotify_state = SpotifyState {
+            login: SpotifyLogin::LoggedIn,
+            ..SpotifyState::default()
+        };
+        press(&mut app, KeyCode::Char('5'));
+        press(&mut app, KeyCode::Char('4'));
+        assert!(app.in_spotify_mode());
+        assert_eq!(
+            app.shown_page(),
+            Page::Library,
+            "entering shows the browser"
+        );
+        press(&mut app, KeyCode::Char('O'));
+        assert!(!app.in_spotify_mode());
+        assert_eq!(
+            app.page,
+            Page::Devices,
+            "O returns to the page open before the mode"
+        );
+        assert_eq!(app.shown_page(), Page::Devices);
+    }
+
+    #[test]
     fn close_all_modals_ends_on_the_library_page() {
         let mut app = app();
         press(&mut app, KeyCode::Char('2'));

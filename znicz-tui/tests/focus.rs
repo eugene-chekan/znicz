@@ -2,15 +2,16 @@
 //! open each entry, Enter and `l` give the main area focus back, and the Settings
 //! sections are sidebar entries rather than digits.
 
-use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
-use znicz_core::{AudioConfig, PlayerHandle, spawn_player};
+use znicz_core::{AudioConfig, Command, PlayerHandle, QueueItem, spawn_player};
 use znicz_tui::app::{Page, View};
 use znicz_tui::keys::Context;
 use znicz_tui::library_pane::ColumnFocus;
 use znicz_tui::settings::Tab;
+use znicz_tui::views::sidebar::SidebarEntry;
 use znicz_tui::{App, Focus, views};
 
 fn player() -> PlayerHandle {
@@ -476,5 +477,80 @@ fn at_80_columns_the_drawer_sits_beside_the_sidebar_column() {
     assert!(
         main.x >= 20,
         "the drawer starts right of the sidebar column"
+    );
+}
+
+/// Seed the queue with one stream, which a play from the library must replace.
+fn queue_a_stream(app: &mut App) {
+    let stream = QueueItem::stream("Example", "http://127.0.0.1:1/stream");
+    app.player
+        .send_blocking(Command::QueueAdd(vec![stream]))
+        .expect("queue add");
+}
+
+/// A left click at `column`, `row`.
+fn click(app: &mut App, column: u16, row: u16) {
+    app.on_mouse(MouseEvent {
+        kind: MouseEventKind::Down(MouseButton::Left),
+        column,
+        row,
+        modifiers: KeyModifiers::NONE,
+    });
+}
+
+#[test]
+fn a_digit_for_the_shown_page_closes_a_sheet_drawer_at_80x24() {
+    // At 80 columns the open drawer is a full-width sheet over main. The digit for the page
+    // already shown must not leave focus on the covered main with the drawer still open.
+    let mut app = app_with_library_rows();
+    queue_a_stream(&mut app);
+    redraw(&mut app, 80, 24);
+    press_char(&mut app, ']');
+    assert!(app.queue_open);
+    press_char(&mut app, '1');
+    assert_eq!(app.focus, Focus::Library);
+    assert!(
+        !app.queue_open,
+        "the sheet closes, so the library Enter acts on is the one on screen"
+    );
+}
+
+#[test]
+fn esc_from_the_sidebar_closes_a_sheet_drawer_at_80x24() {
+    let mut app = app_with_library_rows();
+    redraw(&mut app, 80, 24);
+    press_char(&mut app, ']');
+    press(&mut app, KeyCode::BackTab); // the sheet drawer's queue, then the sidebar
+    assert_eq!(app.focus, Focus::Sidebar);
+    redraw(&mut app, 80, 24);
+    press(&mut app, KeyCode::Esc);
+    assert_eq!(app.focus, Focus::Library);
+    assert!(
+        !app.queue_open,
+        "Esc hands focus to a main area that is seen"
+    );
+}
+
+#[test]
+fn a_section_clicked_in_the_overlay_sidebar_closes_a_sheet_drawer_below_70_columns() {
+    let mut app = new_app();
+    press_char(&mut app, '7'); // Settings, so its sections are sidebar entries
+    redraw(&mut app, 60, 20);
+    press_char(&mut app, ']');
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(app.focus, Focus::Sidebar);
+    redraw(&mut app, 60, 20);
+    let (rect, _) = app
+        .hits
+        .sidebar
+        .iter()
+        .copied()
+        .find(|(_, entry)| matches!(entry, SidebarEntry::Section(_)))
+        .expect("a Settings section is drawn in the overlay");
+    click(&mut app, rect.x + 1, rect.y);
+    assert_eq!(app.focus, Focus::Library);
+    assert!(
+        !app.queue_open,
+        "the click does not leave a hidden main focused"
     );
 }

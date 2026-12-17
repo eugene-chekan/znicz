@@ -2,8 +2,8 @@
 //!
 //! One table holds every key that has a footer hint or a help row. The footer
 //! hints and the help overlay are derived from it (see `keys.rs`), and
-//! `action_for` finds the action a key sends in a context. Dispatch still
-//! lives in `app`; later steps move it onto this table.
+//! `action_for` finds the action a key sends in a context. Dispatch lives in
+//! `app`, which asks `action_for` what a key does.
 
 use crate::keys::{Binding, Context};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -42,6 +42,8 @@ pub enum Action {
     CycleRepeat,
     ToggleShuffle,
     ReloadList,
+    /// Ctrl-r on Playlists and in an open playlist: the saved list and the open rows.
+    ReloadPlaylists,
     PanTitleLeft,
     PanTitleRight,
     MoveDown,
@@ -206,7 +208,6 @@ const NAV_G: Group = Group::Navigation;
 const LIBRARY_G: Group = Group::Area("Library");
 const QUEUE_G: Group = Group::Area("Queue");
 const PLAYLISTS_G: Group = Group::Area("Playlists");
-const PLAYVIEW_G: Group = Group::Area("Playlist view");
 const DEVICES_G: Group = Group::Area("Devices");
 const SETTINGS_G: Group = Group::Area("Settings");
 const STAGE_G: Group = Group::Area("Stage");
@@ -614,7 +615,7 @@ pub const TABLE: &[Entry] = &[
     ent(STEP_SHIFT, with(KeyCode::Up, KeyModifiers::SHIFT), Action::MoveUp, None, None),
     ent(STEP_SHIFT, with(KeyCode::Down, KeyModifiers::SHIFT), Action::MoveDown, None, None),
     ent(NAV_PAGE, key(KeyCode::PageUp), Action::PageUp, None, None),
-    ent(NAV_PAGE, key(KeyCode::PageDown), Action::PageDown, None, None),
+    ent(NAV_PAGE, key(KeyCode::PageDown), Action::PageDown, None, row(NAV_G, "PgDn / PgUp", "page down / up")),
     ent(&[Context::Queue], with(KeyCode::Down, KeyModifiers::ALT), Action::MoveRowDown, None, None),
     // Esc: `on_esc` decides what it does; these say where Esc is taken.
     ent(&[Context::Queue], key(KeyCode::Esc), Action::Back, None, None),
@@ -633,7 +634,7 @@ pub const TABLE: &[Entry] = &[
     ent(NO_SPOTIFY, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
     ent(STAGE_BOTH, ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
-    ent(LIB, ch('A'), Action::AddAllToQueue, None, row(LIBRARY_G, "A", "add everything listed")),
+    ent(LIB, ch('A'), Action::AddAllToQueue, None, row(SHARED_G, "A", "add everything listed")),
     ent(LIB, ch('x'), Action::Mark, None, row(SHARED_G, "x", "mark / unmark the row")),
     ent(LIB, with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(SHARED_G, "Shift-↑ / Shift-↓", "mark while moving")),
     // Dispatch-only: Shift-↓ marks too; its help row is the Shift-↑ one above.
@@ -730,6 +731,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Radio], ch('c'), Action::RadioCopy, None, None),
     ent(&[Context::Radio], ch('d'), Action::RadioDelete, Some("d delete"), None),
     ent(&[Context::Radio], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RadioReload, None, None),
+    ent(&[Context::Playlists, Context::PlaylistView], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadPlaylists, None, None),
     ent(&[Context::Radio], key(KeyCode::Esc), Action::Close, Some("Esc close"), None),
     // Playlist view
     ent(&[Context::PlaylistView], key(KeyCode::Enter), Action::PlaylistRowPlay, Some("Enter play"), None),
@@ -737,7 +739,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::PlaylistView], ch('L'), Action::AddToPlaylist, None, None),
     ent(&[Context::PlaylistView], ch('J'), Action::JumpToPlaying, Some("J jump"), None),
     ent(&[Context::PlaylistView], ch('h'), Action::Back, None, None),
-    ent(&[Context::PlaylistView], ch('A'), Action::AddAllToQueue, None, row(PLAYVIEW_G, "A", "add every row to the queue")),
+    ent(&[Context::PlaylistView], ch('A'), Action::AddAllToQueue, None, None),
     ent(&[Context::PlaylistView], ch('d'), Action::PlaylistRowDelete, Some("d delete"), None),
     // Dispatch-only: Del deletes too; its help row is the `d / Del` one above.
     ent(&[Context::PlaylistView], key(KeyCode::Delete), Action::PlaylistRowDelete, None, None),
@@ -806,7 +808,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::SpotifyBrowse], ch(']'), Action::SpotifyQueueToggle, Some("] queue"), None),
     // Dispatch-only: the stage and the queue drawer add the highlighted track too.
     ent(&[Context::SpotifyStage, Context::SpotifyQueue], ch('a'), Action::SpotifyQueueAdd, None, None),
-    ent(&[Context::SpotifyBrowse], key(KeyCode::PageDown), Action::SpotifyPageDown, None, row(SPOTIFY_G, "PgDn / PgUp", "page down / up")),
+    ent(&[Context::SpotifyBrowse], key(KeyCode::PageDown), Action::SpotifyPageDown, None, None),
     // Dispatch-only: PgUp pages up; its help row is the PgDn one above.
     ent(&[Context::SpotifyBrowse], key(KeyCode::PageUp), Action::SpotifyPageUp, None, None),
     ent(SPOTIFY_NO_DEVICES, key(KeyCode::Char(' ')), Action::PlayPause, None, None),
@@ -1078,7 +1080,7 @@ mod tests {
             action_for(Context::Queue, press(KeyCode::Char(' '))),
             Some(Action::PlayPause)
         );
-        // Up on the first settings row moves the cursor; the handler takes the tab bar from there.
+        // Up on the first settings row maps to MoveUp, which does nothing there: no tab bar (D15).
         assert_eq!(
             action_for(Context::Settings, press(KeyCode::Up)),
             Some(Action::MoveUp)
@@ -2244,13 +2246,14 @@ mod tests {
             (Context::Devices, Action::RescanDevices),
             (Context::Radio, Action::RadioReload),
             (Context::SpotifyBrowse, Action::ReloadList),
+            (Context::Playlists, Action::ReloadPlaylists),
+            (Context::PlaylistView, Action::ReloadPlaylists),
         ];
         for (c, action) in reloads {
             assert_eq!(action_for(c, ctrl('r')), Some(action), "Ctrl-r in {c:?}");
             assert_eq!(action_for(c, press(KeyCode::Char('r'))), None, "r in {c:?}");
         }
         assert_eq!(action_for(Context::Stage, ctrl('r')), None);
-        assert_eq!(action_for(Context::Playlists, ctrl('r')), None);
         assert_eq!(action_for(Context::Queue, ctrl('r')), None);
     }
 

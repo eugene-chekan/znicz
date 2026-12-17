@@ -1587,11 +1587,6 @@ impl LibraryPane {
         self.library.as_ref()?.count_under(folder).ok()
     }
 
-    /// Compatibility alias used by reload key.
-    pub fn reload_albums(&mut self) {
-        self.reload_browse();
-    }
-
     fn refresh_albums_for_selection(&mut self) {
         let Some(index) = self.selected_artist_index() else {
             self.albums.clear();

@@ -335,7 +335,7 @@ or Spotify mode is left.
   pressing its digit over the hidden page, leaves Stage and shows the page in Browse.
 - Spotify mode (`O`): a digit opens its page and leaves the mode, except `4` and
   `5`. `5` shows the Connect devices page inside the mode, and `4` or `Esc` there
-  returns to the browser. `O` leaves the mode from either view. A sidebar click on
+  returns to the browser. `O` leaves the mode from either view, back to the page open before it. A sidebar click on
   Spotify keeps the open page, so leaving the mode returns to it. Any other sidebar
   entry leaves the mode.
 - When a page is shown again (Stage closes, or Spotify mode is left), focus goes
@@ -429,7 +429,8 @@ anything else.
 - `N` creates (a playlist, a station), `R` renames or edits, `c` copies, `d` deletes.
 - `/` searches the Library, and filters the rows of the pages listed in
   [Pages](#pages). `Ctrl-r` reloads the list in front: the library rescans, devices
-  rescan, Radio re-reads its stations, and Spotify reloads its list.
+  rescan, Radio re-reads its stations, Playlists re-reads the saved list and the open
+  playlist, and Spotify reloads its list.
 - `]` opens or closes the queue. `v` / `i` switch between Browse and Stage. `?` is
   help, `q` quits the TUI, and `Alt-←` / `Alt-→` pan long titles.
 - `Space` plays or pauses everywhere, Settings included. `n` is the next track and `p`
@@ -461,10 +462,10 @@ tabs hold only their area's own keys, so each key is listed once, on one tab:
 
 | Tab | Holds |
 | --- | --- |
-| Everywhere | Navigation, Switching, Shared and Playback: the shared keys, `?`, `q`, `u` |
-| Library | `A` add everything listed, `F` add a music folder |
+| Everywhere | Navigation, Switching, Shared and Playback: the shared keys, `A` add everything listed, `?`, `q`, `u` |
+| Library | `F` add a music folder |
 | Queue | `d` / Del remove marked rows, or the selected one |
-| Playlists | `l` open the playlist's rows; in the playlist view, `A` add every row |
+| Playlists | `l` open the playlist's rows; in the playlist view, `J` jumps to the playing row |
 | Radio | nothing of its own: the tab says every key here is on Everywhere |
 | Spotify | the browser's and the mode's keys, including `s` and `O` |
 | Devices | `Enter` use this output device |
@@ -543,8 +544,8 @@ is drawn depends on config and width:
 - **`library_layout = "tree"`**: expandable tree at any width. **l** expands
   and **h** collapses or jumps to the parent; **Space** only plays or pauses.
   Open nodes are remembered for the session only. Album lists are cached per
-  expanded artist, so a redraw does not re-scan the library; **Ctrl-r** refreshes
-  those lists.
+  expanded artist, so a redraw does not re-scan the library. **Ctrl-r** rescans the
+  music folders, as it does on the Library; with no folders set it only says so.
 
 `/` opens search. Results are entity hits — artists, albums, then
 title-matched tracks. **Enter** plays the hit by the rules under
@@ -1040,7 +1041,7 @@ decode, the signal-path line includes the stream’s coded bitrate (`N kbps`).
 Playing a station puts that stream on the queue, so the queue can show a
 station name.
 
-`Ctrl-r` on the library, devices, radio or Spotify reloads **the list in front**.
+`Ctrl-r` on the library, devices, radio, playlists or Spotify reloads **the list in front**.
 Repeat is `e`, shuffle is `z`. The full keymap lives in `znicz-tui/src/keymap.rs`
 and in the `?` overlay.
 
@@ -1054,8 +1055,9 @@ Hints give way to it on narrow terminals; it goes only when the row cannot hold
 `O` turns Spotify mode on from Browse or Stage, with no modal open. It needs a
 login: without one it toasts `Spotify: log in under Settings → Spotify (7)`
 and stays out. Once the mode is on, `v` / `i` still switch Browse and Stage.
-`O` again, or `O znicz`, leaves. Leaving sends nothing, so Spotify keeps playing
-where it is. The browser's levels and the search prompt are cleared.
+`O` again, or `O znicz`, leaves, back to the page that was open before the mode
+(from the local Devices page, that is Devices). Leaving sends nothing, so Spotify
+keeps playing where it is. The browser's levels and the search prompt are cleared.
 
 If the login is lost while the mode is on, the mode is left with the toast
 `Spotify: logged out; O again after logging in`.
@@ -1140,7 +1142,7 @@ These work in Browse and in Stage.
 | `e` | Repeat: off, then the context, then one track, then off |
 | `z` | Shuffle on / off |
 | `a` | Queue the highlighted track. An album, playlist or artist gets a toast: `Spotify's queue takes one track at a time` |
-| `5` | The Spotify Connect devices page, keeping the mode. `Enter` moves playback to the chosen device and starts it; `4` or `Esc` returns to the browser; `Ctrl-r` reloads the device list; `O` leaves the mode. Other keys do nothing there, apart from the global ones |
+| `5` | The Spotify Connect devices page, keeping the mode. `Enter` moves playback to the chosen device and starts it; `4` or `Esc` returns to the browser; `Ctrl-r` reloads the device list; `O` leaves the mode. Space, `n`, the seek keys and the volume keys drive Spotify as in the browser. Other keys do nothing there, apart from the global ones |
 | `]` | Spotify queue, read-only: a drawer in the narrow shape, the panel's column in the wide one. It is read again every 3 s while open. While it is open the browser behind it takes no keys and the wheel does nothing: `j` / `k`, `g` / `G`, `Enter`, `l` and the paging keys do nothing, so nothing plays and the Znicz queue cursor does not move. Its other keys (`d`, `C`, Alt-arrows) do nothing too: the Znicz queue is never changed from here, and nothing starts. A failed read shows its reason in the drawer in place of the rows (see Errors below) |
 | `s` | A toast: `Spotify has no stop: Space pauses`. Nothing else changes |
 | `A`, `L`, `F`, `J` | A toast: `not in Spotify mode`. Library keys only. `U` is not bound here |

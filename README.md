@@ -212,7 +212,7 @@ The overlay footer shows the running version. The essentials:
 | → ← | Seek ±5s (Shift-→ / Shift-← for ±30s) |
 | + / - | Volume in 1 % steps; `m` mutes (fades out and in over half a second) |
 | e / z | Repeat (off, all, one) / shuffle |
-| Ctrl-r | Reload the list in front (rescan the library or devices, re-read stations) |
+| Ctrl-r | Reload the list in front (rescan the library or devices, re-read stations or playlists) |
 | j k, g G, Ctrl-d Ctrl-u | Move in the list |
 | h l | Left / right: column, level, back / into (never plays) |
 | l / h | Open or expand a row, go back or collapse a tree node |
@@ -233,7 +233,7 @@ The overlay footer shows the running version. The essentials:
 | v / i | Stage: full-screen now playing (cover, details, signal path); again to return to Browse |
 | 5 | Devices |
 | 7 | Settings, in sections listed under it in the sidebar: display, audio, playback (fades and crossfade), library (music folders), general (update check), Spotify; saved to `config.toml` |
-| ? / q | Help / quit TUI (`s` stops playback)
+| ? / q | Help / quit TUI (`s` stops playback) |
 
 Some terminals do not send Alt-arrows (for example macOS Terminal until you
 enable "Use Option as Meta key"); `Alt-↑` / `Alt-↓` and the `Alt-←` / `Alt-→` pan need that.

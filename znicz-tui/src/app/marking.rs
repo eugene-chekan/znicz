@@ -24,16 +24,21 @@ pub(super) fn mark_keys<K: Clone + PartialEq>(marks: &mut Marks<K>, keys: Vec<K>
 }
 
 impl App {
-    /// The focused list is on screen and takes keys, so its marks apply.
+    /// The focused list is on screen and takes keys, so its marks apply. The queue is on
+    /// screen while it has focus, on any page; the library's rows only on the Library page.
     pub(super) fn marking_list_visible(&self) -> bool {
         // Spotify mode shows Spotify's browser and queue, not Znicz's lists.
-        !self.spotify_mode
-            && self.modal == Modal::None
-            && self.shown_page() == Page::Library
-            && !self.library.is_typing()
-            && self.folder_prompt.is_none()
-            && ((self.focus == Focus::Queue && self.queue_open)
-                || (self.focus == Focus::Library && self.view == View::Browse))
+        if self.spotify_mode
+            || self.modal != Modal::None
+            || self.library.is_typing()
+            || self.folder_prompt.is_some()
+        {
+            return false;
+        }
+        (self.focus == Focus::Queue && self.queue_open)
+            || (self.focus == Focus::Library
+                && self.view == View::Browse
+                && self.shown_page() == Page::Library)
     }
 
     /// Queue marks belong to one queue revision: a new one drops them.
@@ -166,7 +171,11 @@ impl App {
 
     /// The footer's `N marked · X clear`, while the focused list has marks.
     pub(crate) fn marks_footer(&self) -> Option<FooterLabel> {
-        if self.modal == Modal::None && self.shown_page() == Page::Playlists {
+        // The open playlist's own marks, unless the queue has focus: its marks are the queue's.
+        if self.modal == Modal::None
+            && self.shown_page() == Page::Playlists
+            && self.focus != Focus::Queue
+        {
             return self.playlist_view_marks_footer();
         }
         if !self.marking_list_visible() {

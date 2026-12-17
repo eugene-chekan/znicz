@@ -11,7 +11,7 @@ use znicz_core::{
 use znicz_tui::app::{Page, View};
 use znicz_tui::settings::{self, Row, Tab};
 use znicz_tui::views::sidebar::SidebarEntry;
-use znicz_tui::{App, ConfigFile, Focus, Modal, RadioPrompt, views};
+use znicz_tui::{App, ConfigFile, Focus, Modal, RadioPrompt, theme, views};
 
 fn player() -> PlayerHandle {
     let (player, _thread) = spawn_player(AudioConfig::default());
@@ -1009,6 +1009,30 @@ fn queue_keys_act_on_the_queue_from_a_page() {
 }
 
 #[test]
+fn the_queue_marks_work_from_a_page() {
+    // `x` marks the queue row under the cursor and Shift-↑/↓ extend marks: from Messages
+    // and Devices alike, the queue's marks act on the queue, so `d` removes the marked rows.
+    for page_key in ['6', '5'] {
+        let (mut app, _dir) = fixture();
+        queue_three(&mut app);
+        press_char(&mut app, page_key);
+        let page = app.page;
+        press_char(&mut app, ']');
+        assert_eq!(app.focus, Focus::Queue, "{page:?}: ] focuses the queue");
+        for key in ['x', 'j', 'x'] {
+            press_char(&mut app, key);
+        }
+        press_char(&mut app, 'd');
+        assert_eq!(
+            app.state().queue.len(),
+            1,
+            "{page:?}: x marks two queue rows and d removes both"
+        );
+        assert_eq!(app.page, page, "{page:?}: the page stays");
+    }
+}
+
+#[test]
 fn a_click_on_a_queue_row_focuses_it_on_a_page() {
     let (mut app, dir) = fixture();
     save_stations(
@@ -1190,6 +1214,236 @@ fn esc_clears_a_page_filter_then_returns_to_the_library() {
     assert_eq!(app.page, Page::Playlists, "the first Esc keeps the page");
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.page, Page::Library, "the second Esc closes the page");
+}
+
+#[test]
+fn slash_on_an_empty_page_shows_the_prompt_row_under_the_placeholder() {
+    // Radio, Playlists and Messages have no rows here. Their placeholder must not hide
+    // the filter row: `/` opens a prompt the user can see.
+    for (page_key, placeholder) in [('2', "(empty)"), ('3', "(empty)"), ('6', "No messages")] {
+        let (mut app, _dir) = fixture();
+        press_char(&mut app, page_key);
+        press_char(&mut app, '/');
+        let buf = draw_buffer(&mut app, 120, 30);
+        let rows: Vec<String> = (0..buf.area.height).map(|y| row_text(&buf, y)).collect();
+        // The page's main area starts where the placeholder is drawn.
+        let column = rows
+            .iter()
+            .find_map(|row| column_of(row, placeholder))
+            .unwrap_or_else(|| panic!("{page_key}: the placeholder is drawn"));
+        assert!(
+            rows.iter().any(|row| row
+                .chars()
+                .skip(column)
+                .collect::<String>()
+                .starts_with("/ ")),
+            "{page_key}: the filter prompt is drawn under the placeholder"
+        );
+    }
+}
+
+#[test]
+fn slash_esc_then_q_quits_from_an_empty_radio() {
+    // The prompt is visible, so Esc closes it and `q` is the global quit, not filter text.
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, '3');
+    press_char(&mut app, '/');
+    press(&mut app, KeyCode::Esc);
+    press_char(&mut app, 'q');
+    assert!(
+        app.should_quit,
+        "q quits once the empty page's prompt is closed"
+    );
+}
+
+fn press_ctrl(app: &mut App, c: char) {
+    app.on_key(KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL));
+}
+
+#[test]
+fn ctrl_r_on_playlists_picks_up_a_playlist_saved_on_disk() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, '2');
+    assert!(app.playlists.is_empty());
+    write_playlist(&app, "late");
+    press_ctrl(&mut app, 'r');
+    assert_eq!(app.playlists.len(), 1, "Ctrl-r re-reads the saved list");
+}
+
+#[test]
+fn ctrl_r_in_an_open_playlist_re_reads_its_rows() {
+    let (mut app, _dir) = fixture();
+    write_long_playlist(&app, "mix", 2);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    assert!(
+        screen_rows(&mut app)[0].contains("Playlists › mix"),
+        "l opens the playlist"
+    );
+    write_long_playlist(&app, "mix", 5);
+    press_ctrl(&mut app, 'r');
+    let rows = screen_rows(&mut app);
+    assert!(
+        rows.iter().any(|row| row.contains("t4")),
+        "Ctrl-r shows the rows the file now holds"
+    );
+}
+
+/// The cell where `text` is first drawn, scanning the rows from the top.
+fn cell_of<'a>(buf: &'a Buffer, text: &str) -> Option<&'a ratatui::buffer::Cell> {
+    (0..buf.area.height).find_map(|y| {
+        let x = column_of(&row_text(buf, y), text)?;
+        Some(&buf[(u16::try_from(x).ok()?, y)])
+    })
+}
+
+#[test]
+fn a_page_draws_its_row_and_title_focused_only_while_the_page_holds_the_keys() {
+    // The focused style (the solid bar on the row, the accent title) moves with the focus:
+    // with the queue focused, the page is idle.
+    for page_key in ['2', '3'] {
+        let (mut app, dir) = fixture();
+        let (name, title) = if page_key == '2' {
+            write_playlist(&app, "mix");
+            ("mix", "Playlists")
+        } else {
+            save_stations(&dir.path().join("stations.toml"), &[station("mix")]).unwrap();
+            ("mix", "Radio")
+        };
+        press_char(&mut app, page_key);
+        let buf = draw_buffer(&mut app, 120, 30);
+        let row = cell_of(&buf, name).expect("the row is drawn");
+        let heading = cell_of(&buf, title).expect("the title is drawn");
+        assert_eq!(
+            row.bg,
+            theme::selected().bg.unwrap(),
+            "{title}: the page's row is the focused bar"
+        );
+        assert_eq!(
+            heading.fg,
+            theme::title().fg.unwrap(),
+            "{title}: the accent title"
+        );
+
+        press_char(&mut app, ']');
+        assert_eq!(app.focus, Focus::Queue);
+        let buf = draw_buffer(&mut app, 120, 30);
+        let row = cell_of(&buf, name).expect("the row is drawn");
+        let heading = cell_of(&buf, title).expect("the title is drawn");
+        assert_ne!(
+            row.bg,
+            theme::selected().bg.unwrap(),
+            "{title}: the queue has focus, not the row"
+        );
+        assert_ne!(
+            heading.fg,
+            theme::title().fg.unwrap(),
+            "{title}: the title is not the accent"
+        );
+    }
+}
+
+#[test]
+fn renaming_under_a_filter_keeps_the_cursor_on_the_renamed_playlist() {
+    // Shown under `c`: c1, c2, c3. Renamed to c15, it sorts before c2 in the saved list, so its
+    // index there is 1 while its shown row is 0.
+    let (mut app, _dir) = fixture();
+    for name in ["a1", "c1", "c2", "c3"] {
+        write_playlist(&app, name);
+    }
+    press_char(&mut app, '2');
+    press_char(&mut app, '/');
+    type_text(&mut app, "c");
+    press(&mut app, KeyCode::Enter); // keeps the filter
+    press_char(&mut app, 'R');
+    press(&mut app, KeyCode::Backspace);
+    press(&mut app, KeyCode::Backspace);
+    type_text(&mut app, "c15");
+    press(&mut app, KeyCode::Enter);
+    let buf = draw_buffer(&mut app, 120, 30);
+    let renamed = cell_of(&buf, "c15").expect("the renamed playlist is drawn");
+    assert_eq!(
+        renamed.bg,
+        theme::selected().bg.unwrap(),
+        "the cursor is on the renamed playlist, not its neighbour"
+    );
+}
+
+#[test]
+fn a_station_renamed_under_a_filter_leaves_the_shown_rows_it_no_longer_matches() {
+    // A rename keeps the station count, so the kept rows must be rebuilt from the new name.
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("c1"), station("c2")],
+    )
+    .unwrap();
+    press_char(&mut app, '3');
+    press_char(&mut app, '/');
+    type_text(&mut app, "c");
+    press(&mut app, KeyCode::Enter); // keeps the filter
+    press_char(&mut app, 'R');
+    press(&mut app, KeyCode::Home);
+    press(&mut app, KeyCode::Delete);
+    press(&mut app, KeyCode::Delete);
+    type_text(&mut app, "x1");
+    press(&mut app, KeyCode::Tab);
+    press(&mut app, KeyCode::Enter);
+    let text: String = screen_rows(&mut app).concat();
+    assert!(
+        !text.contains("x1"),
+        "x1 does not match c, so it is not shown"
+    );
+    assert!(text.contains("c2"), "c2 still matches and is shown");
+}
+
+#[test]
+fn a_click_on_the_empty_queue_drawer_does_not_reach_the_page_row_under_it() {
+    // At 110 columns the open drawer is an overlay over the page's right side. Its blank
+    // part, with the queue empty, is the queue's: the page row under the click keeps its cursor.
+    let (mut app, _dir) = fixture();
+    for name in ["a", "b", "c"] {
+        write_playlist(&app, name);
+    }
+    press_char(&mut app, '2');
+    press_char(&mut app, ']');
+    draw(&mut app, 110, 24);
+    let rows = app.hits.page_list.expect("the page's rows are drawn");
+    let column = rows.inner.x + rows.inner.width - 1;
+    let row = rows.inner.y + 1;
+    app.on_mouse(click(column, row));
+    assert_eq!(
+        app.playlist_cursor.selected(3),
+        Some(0),
+        "the click landed on the drawer, not on the second playlist"
+    );
+    assert_eq!(app.focus, Focus::Queue);
+}
+
+#[test]
+fn a_click_while_the_filter_prompt_is_open_keeps_the_filter_then_acts() {
+    // Enter keeps the typed filter; a click does the same, then moves focus to the queue.
+    let (mut app, dir) = fixture();
+    save_stations(
+        &dir.path().join("stations.toml"),
+        &[station("one"), station("two"), station("three")],
+    )
+    .unwrap();
+    queue_three(&mut app);
+    press_char(&mut app, '3');
+    press_char(&mut app, '/');
+    type_text(&mut app, "t");
+    draw(&mut app, 120, 40);
+    let queue = app.hits.queue.expect("the panel shows the queue");
+    app.on_mouse(click(queue.inner.x + 1, queue.inner.y + 2));
+    assert_eq!(
+        app.focus,
+        Focus::Queue,
+        "the click moves focus to the queue"
+    );
+    let filter = app.page_filter.as_ref().expect("the typed filter is kept");
+    assert!(!filter.editing, "the prompt closed, as Enter closes it");
+    assert_eq!(filter.query.as_str(), "t");
 }
 
 #[test]

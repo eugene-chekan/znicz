@@ -437,7 +437,8 @@ mod tests {
             ]
         );
         assert_eq!(help_tab_of(Context::PlaylistView), HelpTab::Playlists);
-        assert!(titles(&tab_sections(HelpTab::Playlists)).contains(&"Playlist view"));
+        // The view has no section of its own: its `A` is listed once, on Everywhere (M3).
+        assert!(!titles(&tab_sections(HelpTab::Playlists)).contains(&"Playlist view"));
     }
 
     #[test]

@@ -368,6 +368,7 @@ impl App {
                     let len = view.doc.entries().len();
                     view.cursor.clamp(len);
                 }
+                self.refresh_page_filter();
             }
             Err(e) => {
                 self.toasts.error(e.to_string());

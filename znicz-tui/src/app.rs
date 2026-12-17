@@ -466,6 +466,8 @@ pub struct App {
     pub(crate) spotify_polled_at: Option<Instant>,
     /// Spotify mode: `O` made the keys, the footer and the status poll Spotify's.
     pub(crate) spotify_mode: bool,
+    /// The page open when the mode was entered: leaving the mode with `O` returns to it.
+    pub(crate) spotify_return_page: Page,
     /// The percent `m` took the device to 0 from; `m` again restores it. None when nothing is muted.
     pub(crate) spotify_mute_restore: Option<u8>,
     /// Spotify's queue for the drawer: the playing track and the ones after it.
@@ -889,6 +891,7 @@ impl App {
             spotify_unavailable: None,
             spotify_polled_at: None,
             spotify_mode: false,
+            spotify_return_page: Page::Library,
             spotify_mute_restore: None,
             spotify_queue: None,
             spotify_queue_error: None,
@@ -1288,8 +1291,18 @@ impl App {
     // --- mouse handling ---
 
     pub fn on_mouse(&mut self, mouse: MouseEvent) {
+        // A click while the filter prompt is open keeps the typed filter, as Enter does, and
+        // then acts on the click (ruling).
+        if matches!(mouse.kind, MouseEventKind::Down(_))
+            && self.page_filter.as_ref().is_some_and(|f| f.editing)
+        {
+            self.keep_page_filter();
+        }
         self.handle_mouse(mouse);
-        self.sync_page_filter();
+        // Motion moves no list, so it cannot change what a filter keeps.
+        if !matches!(mouse.kind, MouseEventKind::Moved | MouseEventKind::Drag(_)) {
+            self.sync_page_filter();
+        }
         self.drop_removal_outside_settings();
     }
 
@@ -1459,7 +1472,7 @@ impl App {
         {
             // A click opens the entry and moves focus to the main area (the sidebar gives it up).
             self.open_sidebar_entry(entry);
-            self.focus = Focus::Library;
+            self.focus_main();
             return;
         }
         // A click in the sidebar's column, or on the overlay, that opens no entry does nothing.
@@ -1492,11 +1505,11 @@ impl App {
                 .and_then(|hit| hit.row_at(column, row))
                 .is_some();
             if !on_queue_row {
-                let in_drawer = self.drawer_over_main()
-                    && self
-                        .hits
-                        .queue
-                        .is_some_and(|hit| point_in(hit.inner, column, row));
+                // The whole drawer, its border and blank rows included, is the queue's.
+                let in_drawer = self
+                    .hits
+                    .drawer
+                    .is_some_and(|rect| point_in(rect, column, row));
                 if !in_drawer
                     && let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row))
                 {
@@ -1570,7 +1583,7 @@ impl App {
         if !shown {
             self.open_sidebar_entry(entry);
         }
-        self.focus = Focus::Library;
+        self.focus_main();
     }
 
     /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
@@ -1788,8 +1801,8 @@ impl App {
             return;
         }
 
-        // The named-list pages steal a/n/e/c/d (and Enter) from the global map
-        // so new/edit are not next/repeat while P or R is open.
+        // The Playlists page takes its own keys before the global map, so `n` and `e`
+        // keep their playback meanings there.
         if self.modal == Modal::None
             && self.shown_page() == Page::Playlists
             && self.focus == Focus::Library
@@ -1870,7 +1883,7 @@ impl App {
     fn on_esc(&mut self) {
         // Esc on the sidebar gives focus back to the main area.
         if self.focus == Focus::Sidebar {
-            self.focus = Focus::Library;
+            self.focus_main();
             return;
         }
         // Esc on the Connect devices page goes back to the Spotify browser, the mode kept (D35).
@@ -2111,6 +2124,7 @@ impl App {
             Some(Action::ReloadList) => self.spotify_reload(),
             Some(Action::RescanDevices) => self.reload_devices(),
             Some(Action::RadioReload) => self.reload_stations(),
+            Some(Action::ReloadPlaylists) => self.reload_playlists_page(),
             _ => {}
         }
     }
@@ -2217,9 +2231,7 @@ impl App {
         let queue_is_a_stop = !self.in_spotify_mode()
             && (self.frame_shape == Some(layout::FrameShape::Wide) || self.queue_open);
         // A full-width sheet drawer covers main, so main is not a stop while it is open (D13).
-        let main_is_a_stop = !(self.frame_shape == Some(layout::FrameShape::Narrow)
-            && self.queue_open
-            && layout::is_sheet(self.list_width, true));
+        let main_is_a_stop = !self.sheet_covers_main();
         let order = [Focus::Sidebar, Focus::Library, Focus::Queue];
         let is_stop = |focus: Focus| match focus {
             Focus::Sidebar => true,
@@ -2294,6 +2306,24 @@ impl App {
     /// the wide shape's queue is the panel.
     pub(crate) fn drawer_over_main(&self) -> bool {
         self.queue_open && self.frame_shape != Some(layout::FrameShape::Wide)
+    }
+
+    /// Whether a full-width sheet drawer covers main: the narrow shape with the queue open
+    /// at a width where the drawer takes the whole list (D13).
+    fn sheet_covers_main(&self) -> bool {
+        self.frame_shape == Some(layout::FrameShape::Narrow)
+            && self.queue_open
+            && layout::is_sheet(self.list_width, true)
+    }
+
+    /// Gives the main area focus. A sheet drawer covers main, so it closes first: focus
+    /// never lands on a main area the user cannot see (D25).
+    pub(crate) fn focus_main(&mut self) {
+        if self.sheet_covers_main() {
+            self.close_queue();
+        } else {
+            self.focus = Focus::Library;
+        }
     }
 
     fn open_queue(&mut self) {
@@ -2473,6 +2503,14 @@ impl App {
     fn reload_playlists(&mut self) {
         self.playlists = list_saved(&self.playlists_dir);
         self.playlist_cursor.clamp(self.playlists.len());
+        self.refresh_page_filter();
+    }
+
+    /// Ctrl-r on Playlists: re-reads the saved list and, when a playlist is open, its rows.
+    /// A kept filter re-applies to the rows that come back.
+    fn reload_playlists_page(&mut self) {
+        self.reload_playlists();
+        self.reload_playlist_view();
     }
 
     fn reload_stations(&mut self) {
@@ -2480,6 +2518,7 @@ impl App {
             Ok(stations) => {
                 self.stations = stations;
                 self.station_cursor.clamp(self.stations.len());
+                self.refresh_page_filter();
             }
             Err(e) => self.toasts.error(e.to_string()),
         }
@@ -2490,6 +2529,7 @@ impl App {
         self.devices = load_output_devices();
         let len = self.device_rows();
         self.device_cursor.clamp(len);
+        self.refresh_page_filter();
         self.toasts
             .info(format!("{} devices found", self.devices.len()));
     }
@@ -2612,7 +2652,11 @@ impl App {
 
     fn persist_stations(&mut self) {
         match znicz_core::save_stations(&self.stations_path, &self.stations) {
-            Ok(()) => self.station_cursor.clamp(self.stations.len()),
+            Ok(()) => {
+                self.station_cursor.clamp(self.stations.len());
+                // A rename keeps the count, so the kept rows are built again here.
+                self.refresh_page_filter();
+            }
             Err(e) => self.toasts.error(e.to_string()),
         }
     }
@@ -2819,6 +2863,18 @@ impl App {
         }
     }
 
+    /// After a save, rename or copy: re-reads the list and puts the cursor on `name`. The
+    /// cursor is a shown row, so under a kept filter it is the row `name` has in the shown list.
+    fn cursor_to_saved_playlist(&mut self, name: &str) {
+        self.reload_playlists();
+        let Some(index) = self.playlists.iter().position(|n| n == name) else {
+            return;
+        };
+        if let Some(shown) = self.shown_row(page_filter::FilterScope::Playlists, index) {
+            self.playlist_cursor.set(shown, self.playlists_rows());
+        }
+    }
+
     fn confirm_playlist_rename(&mut self, raw: LineEdit) {
         let Some(old_name) = self.selected_playlist_name() else {
             self.toasts.info("no playlists");
@@ -2827,10 +2883,7 @@ impl App {
         match znicz_core::rename_saved(&self.playlists_dir, &old_name, &raw) {
             Ok(new_name) => {
                 self.toasts.success(format!("renamed {new_name}"));
-                self.reload_playlists();
-                if let Some(index) = self.playlists.iter().position(|n| n == &new_name) {
-                    self.playlist_cursor.set(index, self.playlists.len());
-                }
+                self.cursor_to_saved_playlist(&new_name);
             }
             Err(e) => {
                 self.toasts.error(e.to_string());
@@ -2847,10 +2900,7 @@ impl App {
         match znicz_core::copy_saved(&self.playlists_dir, &old_name, &raw) {
             Ok(new_name) => {
                 self.toasts.success(format!("copied {new_name}"));
-                self.reload_playlists();
-                if let Some(index) = self.playlists.iter().position(|n| n == &new_name) {
-                    self.playlist_cursor.set(index, self.playlists.len());
-                }
+                self.cursor_to_saved_playlist(&new_name);
             }
             Err(e) => {
                 self.toasts.error(e.to_string());

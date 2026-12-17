@@ -24,19 +24,21 @@ const NO_DEVICES: &str = "No output devices found. Press Ctrl-r to look again.";
 
 /// The Devices page in the main area. Its title names the open stream.
 pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App, state: &PlayerState) -> MainTitle {
+    let focused = views::main_focused(app);
     let title = MainTitle {
         text: pages::device_title(pages::open_format(state).as_deref()),
         right: None,
-        focused: true,
+        focused,
     };
+    // The filter row comes before the placeholder, so a `/` on an empty page is seen.
+    let (main, filter_row) = views::pages::split_filter_row(app, main);
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
     // The chooser always has its System default row, so only this page can be empty.
     if app.devices.is_empty() {
         frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), main);
         return title;
-    }
-    let (main, filter_row) = views::pages::split_filter_row(app, main);
-    if let Some(row) = filter_row {
-        views::pages::draw_filter_row(frame, row, app);
     }
 
     // Only the rows on screen are built, as the other lists do.
@@ -58,7 +60,7 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App, state: &PlayerS
             device_row(in_use, &device_label(device), usize::from(main.width))
         })
         .collect();
-    let list = List::new(items).highlight_style(views::highlight(true));
+    let list = List::new(items).highlight_style(views::highlight(focused));
     let mut list_state = ListState::default();
     list_state.select(
         selected

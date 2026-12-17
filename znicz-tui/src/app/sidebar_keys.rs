@@ -30,9 +30,9 @@ impl App {
             Some(Action::Last) => self.sidebar_end(true),
             Some(Action::SidebarOpen) => {
                 self.open_sidebar_entry(self.sidebar_cursor);
-                self.focus = Focus::Library;
+                self.focus_main();
             }
-            Some(Action::Back) => self.focus = Focus::Library,
+            Some(Action::Back) => self.focus_main(),
             _ => return false,
         }
         true

@@ -258,6 +258,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect)
             if drawer_here =>
         {
+            app.hits.drawer = Some(rect);
             frame.render_widget(Clear, rect);
             if app.in_spotify_mode() {
                 spotify::render_queue(frame, rect, app);
@@ -507,6 +508,12 @@ pub(crate) fn highlight(focused: bool) -> Style {
     } else {
         theme::selected_idle()
     }
+}
+
+/// Whether the main area holds the keys: its page's title and selection draw as focused.
+/// The queue or the sidebar having focus, or a popup that takes the keys, leaves it idle.
+pub(crate) fn main_focused(app: &App) -> bool {
+    app.focus == crate::app::Focus::Library && !app.modal.blocks_list_focus()
 }
 
 const CRUMB_SEPARATOR: &str = " › ";

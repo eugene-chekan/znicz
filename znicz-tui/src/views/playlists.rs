@@ -19,10 +19,11 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
     let Some(name) = app.playlist_view.as_ref().map(|view| view.name.clone()) else {
         return render_list(frame, main, app);
     };
+    let focused = views::main_focused(app);
     let title = MainTitle {
         text: views::breadcrumb(&["Playlists", name.as_str()], views::title_width(main)),
         right: None,
-        focused: true,
+        focused,
     };
     let (main, filter_row) = views::pages::split_filter_row(app, main);
     if let Some(row) = filter_row {
@@ -80,7 +81,7 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         })
         .collect();
 
-    let list = List::new(items).highlight_style(views::highlight(true));
+    let list = List::new(items).highlight_style(views::highlight(focused));
     // The visible rows are the list's first rows, so the selection is relative to the window.
     let mut list_state = ListState::default();
     list_state.select(
@@ -102,19 +103,21 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
 
 /// The saved list of names, the page's rows when no playlist is open.
 fn render_list(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let focused = views::main_focused(app);
     let title = MainTitle {
         text: "Playlists".to_string(),
         right: None,
-        focused: true,
+        focused,
     };
+    // The filter row comes before the placeholder, so a `/` on an empty page is seen.
+    let (main, filter_row) = views::pages::split_filter_row(app, main);
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
     if app.playlists.is_empty() {
         let hint = views::placeholder("(empty)  —  N to save the queue");
         frame.render_widget(Paragraph::new(hint), main);
         return title;
-    }
-    let (main, filter_row) = views::pages::split_filter_row(app, main);
-    if let Some(row) = filter_row {
-        views::pages::draw_filter_row(frame, row, app);
     }
 
     // Only the names on screen are built, as the playlist rows are.
@@ -137,7 +140,7 @@ fn render_list(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         })
         .collect();
 
-    let list = List::new(items).highlight_style(views::highlight(true));
+    let list = List::new(items).highlight_style(views::highlight(focused));
     let mut list_state = ListState::default();
     list_state.select(
         selected

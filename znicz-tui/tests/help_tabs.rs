@@ -195,6 +195,21 @@ fn every_context_opens_on_a_tab_that_exists() {
 }
 
 #[test]
+fn everywhere_lists_page_keys_and_capital_a_once_each() {
+    // PgDn / PgUp are the page keys of every list, so Everywhere lists them once, and `A`,
+    // which Library and the open playlist share, is listed once, on Everywhere.
+    let rows = filter_help("");
+    let listed = |keys: &str| {
+        rows.iter()
+            .filter(|r| r.binding.keys == keys)
+            .map(|r| r.tab)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(listed("PgDn / PgUp"), vec![HelpTab::Everywhere]);
+    assert_eq!(listed("A"), vec![HelpTab::Everywhere]);
+}
+
+#[test]
 fn no_binding_repeats_across_the_tabs() {
     let rows = filter_help("");
 

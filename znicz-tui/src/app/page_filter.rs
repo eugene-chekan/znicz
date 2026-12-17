@@ -46,6 +46,8 @@ pub struct PageFilter {
     pub matches: Vec<usize>,
     /// The list's stamp when `matches` was built (see `source_stamp`).
     source_stamp: SourceStamp,
+    /// The text `matches` was built for: a key that types rebuilds them.
+    built_for: String,
 }
 
 /// The shown length of a list: the kept rows while `filter` keeps `scope`'s list, else
@@ -229,16 +231,19 @@ impl App {
         if let Some(filter) = self.page_filter.as_mut() {
             filter.matches = matches;
             filter.source_stamp = stamp;
+            filter.built_for = filter.query.as_str().to_string();
         }
     }
 
-    /// The frame's check: the kept rows are rebuilt only when the list's stamp moved since
-    /// they were built, so a drawn frame costs a comparison or two.
+    /// The kept rows are rebuilt only when the text, or the list's stamp, moved since they
+    /// were built, so a drawn frame or a key that changes nothing costs a comparison or two.
+    /// A list edit that keeps its length refreshes the filter where it happens.
     pub(crate) fn refresh_page_filter_if_stale(&mut self) {
         let Some(filter) = self.page_filter.as_ref() else {
             return;
         };
-        let stale = filter.source_stamp != self.source_stamp(filter.scope);
+        let stale = filter.source_stamp != self.source_stamp(filter.scope)
+            || filter.built_for != filter.query.as_str();
         if stale {
             self.refresh_page_filter();
         }
@@ -254,7 +259,7 @@ impl App {
             self.page_filter = None;
             return;
         }
-        self.refresh_page_filter();
+        self.refresh_page_filter_if_stale();
     }
 
     /// Drops the page's filter: a page opens, closes or is replaced.
@@ -282,6 +287,7 @@ impl App {
                         len: 0,
                         newest: None,
                     },
+                    built_for: String::new(),
                 });
                 self.refresh_page_filter();
                 self.cursor_to_first_row(scope);
@@ -308,21 +314,25 @@ impl App {
         }
     }
 
+    /// Enter's step: an empty filter is dropped, and a typed one is kept and its prompt closed.
+    /// A click while the prompt is open does the same before it acts (M7).
+    pub(crate) fn keep_page_filter(&mut self) {
+        let empty = self
+            .page_filter
+            .as_ref()
+            .is_none_or(|f| f.query.as_str().is_empty());
+        if empty {
+            self.page_filter = None;
+        } else if let Some(filter) = self.page_filter.as_mut() {
+            filter.editing = false;
+        }
+    }
+
     /// Keys while the prompt is open: every key is text, except Enter (keep the filter,
     /// or drop it when no text is typed) and Esc (clear it). Ctrl-c still quits.
     pub(crate) fn on_page_filter_key(&mut self, key: KeyEvent) {
         match keymap::action_for(Context::PageFilter, key) {
-            Some(Action::KeepFilter) => {
-                let empty = self
-                    .page_filter
-                    .as_ref()
-                    .is_none_or(|f| f.query.as_str().is_empty());
-                if empty {
-                    self.page_filter = None;
-                } else if let Some(filter) = self.page_filter.as_mut() {
-                    filter.editing = false;
-                }
-            }
+            Some(Action::KeepFilter) => self.keep_page_filter(),
             Some(Action::ClearFilter) => self.page_filter = None,
             Some(Action::Quit) => self.should_quit = true,
             _ => {

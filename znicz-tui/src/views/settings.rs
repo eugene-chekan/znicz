@@ -9,7 +9,7 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use crate::app::{App, Focus, LoginPanel, SpotifyConfirm, SpotifyPaste};
+use crate::app::{App, LoginPanel, SpotifyConfirm, SpotifyPaste};
 use crate::app::{FilterScope, underlying_in};
 use crate::folder_complete;
 use crate::format;
@@ -35,13 +35,14 @@ const BAR_GAP: usize = 2;
 /// Draws the Settings page in `main` and returns its title, `Settings › <section>`. The
 /// explanation is the page's last row; the rows fill the rest and are windowed.
 pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let focused = views::main_focused(app);
     let title = MainTitle {
         text: views::breadcrumb(
             &["Settings", app.settings_tab.label()],
             views::title_width(main),
         ),
         right: config_path_label(app, usize::from(main.width) / 2),
-        focused: true,
+        focused,
     };
     // One blank cell beside each divider, unless the page is too narrow to keep its rows.
     let body = if main.width > 2 {
@@ -92,9 +93,8 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         views::pages::draw_filter_row(frame, row, app);
     }
 
-    // With the sidebar focused the rows show no cursor. Only the rows on screen are built;
+    // Without the main area's focus the rows show no cursor. Only the rows on screen are built;
     // each is read through the `/` filter's map from its shown row.
-    let rows_focused = app.focus != Focus::Sidebar;
     let values = values(app);
     let width = usize::from(list_area.width);
     let scope = FilterScope::Settings(app.settings_tab);
@@ -103,7 +103,7 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         .filter_map(|shown| {
             let row = underlying_in(app.page_filter.as_ref(), scope, shown)
                 .and_then(|index| app.settings_rows.get(index))?;
-            let selected = rows_focused && shown == cursor;
+            let selected = focused && shown == cursor;
             Some(row_line(row, &values, selected, width))
         })
         .collect();

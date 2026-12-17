@@ -10,6 +10,7 @@ use crossterm::event::KeyEvent;
 use super::{App, Page};
 use crate::cursor::Cursor;
 use crate::keymap::{self, Action};
+use crate::keys::Context;
 use crate::spotify_browse::Row;
 use crate::spotify_mode::{self, MuteAction, now_unix_ms};
 use crate::spotify_worker::SpotifyAsk;
@@ -161,17 +162,28 @@ impl App {
     }
 
     /// Keys of the Connect devices page: `j`/`k` and the arrows move, `Enter` moves
-    /// playback to the chosen device. The page swallows every other key except the
-    /// global ones (`1`–`7`, `O`, `Tab`, `q`, ...), so no Znicz key reaches the engine
-    /// while it shows. `Esc` and `4` go through the global path.
+    /// playback to the chosen device. The playback keys drive Spotify here as they do in
+    /// the browser. The page swallows every other key except the global ones (`1`–`7`,
+    /// `O`, `Tab`, `q`, ...), so no Znicz key reaches the engine while it shows. `Esc` and
+    /// `4` go through the global path.
     pub(crate) fn on_spotify_devices_key(&mut self, key: KeyEvent) -> bool {
         let len = self.spotify_state.devices.len();
         match self.spotify_action(key) {
             Some(Action::MoveDown) => self.spotify_devices_cursor.step(1, len),
             Some(Action::MoveUp) => self.spotify_devices_cursor.step(-1, len),
             Some(Action::UseDevice) => self.transfer_to_selected_device(),
-            _ if spotify_mode::keeps_global(key) => return false,
-            _ => {}
+            _ => {
+                // The browser's binding for the key decides whether it is a transport key.
+                if let Some(action) = keymap::action_for(Context::SpotifyBrowse, key)
+                    && spotify_mode::is_transport(action)
+                    && self.spotify_transport_key(action)
+                {
+                    return true;
+                }
+                if spotify_mode::keeps_global(key) {
+                    return false;
+                }
+            }
         }
         true
     }
@@ -316,7 +328,9 @@ impl App {
         self.spotify_unavailable = None;
         self.spotify_polled_at = None;
         self.spotify_queue_error = None;
-        // Entered from the local Devices page, the mode shows the Spotify browser (ruling).
+        // `O` returns to the page open now. The mode shows the Spotify browser, so the local
+        // Devices page gives way to it on entry (ruling).
+        self.spotify_return_page = self.page;
         if self.page == Page::Devices {
             self.page = Page::Library;
         }
@@ -328,10 +342,9 @@ impl App {
         self.spotify_queue_error = None;
         self.spotify_browser.reset();
         self.spotify_search = None;
-        // The Connect devices page is Spotify's: leaving the mode from it shows the Library (D35).
-        if self.page == Page::Devices {
-            self.page = Page::Library;
-        }
+        // Leaving the mode returns to the page open before it (ruling); the Connect devices page
+        // is Spotify's and is not what the mode returns to.
+        self.page = self.spotify_return_page;
         self.page_shown_again();
     }
 }
@@ -1008,6 +1021,21 @@ mod tests {
         );
         assert_eq!(app.player.state().status, status, "nothing started");
         assert_eq!(settings_tests::toast_texts(&app), toasts, "no Znicz toast");
+    }
+
+    #[test]
+    fn space_on_the_connect_devices_page_pauses_spotify_as_in_the_browser() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        app.spotify_state.playback = Some(playing(Some(40), true));
+        press(&mut app, KeyCode::Char('5'));
+        assert_eq!(app.page, Page::Devices);
+        press(&mut app, KeyCode::Char(' '));
+        assert!(
+            wait_for_op(&host, |op| *op == SpotifyOp::Pause),
+            "Space drives Spotify's playback on the Connect page too"
+        );
     }
 
     #[test]

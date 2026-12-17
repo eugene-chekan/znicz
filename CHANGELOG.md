@@ -11,7 +11,11 @@
   `Esc` return to the main area. `Tab` and `Shift-Tab` cycle the sidebar, the main
   area and the queue.
 - Below 70 columns, a focused sidebar slides over the page. A click outside the
-  sidebar moves focus off it.
+  sidebar moves focus off it. A page chosen from the sidebar, by a digit, by `Esc`
+  or by a click, closes a full-width queue drawer, so focus never lands on a page
+  you cannot see.
+- Only the area with focus draws its selection bar and accent title, so a page is
+  plain while the queue or the sidebar has focus.
 - `Enter` on a row replaces the queue with the list the row belongs to, and plays
   from that row. A track plays its album or playlist from that track, an album
   plays from its first track, and an artist plays all of its albums in browse
@@ -19,14 +23,17 @@
 - `l` opens a playlist's rows, a tree node or a search hit, and `h` goes back.
   `J` jumps to the playing track. `N` creates a playlist or a station, and `R`
   renames or edits it. `Ctrl-r` reloads the list in front: the library rescans,
-  devices rescan, stations are read again, and Spotify's list reloads.
+  devices rescan, stations and playlists are read again, and Spotify's list reloads.
 - `n` is next track and `e` is repeat, on every page.
 - `/` filters the rows of Playlists, an open playlist, Radio, Devices, Messages and
-  Settings. `Enter` keeps the filter and `Esc` clears it. While a filter is kept,
-  marks, `d`, `a` and `A` act only on the rows shown.
+  Settings. `Enter` keeps the filter and `Esc` clears it, and a click keeps it too.
+  The prompt shows on an empty page. While a filter is kept, marks, `d`, `a` and `A`
+  act only on the rows shown, and a renamed or copied playlist stays selected.
 - In an open playlist, `A` adds every row to the queue.
 - `Tab` no longer cycles the library's columns. `h` and `l` move between them.
-- `]` opens the queue on every page, as the drawer or as the panel's queue.
+- `]` opens the queue on every page, as the drawer or as the panel's queue. Its
+  marks (`x`, `X`, Shift-↑/↓) and `L` work from every page too. A click on the
+  drawer, its blank rows included, no longer selects the page row under it.
 - Settings: `Space` plays or pauses, and the arrows seek (5 s, or 30 s with
   `Shift`). Values change with `h`, `l` and `Enter`. A pending Spotify question is
   answered with `Enter` or `Esc`.
@@ -37,8 +44,10 @@
   tabs, and `/` searches every tab.
 - Spotify mode refuses `s` with "Spotify has no stop: Space pauses". Its devices are
   a page on `5`, which keeps the mode, and `Ctrl-r` there reloads the device list.
-  `4` or `Esc` on that page returns to the browser. Without a login, `4`, `Enter` or
-  a click on Spotify opens Settings on its section.
+  `4` or `Esc` on that page returns to the browser, and the playback keys (Space,
+  `n`, seek, volume) drive Spotify there too. `O` leaves the mode and returns to the
+  page you had open before it. Without a login, `4`, `Enter` or a click on Spotify
+  opens Settings on its section.
 - Retired keys, and what replaces them:
   - `P` is now `2` (Playlists), and `R` is now `3` (Radio). `R` renames or edits.
   - `M` is now `6`. `Esc` closes Messages.

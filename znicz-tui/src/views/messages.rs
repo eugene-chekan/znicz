@@ -20,19 +20,21 @@ const PREFIX: usize = 7;
 
 /// The Messages page in the main area: its title in the top edge, its rows below.
 pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let focused = views::main_focused(app);
     let title = MainTitle {
         text: "Messages".to_string(),
         right: None,
-        focused: true,
+        focused,
     };
+    // The filter row comes before the placeholder, so a `/` on an empty page is seen.
+    let (main, filter_row) = views::pages::split_filter_row(app, main);
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
     if app.toasts.history_len() == 0 {
         let empty = views::placeholder("No messages yet");
         frame.render_widget(Paragraph::new(empty), main);
         return title;
-    }
-    let (main, filter_row) = views::pages::split_filter_row(app, main);
-    if let Some(row) = filter_row {
-        views::pages::draw_filter_row(frame, row, app);
     }
 
     let text_w = usize::from(main.width).saturating_sub(PREFIX);
@@ -69,7 +71,7 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         })
         .collect();
 
-    let list_widget = List::new(items).highlight_style(views::highlight(true));
+    let list_widget = List::new(items).highlight_style(views::highlight(focused));
     let mut list_state = ListState::default();
     list_state.select(
         selected

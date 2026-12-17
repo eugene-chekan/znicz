@@ -4,6 +4,8 @@
 //! still reads it as a guard.
 
 use crossterm::event::{KeyCode, KeyEvent};
+
+use crate::keymap::Action;
 use znicz_core::{
     RepeatMode, SpotifyErrorKind, SpotifyOp, SpotifyRepeat, SpotifyState, ZniczError,
 };
@@ -33,6 +35,27 @@ pub fn keeps_global(key: KeyEvent) -> bool {
     matches!(
         key.code,
         KeyCode::Char('1'..='7' | 'q' | '?' | 'v' | 'i' | 'O') | KeyCode::Tab | KeyCode::BackTab
+    )
+}
+
+/// The actions that drive Spotify's playback in the mode: play or pause, the track
+/// steps, seek, volume, mute, repeat, shuffle and the refused stop.
+pub fn is_transport(action: Action) -> bool {
+    matches!(
+        action,
+        Action::PlayPause
+            | Action::NextTrack
+            | Action::PreviousTrack
+            | Action::SeekBackward5
+            | Action::SeekForward5
+            | Action::SeekBackward30
+            | Action::SeekForward30
+            | Action::VolumeDown
+            | Action::VolumeUp
+            | Action::Mute
+            | Action::CycleRepeat
+            | Action::ToggleShuffle
+            | Action::Stop
     )
 }
 

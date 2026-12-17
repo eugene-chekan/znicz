@@ -15,19 +15,21 @@ use crate::views::{self, MainTitle};
 
 /// Draws the Radio page in `main` and returns its title, `Radio` with the station count.
 pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let focused = views::main_focused(app);
     let title = MainTitle {
         text: "Radio".to_string(),
         right: Some(format!("{} stations", app.stations.len())),
-        focused: true,
+        focused,
     };
+    // The filter row comes before the placeholder, so a `/` on an empty page is seen.
+    let (main, filter_row) = views::pages::split_filter_row(app, main);
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
     if app.stations.is_empty() {
         let hint = views::placeholder("(empty)  —  N to add a station");
         frame.render_widget(Paragraph::new(hint), main);
         return title;
-    }
-    let (main, filter_row) = views::pages::split_filter_row(app, main);
-    if let Some(row) = filter_row {
-        views::pages::draw_filter_row(frame, row, app);
     }
 
     // Only the rows on screen are built, as the Library and Playlists lists do.
@@ -50,7 +52,7 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         })
         .collect();
 
-    let list = List::new(items).highlight_style(views::highlight(true));
+    let list = List::new(items).highlight_style(views::highlight(focused));
     // The visible rows are the list's first rows, so the selection is relative to the window.
     let mut list_state = ListState::default();
     list_state.select(
