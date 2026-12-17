@@ -1870,6 +1870,15 @@ impl App {
             }
             return;
         }
+        // A kept filter goes first: Esc clears it, and the next Esc does what it does today.
+        // A Settings question or value prompt over the page is cancelled first, below.
+        let settings_question = self.settings_page_open()
+            && (self.settings_prompt.is_some()
+                || self.settings_confirm.is_some()
+                || self.spotify_confirm.is_some());
+        if !settings_question && self.clear_kept_page_filter() {
+            return;
+        }
         // Esc first drops the focused list's marks; a second Esc goes back as before.
         if self.shown_page() == Page::Playlists
             && self.focus == Focus::Library
@@ -1891,11 +1900,6 @@ impl App {
         }
         if self.settings_page_open() && self.spotify_confirm.is_some() {
             self.spotify_confirm = None;
-            return;
-        }
-        // A kept filter goes first: Esc clears it, and the next Esc does what it does today.
-        if self.modal == Modal::None && self.focus == Focus::Library && self.page_filter.is_some() {
-            self.drop_page_filter();
             return;
         }
         if matches!(self.modal, Modal::DefaultDevice | Modal::Update) {

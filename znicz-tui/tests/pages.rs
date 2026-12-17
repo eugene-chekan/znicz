@@ -1284,3 +1284,187 @@ fn d_in_a_filtered_open_playlist_deletes_the_kept_row_only() {
     assert!(!saved.contains("three"), "{saved}");
     assert!(saved.contains("one") && saved.contains("two"), "{saved}");
 }
+
+/// A saved playlist whose rows are real (unplayable) files in the fixture's folder, so the
+/// rows are present and queue. Returns the file paths in row order.
+fn write_real_playlist(
+    app: &App,
+    dir: &tempfile::TempDir,
+    name: &str,
+    rows: &[&str],
+) -> Vec<String> {
+    let music = dir.path().join("music");
+    std::fs::create_dir_all(&music).unwrap();
+    let files: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            let path = music.join(format!("{row}.flac"));
+            std::fs::write(&path, b"not audio").unwrap();
+            path.display().to_string()
+        })
+        .collect();
+    std::fs::create_dir_all(&app.playlists_dir).unwrap();
+    std::fs::write(
+        app.playlists_dir.join(format!("{name}.m3u")),
+        format!("#EXTM3U\n{}\n", files.join("\n")),
+    )
+    .unwrap();
+    files
+}
+
+/// Opens the playlist `mix` (rows one, two, three) and keeps a filter over it.
+fn filtered_mix(text: &str) -> (App, tempfile::TempDir) {
+    let (mut app, dir) = fixture();
+    write_real_playlist(&app, &dir, "mix", &["one", "two", "three"]);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, '/');
+    type_text(&mut app, text);
+    press(&mut app, KeyCode::Enter);
+    (app, dir)
+}
+
+#[test]
+fn esc_clears_a_kept_filter_in_an_open_playlist_before_the_view_closes() {
+    let (mut app, _dir) = fixture();
+    let dir_copy = tempfile::tempdir().unwrap();
+    write_real_playlist(&app, &dir_copy, "mix", &["one", "two", "three"]);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, '/');
+    type_text(&mut app, "two");
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc);
+    assert!(app.page_filter.is_none(), "the first Esc clears the filter");
+    let rows = screen_rows(&mut app);
+    assert!(
+        rows.iter().any(|r| r.contains("one")),
+        "the view is still open: {rows:?}"
+    );
+    assert!(
+        rows.iter().any(|r| r.contains("three")),
+        "every row shows again: {rows:?}"
+    );
+    press(&mut app, KeyCode::Esc);
+    let rows = screen_rows(&mut app);
+    assert!(
+        !rows.iter().any(|r| r.contains("one")),
+        "the second Esc closes the view: {rows:?}"
+    );
+    assert!(
+        rows.iter().any(|r| r.contains("mix")),
+        "the list shows: {rows:?}"
+    );
+}
+
+#[test]
+fn h_clears_a_kept_filter_in_an_open_playlist_before_the_view_closes() {
+    let (mut app, _dir) = filtered_mix("two");
+    press_char(&mut app, 'h');
+    assert!(app.page_filter.is_none(), "h clears the kept filter first");
+    let rows = screen_rows(&mut app);
+    assert!(
+        rows.iter().any(|r| r.contains("one")),
+        "the view is still open: {rows:?}"
+    );
+    press_char(&mut app, 'h');
+    let rows = screen_rows(&mut app);
+    assert!(
+        !rows.iter().any(|r| r.contains("one")),
+        "h again closes the view: {rows:?}"
+    );
+}
+
+#[test]
+fn d_on_marks_deletes_only_the_marked_rows_the_filter_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _keep) = fixture();
+    write_real_playlist(&app, &dir, "mix", &["one", "two", "three"]);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, 'x'); // mark one
+    press_char(&mut app, 'j');
+    press_char(&mut app, 'j');
+    press_char(&mut app, 'x'); // mark three
+    press_char(&mut app, '/');
+    type_text(&mut app, "thr"); // shows only three
+    press(&mut app, KeyCode::Enter);
+    press_char(&mut app, 'd');
+    let saved = std::fs::read_to_string(app.playlists_dir.join("mix.m3u")).unwrap();
+    assert!(
+        !saved.contains("three"),
+        "the shown marked row is deleted: {saved}"
+    );
+    assert!(
+        saved.contains("one"),
+        "the hidden marked row stays: {saved}"
+    );
+}
+
+#[test]
+fn a_on_marks_queues_only_the_marked_rows_the_filter_shows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _keep) = fixture();
+    write_real_playlist(&app, &dir, "mix", &["one", "two", "three"]);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, 'x'); // mark one
+    press_char(&mut app, 'j');
+    press_char(&mut app, 'j');
+    press_char(&mut app, 'x'); // mark three
+    press_char(&mut app, '/');
+    type_text(&mut app, "one"); // shows only one
+    press(&mut app, KeyCode::Enter);
+    press_char(&mut app, 'a');
+    let queued = app.state().queue;
+    assert_eq!(
+        queued.len(),
+        1,
+        "only the shown marked row queues: {queued:?}"
+    );
+    assert!(
+        format!("{:?}", queued[0]).contains("one.flac"),
+        "{queued:?}"
+    );
+}
+
+#[test]
+fn capital_a_under_a_filter_queues_only_the_shown_rows() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _keep) = fixture();
+    write_real_playlist(&app, &dir, "mix", &["one", "two", "three"]);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, '/');
+    type_text(&mut app, "t"); // shows two and three
+    press(&mut app, KeyCode::Enter);
+    press_char(&mut app, 'A');
+    let queued = format!("{:?}", app.state().queue);
+    assert!(
+        queued.contains("two.flac") && queued.contains("three.flac"),
+        "{queued}"
+    );
+    assert!(
+        !queued.contains("one.flac"),
+        "the hidden row is not queued: {queued}"
+    );
+}
+
+#[test]
+fn clearing_the_filter_shows_a_hidden_marked_row_still_marked() {
+    let dir = tempfile::tempdir().unwrap();
+    let (mut app, _keep) = fixture();
+    write_real_playlist(&app, &dir, "mix", &["one", "two", "three"]);
+    press_char(&mut app, '2');
+    press_char(&mut app, 'l');
+    press_char(&mut app, 'x'); // mark one
+    press_char(&mut app, '/');
+    type_text(&mut app, "two"); // hides one
+    press(&mut app, KeyCode::Enter);
+    press(&mut app, KeyCode::Esc); // clears the filter
+    let rows = screen_rows(&mut app);
+    assert!(
+        rows.iter().any(|r| r.contains("one") && r.contains('●')),
+        "one is shown again, still marked: {rows:?}"
+    );
+}

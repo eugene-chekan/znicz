@@ -94,9 +94,11 @@ impl App {
             Action::AddToQueue => self.queue_view_rows(),
             Action::AddAllToQueue => self.queue_all_view_rows(),
             Action::JumpToPlaying => self.jump_view_to_playing(),
-            // `h` is Esc here: it drops the marks first, else closes the view.
+            // `h` is Esc here: it clears a kept filter first, then drops the marks, else closes the view.
             Action::Back => {
-                self.on_playlist_view_esc();
+                if !self.clear_kept_page_filter() {
+                    self.on_playlist_view_esc();
+                }
             }
             Action::AddToPlaylist => self.picker_from_view(),
             Action::PlaylistRowDelete => self.delete_view_rows(),
@@ -133,8 +135,9 @@ impl App {
         };
         let len = view.doc.entries().len();
         if !view.marks.is_empty() {
-            let all: Vec<usize> = (0..len).collect();
-            return view.marks.in_list_order(&all);
+            // Only the marked rows the filter shows: a hidden mark waits until it is shown.
+            let shown = self.shown_rows(FilterScope::PlaylistView, len);
+            return view.marks.in_list_order(&shown);
         }
         self.view_cursor_row().into_iter().collect()
     }
@@ -210,7 +213,8 @@ impl App {
         let Some(view) = self.playlist_view.as_ref() else {
             return;
         };
-        let rows: Vec<usize> = (0..view.doc.entries().len()).collect();
+        // Every row the list shows: all of them, or the kept rows while `/` filters it.
+        let rows = self.shown_rows(FilterScope::PlaylistView, view.doc.entries().len());
         if rows.is_empty() {
             return;
         }

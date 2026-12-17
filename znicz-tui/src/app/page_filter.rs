@@ -8,7 +8,7 @@ use std::time::Instant;
 
 use crossterm::event::KeyEvent;
 
-use super::{App, Modal, Page};
+use super::{App, Focus, Modal, Page};
 use crate::keymap::{self, Action};
 use crate::keys::Context;
 use crate::line_edit::LineEdit;
@@ -103,6 +103,26 @@ impl App {
     /// The underlying row that shown row `shown` of `scope` is, or `None` past the end.
     pub(crate) fn underlying_row(&self, scope: FilterScope, shown: usize) -> Option<usize> {
         underlying_in(self.page_filter.as_ref(), scope, shown)
+    }
+
+    /// The underlying rows `scope`'s list shows, in list order: the kept rows while the
+    /// filter keeps the list, else all `len` rows.
+    pub(crate) fn shown_rows(&self, scope: FilterScope, len: usize) -> Vec<usize> {
+        match self.filter_for(scope) {
+            Some(filter) => filter.matches.clone(),
+            None => (0..len).collect(),
+        }
+    }
+
+    /// Esc's and `h`'s first step in a list: a kept filter is cleared and nothing else
+    /// happens. Returns whether there was one. Not while a popup is open or the
+    /// sidebar has focus.
+    pub(crate) fn clear_kept_page_filter(&mut self) -> bool {
+        if self.modal != Modal::None || self.focus != Focus::Library || self.page_filter.is_none() {
+            return false;
+        }
+        self.drop_page_filter();
+        true
     }
 
     /// The shown row of underlying row `row` of `scope`, or `None` when the filter hides it.
