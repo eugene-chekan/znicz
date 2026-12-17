@@ -676,6 +676,7 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Devices], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(DEVICES_G, "Esc", "close")),
     ent(&[Context::SpotifyDevices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), None),
     ent(&[Context::SpotifyDevices], key(KeyCode::Esc), Action::Back, Some("Esc back"), None),
+    ent(&[Context::SpotifyDevices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, row(SPOTIFY_G, "Ctrl-r", "reload the device list")),
     // The sidebar: Enter and `l` open the entry and focus the main area; `j`/`k` move the
     // cursor and open each entry as it lands (Spotify's entry waits for Enter, `l` or `4`).
     ent(&[Context::Sidebar], key(KeyCode::Enter), Action::SidebarOpen, Some("Enter open"), row(NAV_G, "Enter / l", "open the sidebar entry")),

@@ -103,6 +103,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -230,6 +231,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -357,6 +359,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -484,6 +487,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -611,6 +615,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -738,6 +743,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -865,6 +871,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -992,6 +999,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -1119,6 +1127,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -1246,6 +1255,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -1373,6 +1383,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -1500,6 +1511,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -1627,6 +1639,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -1754,6 +1767,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -1881,6 +1895,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2008,6 +2023,7 @@ help: Stage [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2135,6 +2151,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2262,6 +2279,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2389,6 +2407,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2516,6 +2535,7 @@ help: Messages [dim]
   C | clear the history
   Esc | close
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2643,6 +2663,7 @@ help: Messages [dim]
 help: Help [dim]
   u | check for updates
 help: Spotify [dim]
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2670,6 +2691,7 @@ title: Spotify
 hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
 more: ? more
 help: Spotify
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2797,6 +2819,7 @@ title: Spotify
 hints: Enter search | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: none
 help: Spotify
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -2924,6 +2947,7 @@ title: Spotify
 hints: Space pause | Char(' ') | KeyModifiers(0x0); n next | Char('n') | KeyModifiers(0x0); v browse | Char('v') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
 more: ? more
 help: Spotify
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -3051,6 +3075,7 @@ title: Spotify
 hints: ] close | Char(']') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
 more: ? more
 help: Spotify
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level
@@ -3178,6 +3203,7 @@ title: Spotify
 hints: Enter select | Enter | KeyModifiers(0x0); Esc back | Esc | KeyModifiers(0x0)
 more: ? more
 help: Spotify
+  Ctrl-r | reload the device list
   Enter | play the highlighted item
   l | open the highlighted item
   h / Esc | back one browser level

@@ -235,6 +235,24 @@ mod tests {
     }
 
     #[test]
+    fn entering_the_mode_from_the_devices_page_shows_the_browser() {
+        use crate::views::sidebar::{SidebarEntry, current_entry};
+        use znicz_core::{SpotifyLogin, SpotifyState};
+        let mut app = app();
+        app.spotify_state = SpotifyState {
+            login: SpotifyLogin::LoggedIn,
+            ..SpotifyState::default()
+        };
+        press(&mut app, KeyCode::Char('5'));
+        assert_eq!(app.page, Page::Devices);
+        press(&mut app, KeyCode::Char('4'));
+        assert!(app.in_spotify_mode());
+        assert_eq!(app.page, Page::Library, "entering shows the browser");
+        assert_eq!(app.shown_page(), Page::Library);
+        assert_eq!(current_entry(&app), SidebarEntry::Spotify);
+    }
+
+    #[test]
     fn two_in_the_mode_leaves_it_and_opens_playlists() {
         let mut app = connect_devices_app();
         press(&mut app, KeyCode::Char('2'));

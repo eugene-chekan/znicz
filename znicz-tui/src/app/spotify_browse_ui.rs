@@ -109,8 +109,14 @@ impl App {
         }
     }
 
-    /// Ctrl-r: the current list again from its first page.
+    /// Ctrl-r: the current list again from its first page. On the Connect devices page
+    /// it asks Spotify for its devices again, not the local outputs.
     pub(crate) fn spotify_reload(&mut self) {
+        if self.spotify_devices_page() {
+            self.spotify_devices_requested = false;
+            self.request_devices();
+            return;
+        }
         if let Some((request, list, op)) = self.spotify_browser.reload() {
             self.spotify_load(request, list, op);
         }

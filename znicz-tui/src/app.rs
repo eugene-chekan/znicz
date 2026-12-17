@@ -1563,7 +1563,9 @@ impl App {
             // In Spotify mode the Devices page lists Spotify Connect's devices, and the mode stays (D35).
             SidebarEntry::Devices if self.in_spotify_mode() => {
                 self.close_popups();
+                self.drop_settings_prompts();
                 self.close_queue();
+                self.view = View::Browse;
                 self.page = Page::Devices;
                 self.show_connect_devices();
             }

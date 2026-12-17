@@ -316,9 +316,9 @@ impl App {
         self.spotify_unavailable = None;
         self.spotify_polled_at = None;
         self.spotify_queue_error = None;
-        // Entered from the local Devices page, that page now lists Spotify's devices.
+        // Entered from the local Devices page, the mode shows the Spotify browser (ruling).
         if self.page == Page::Devices {
-            self.show_connect_devices();
+            self.page = Page::Library;
         }
     }
 
@@ -1096,6 +1096,36 @@ mod tests {
         );
         assert!(app.in_spotify_mode());
         assert!(settle(&app, &[&*host]).is_empty(), "no stop is sent");
+    }
+
+    #[test]
+    fn ctrl_r_on_the_connect_devices_page_asks_for_the_devices_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        press(&mut app, KeyCode::Char('5'));
+        assert!(wait_for_op(&host, |op| *op == SpotifyOp::Devices));
+        settle(&app, &[&*host]);
+        app.on_key(key_with(KeyCode::Char('r'), KeyModifiers::CONTROL));
+        assert_eq!(
+            wait_for_count(&host, |op| *op == SpotifyOp::Devices, 2),
+            2,
+            "Ctrl-r asks Spotify for its devices again"
+        );
+        assert_eq!(app.page, Page::Devices);
+    }
+
+    #[test]
+    fn five_in_stage_over_the_mode_shows_the_connect_page_in_browse() {
+        let dir = tempfile::tempdir().unwrap();
+        let host = Arc::new(FakeHost::default());
+        let mut app = mode_app(&dir, &host);
+        press(&mut app, KeyCode::Char('v'));
+        assert_eq!(app.view, View::Stage);
+        press(&mut app, KeyCode::Char('5'));
+        assert_eq!(app.view, View::Browse, "5 leaves Stage");
+        assert_eq!(app.shown_page(), Page::Devices);
+        assert!(app.in_spotify_mode());
     }
 
     #[test]
