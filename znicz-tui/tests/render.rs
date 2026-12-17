@@ -319,9 +319,8 @@ fn the_help_overlay_draws_at_every_size() {
 
     let screen = draw(&mut app, 100, 40);
     assert!(screen.contains("Keys · Library"), "{screen}");
-    assert!(screen.contains("search the library"), "{screen}");
-    assert!(screen.contains("play / pause"), "{screen}");
-    assert!(screen.contains("seek 30s"), "{screen}");
+    assert!(screen.contains("add a music folder"), "{screen}");
+    assert!(screen.contains("Queue"), "the tab row is drawn:\n{screen}");
 }
 
 #[test]
@@ -350,24 +349,30 @@ fn the_help_overlay_shows_the_close_hint_and_the_footer_the_version() {
 }
 
 #[test]
-fn help_opened_from_the_queue_lists_queue_keys_first() {
+fn help_opened_from_the_queue_shows_the_queue_tab() {
     let mut app = App::with_library(player(), None);
     app.help = HelpState::open(Context::Queue);
     app.modal = Modal::Help;
     let screen = draw(&mut app, 100, 40);
     assert!(screen.contains("Keys · Queue"), "{screen}");
-    let queue_row = screen.find("play the selected track").expect("queue keys");
-    let playback_row = screen.find("play / pause").expect("playback keys");
-    assert!(queue_row < playback_row, "queue keys come first:\n{screen}");
+    assert!(screen.contains("clear the queue"), "{screen}");
+    assert!(
+        !screen.contains("play / pause"),
+        "Playback is on the Everywhere tab, not this one:\n{screen}"
+    );
 }
 
 #[test]
-fn a_help_filter_shows_only_matching_rows() {
+fn a_help_filter_shows_matching_rows_from_every_tab() {
     let mut app = App::with_library(player(), None);
     app.modal = Modal::Help;
     app.help.query = LineEdit::from_text("station");
     let screen = draw(&mut app, 100, 40);
-    assert!(screen.contains("new station"), "{screen}");
+    let row = screen
+        .lines()
+        .find(|line| line.contains("new station"))
+        .unwrap_or_else(|| panic!("no station row:\n{screen}"));
+    assert!(row.contains("Radio"), "the row names its tab: {row}");
     assert!(
         screen.contains("/ station"),
         "the kept filter shows:\n{screen}"

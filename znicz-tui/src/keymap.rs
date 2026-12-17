@@ -103,6 +103,8 @@ pub enum Action {
     RescanDevices,
     ClearMessages,
     FilterHelp,
+    HelpNextTab,
+    HelpPreviousTab,
     KeepFilter,
     ClearFilter,
     PageFilter,
@@ -131,12 +133,18 @@ pub enum Action {
     SpotifyPageUp,
 }
 
-/// Where a help row is drawn: a section of the overlay.
+/// Where a help row is drawn: a section of a help tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Group {
+    /// Playback and `?`, `q`, `u`: the last section of the Everywhere tab.
     Playback,
+    /// Moving: the first section of the Everywhere tab.
     Navigation,
-    /// An area's section; the title is the help section title.
+    /// The digits and Tab: switching areas.
+    Switching,
+    /// The keys every list shares (play, add, `/`, reload).
+    Shared,
+    /// An area's own tab; the title is the help section title.
     Area(&'static str),
 }
 
@@ -192,8 +200,8 @@ const fn row(group: Group, keys: &'static str, action: &'static str) -> Option<(
 }
 
 const PLAYBACK_G: Group = Group::Playback;
-// Digits and the sidebar's switching rows. Task 9 gives them their own tab.
-const SWITCH_G: Group = Group::Playback;
+const SWITCH_G: Group = Group::Switching;
+const SHARED_G: Group = Group::Shared;
 const NAV_G: Group = Group::Navigation;
 const LIBRARY_G: Group = Group::Area("Library");
 const QUEUE_G: Group = Group::Area("Queue");
@@ -204,7 +212,6 @@ const DEVICES_G: Group = Group::Area("Devices");
 const SETTINGS_G: Group = Group::Area("Settings");
 const STAGE_G: Group = Group::Area("Stage");
 const MESSAGES_G: Group = Group::Area("Messages");
-const HELP_G: Group = Group::Area("Help");
 const SPOTIFY_G: Group = Group::Area("Spotify");
 
 /// Every context where keys are actions (the rest take typed text).
@@ -619,9 +626,9 @@ pub const TABLE: &[Entry] = &[
     ent(NAV_CTRL, with(KeyCode::Char('u'), KeyModifiers::CONTROL), Action::HalfPageUp, None, None),
     // Playback and Library
     ent(SPACE_HINT, ch(' '), Action::PlayPause, Some("Space pause"), row(PLAYBACK_G, "Space", "play / pause")),
-    ent(LIB, ch('/'), Action::LibrarySearch, Some("/ search"), row(LIBRARY_G, "/", "search the library")),
-    ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(LIBRARY_G, "Enter", "replace the queue and play from here")),
-    ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(LIBRARY_G, "a", "add marked tracks, or the selection")),
+    ent(LIB, ch('/'), Action::LibrarySearch, Some("/ search"), row(SHARED_G, "/", "search or filter the list")),
+    ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(SHARED_G, "Enter", "play the highlighted row")),
+    ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(SHARED_G, "a", "add to the queue")),
     ent(TREE, ch('l'), Action::ColumnRight, Some("l expand"), None),
     // Same key and action as the Playback `]` row; split so this hint sits before `P` in the footer.
     ent(LIB, ch(']'), Action::ToggleQueue, Some("] queue"), None),
@@ -629,15 +636,15 @@ pub const TABLE: &[Entry] = &[
     ent(STAGE_BOTH, ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
     ent(LIB, ch('A'), Action::AddAllToQueue, None, row(LIBRARY_G, "A", "add everything listed")),
-    ent(LIB, ch('x'), Action::Mark, None, row(LIBRARY_G, "x", "mark / unmark the track or album")),
-    ent(LIB, with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(LIBRARY_G, "Shift-↑ / Shift-↓", "mark while moving")),
+    ent(LIB, ch('x'), Action::Mark, None, row(SHARED_G, "x", "mark / unmark the row")),
+    ent(LIB, with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(SHARED_G, "Shift-↑ / Shift-↓", "mark while moving")),
     // Dispatch-only: Shift-↓ marks too; its help row is the Shift-↑ one above.
     ent(LIB, with(KeyCode::Down, KeyModifiers::SHIFT), Action::ExtendMarkDown, None, None),
-    ent(LIB, ch('X'), Action::DropMarks, None, row(LIBRARY_G, "X", "drop all marks")),
-    ent(LIB, ch('L'), Action::AddToPlaylist, None, row(LIBRARY_G, "L", "add to a playlist")),
-    ent(LIB, ch('J'), Action::JumpToPlaying, None, row(LIBRARY_G, "J", "jump to the playing track")),
+    ent(LIB, ch('X'), Action::DropMarks, None, row(SHARED_G, "X", "drop all marks")),
+    ent(LIB, ch('L'), Action::AddToPlaylist, None, row(SHARED_G, "L", "add to a playlist")),
+    ent(LIB, ch('J'), Action::JumpToPlaying, None, row(SHARED_G, "J", "jump to the playing track")),
     ent(LIB, ch('F'), Action::AddFolder, Some("F add folder"), row(LIBRARY_G, "F", "add a music folder")),
-    ent(LIB, with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanLibrary, None, row(LIBRARY_G, "Ctrl-r", "rescan music folders")),
+    ent(LIB, with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanLibrary, None, row(SHARED_G, "Ctrl-r", "reload or rescan the list")),
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(LIBRARY_G, "Esc", "drop marks, or back one browse level")),
     ent(PLAIN_ARROW_SEEK, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
     ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
@@ -646,8 +653,8 @@ pub const TABLE: &[Entry] = &[
     ent(REPEAT_CONTEXTS, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
     ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
     ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
-    ent(TAB_FOCUS, key(KeyCode::Tab), Action::FocusNext, None, row(PLAYBACK_G, "Tab", "next area: sidebar, main, queue")),
-    ent(TAB_FOCUS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(PLAYBACK_G, "Shift-Tab", "previous area")),
+    ent(TAB_FOCUS, key(KeyCode::Tab), Action::FocusNext, None, row(SWITCH_G, "Tab", "next area: sidebar, main, queue")),
+    ent(TAB_FOCUS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(SWITCH_G, "Shift-Tab", "previous area")),
     // Some terminals send BackTab without the Shift flag.
     ent(TAB_FOCUS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
     ent(PAN_ARROWS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
@@ -660,29 +667,29 @@ pub const TABLE: &[Entry] = &[
     ent(GLOBAL, ch('?'), Action::OpenHelp, None, row(PLAYBACK_G, "?", "this help")),
     ent(GLOBAL, ch('q'), Action::Quit, None, row(PLAYBACK_G, "q", "quit TUI")),
     // Queue
-    ent(&[Context::Queue], key(KeyCode::Enter), Action::QueuePlayRow, Some("Enter play"), row(QUEUE_G, "Enter", "play the selected track")),
+    ent(&[Context::Queue], key(KeyCode::Enter), Action::QueuePlayRow, Some("Enter play"), None),
     ent(&[Context::Queue], ch('d'), Action::QueueRemove, Some("d remove"), row(QUEUE_G, "d / Del", "remove marked rows, or the selected")),
     // Dispatch-only: Del removes too; its help row is the `d / Del` one above.
     ent(&[Context::Queue], key(KeyCode::Delete), Action::QueueRemove, None, None),
     ent(&[Context::Queue], ch('C'), Action::QueueClear, None, row(QUEUE_G, "C", "clear the queue")),
-    ent(&[Context::Queue], ch('J'), Action::JumpToPlaying, Some("J jump"), row(QUEUE_G, "J", "jump to the playing track")),
+    ent(&[Context::Queue], ch('J'), Action::JumpToPlaying, Some("J jump"), None),
     // Same key and action as the `C` help row above; split so this hint sits after `J`.
     ent(&[Context::Queue], ch('C'), Action::QueueClear, Some("C clear"), None),
     ent(&[Context::Queue], ch(']'), Action::ToggleQueue, Some("] close"), None),
     ent(&[Context::Queue], with(KeyCode::Up, KeyModifiers::ALT), Action::MoveRowUp, None, row(QUEUE_G, "Alt-↑ / Alt-↓", "move the row up / down")),
-    ent(&[Context::Queue], ch('x'), Action::Mark, None, row(QUEUE_G, "x", "mark / unmark the row")),
-    ent(&[Context::Queue], with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(QUEUE_G, "Shift-↑ / Shift-↓", "mark while moving")),
+    ent(&[Context::Queue], ch('x'), Action::Mark, None, None),
+    ent(&[Context::Queue], with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, None),
     // Dispatch-only: Shift-↓ marks too; its help row is the Shift-↑ one above.
     ent(&[Context::Queue], with(KeyCode::Down, KeyModifiers::SHIFT), Action::ExtendMarkDown, None, None),
-    ent(&[Context::Queue], ch('X'), Action::DropMarks, None, row(QUEUE_G, "X", "drop all marks")),
-    ent(&[Context::Queue], ch('L'), Action::AddToPlaylist, None, row(QUEUE_G, "L", "add to a playlist")),
+    ent(&[Context::Queue], ch('X'), Action::DropMarks, None, None),
+    ent(&[Context::Queue], ch('L'), Action::AddToPlaylist, None, None),
     // Devices
     ent(&[Context::Devices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), row(DEVICES_G, "Enter", "use this output device")),
-    ent(&[Context::Devices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanDevices, Some("Ctrl-r rescan"), row(DEVICES_G, "Ctrl-r", "rescan devices")),
+    ent(&[Context::Devices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanDevices, Some("Ctrl-r rescan"), None),
     ent(&[Context::Devices], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(DEVICES_G, "Esc", "close")),
     ent(&[Context::SpotifyDevices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), None),
     ent(&[Context::SpotifyDevices], key(KeyCode::Esc), Action::Back, Some("Esc back"), None),
-    ent(&[Context::SpotifyDevices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, row(SPOTIFY_G, "Ctrl-r", "reload the device list")),
+    ent(&[Context::SpotifyDevices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, None),
     // The sidebar: Enter and `l` open the entry and focus the main area; `j`/`k` move the
     // cursor and open each entry as it lands (Spotify's entry waits for Enter, `l` or `4`).
     ent(&[Context::Sidebar], key(KeyCode::Enter), Action::SidebarOpen, Some("Enter open"), row(NAV_G, "Enter / l", "open the sidebar entry")),
@@ -709,28 +716,28 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::SettingsLogin], key(KeyCode::Esc), Action::LoginCancel, Some("Esc cancel"), row(SETTINGS_G, "Login: Esc", "cancel the login")),
     ent(&[Context::Settings], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(SETTINGS_G, "Esc", "close")),
     // Playlists
-    ent(&[Context::Playlists], key(KeyCode::Enter), Action::PlaylistPlay, Some("Enter play"), row(PLAYLISTS_G, "Enter", "clear the queue and play")),
+    ent(&[Context::Playlists], key(KeyCode::Enter), Action::PlaylistPlay, Some("Enter play"), None),
     ent(&[Context::Playlists], ch('l'), Action::PlaylistOpen, None, row(PLAYLISTS_G, "l", "open the playlist's rows")),
-    ent(&[Context::Playlists], ch('a'), Action::AddToQueue, Some("a add"), row(PLAYLISTS_G, "a", "add to the queue")),
+    ent(&[Context::Playlists], ch('a'), Action::AddToQueue, Some("a add"), None),
     ent(&[Context::Playlists], ch('N'), Action::PlaylistNew, Some("N new"), row(PLAYLISTS_G, "N", "new (save the queue)")),
     ent(&[Context::Playlists], ch('R'), Action::PlaylistRename, Some("R edit"), row(PLAYLISTS_G, "R", "edit name")),
     ent(&[Context::Playlists], ch('c'), Action::PlaylistCopy, None, row(PLAYLISTS_G, "c", "copy")),
     ent(&[Context::Playlists], ch('d'), Action::PlaylistDelete, Some("d delete"), row(PLAYLISTS_G, "d", "delete")),
     ent(&[Context::Playlists], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(PLAYLISTS_G, "Esc", "close")),
     // Radio
-    ent(&[Context::Radio], key(KeyCode::Enter), Action::RadioPlay, Some("Enter play"), row(RADIO_G, "Enter", "clear the queue and play")),
-    ent(&[Context::Radio], ch('a'), Action::AddToQueue, Some("a add"), row(RADIO_G, "a", "add to the queue")),
+    ent(&[Context::Radio], key(KeyCode::Enter), Action::RadioPlay, Some("Enter play"), None),
+    ent(&[Context::Radio], ch('a'), Action::AddToQueue, Some("a add"), None),
     ent(&[Context::Radio], ch('N'), Action::RadioNew, Some("N new"), row(RADIO_G, "N", "new station")),
     ent(&[Context::Radio], ch('R'), Action::RadioEdit, Some("R edit"), row(RADIO_G, "R", "edit name, URL, and art")),
     ent(&[Context::Radio], ch('c'), Action::RadioCopy, None, row(RADIO_G, "c", "copy")),
     ent(&[Context::Radio], ch('d'), Action::RadioDelete, Some("d delete"), row(RADIO_G, "d", "delete")),
-    ent(&[Context::Radio], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RadioReload, None, row(RADIO_G, "Ctrl-r", "reload stations.toml")),
+    ent(&[Context::Radio], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RadioReload, None, None),
     ent(&[Context::Radio], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(RADIO_G, "Esc", "close")),
     // Playlist view
-    ent(&[Context::PlaylistView], key(KeyCode::Enter), Action::PlaylistRowPlay, Some("Enter play"), row(PLAYVIEW_G, "Enter", "clear the queue and play from here")),
-    ent(&[Context::PlaylistView], ch('a'), Action::AddToQueue, None, row(PLAYVIEW_G, "a", "add the row or marks to the queue")),
-    ent(&[Context::PlaylistView], ch('L'), Action::AddToPlaylist, None, row(PLAYVIEW_G, "L", "add the row or marks to a playlist")),
-    ent(&[Context::PlaylistView], ch('J'), Action::JumpToPlaying, Some("J jump"), row(PLAYVIEW_G, "J", "jump to the playing track")),
+    ent(&[Context::PlaylistView], key(KeyCode::Enter), Action::PlaylistRowPlay, Some("Enter play"), None),
+    ent(&[Context::PlaylistView], ch('a'), Action::AddToQueue, None, None),
+    ent(&[Context::PlaylistView], ch('L'), Action::AddToPlaylist, None, None),
+    ent(&[Context::PlaylistView], ch('J'), Action::JumpToPlaying, Some("J jump"), None),
     ent(&[Context::PlaylistView], ch('h'), Action::Back, None, None),
     ent(&[Context::PlaylistView], ch('A'), Action::AddAllToQueue, None, row(PLAYVIEW_G, "A", "add every row to the queue")),
     ent(&[Context::PlaylistView], ch('d'), Action::PlaylistRowDelete, Some("d delete"), row(PLAYVIEW_G, "d / Del", "delete the row or marks")),
@@ -739,17 +746,17 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::PlaylistView], with(KeyCode::Down, KeyModifiers::ALT), Action::MoveRowDown, Some("Alt-↑↓ move"), row(PLAYVIEW_G, "Alt-↑↓", "move the row up / down")),
     // Dispatch-only: Alt-↑ moves up too; its help row is the Alt-↑↓ one above.
     ent(&[Context::PlaylistView], with(KeyCode::Up, KeyModifiers::ALT), Action::MoveRowUp, None, None),
-    ent(&[Context::PlaylistView], ch('x'), Action::Mark, None, row(PLAYVIEW_G, "x", "mark / unmark the row")),
-    ent(&[Context::PlaylistView], with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(PLAYVIEW_G, "Shift-↑ / Shift-↓", "mark while moving")),
+    ent(&[Context::PlaylistView], ch('x'), Action::Mark, None, None),
+    ent(&[Context::PlaylistView], with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, None),
     // Dispatch-only: Shift-↓ marks too; its help row is the Shift-↑ one above.
     ent(&[Context::PlaylistView], with(KeyCode::Down, KeyModifiers::SHIFT), Action::ExtendMarkDown, None, None),
-    ent(&[Context::PlaylistView], ch('X'), Action::DropMarks, None, row(PLAYVIEW_G, "X", "drop all marks")),
+    ent(&[Context::PlaylistView], ch('X'), Action::DropMarks, None, None),
     ent(&[Context::PlaylistView], key(KeyCode::Esc), Action::Back, Some("Esc back"), row(PLAYVIEW_G, "Esc", "drop marks, else back to the list")),
     // Messages
     ent(&[Context::Messages], ch('C'), Action::ClearMessages, Some("C clear"), row(MESSAGES_G, "C", "clear the history")),
     ent(&[Context::Messages], key(KeyCode::Esc), Action::Close, Some("Esc close"), row(MESSAGES_G, "Esc", "close")),
     // `/` filters the rows of the open page (D33). The Queue has no `/`.
-    ent(&[Context::Playlists, Context::PlaylistView, Context::Radio, Context::Devices, Context::Messages, Context::Settings], ch('/'), Action::PageFilter, None, row(NAV_G, "/", "filter this page")),
+    ent(&[Context::Playlists, Context::PlaylistView, Context::Radio, Context::Devices, Context::Messages, Context::Settings], ch('/'), Action::PageFilter, None, None),
     // Update and help. Update's Enter is a confirm; its step decides what it does.
     ent(&[Context::Update], key(KeyCode::Enter), Action::Confirm, None, None),
     ent(UPDATE_SCROLL, ch('j'), Action::MoveDown, None, None),
@@ -763,7 +770,12 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Help], ch('?'), Action::CloseHelp, None, None),
     ent(&[Context::Help], ch('q'), Action::CloseHelp, None, None),
     ent(&[Context::Update], ch('q'), Action::Close, None, None),
-    ent(&[Context::Help], ch('u'), Action::CheckUpdates, None, row(HELP_G, "u", "check for updates")),
+    ent(&[Context::Help], key(KeyCode::Tab), Action::HelpNextTab, None, None),
+    ent(&[Context::Help], key(KeyCode::BackTab), Action::HelpPreviousTab, None, None),
+    ent(&[Context::Help], with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::HelpPreviousTab, None, None),
+    ent(&[Context::Help], ch('h'), Action::HelpPreviousTab, None, None),
+    ent(&[Context::Help], ch('l'), Action::HelpNextTab, None, None),
+    ent(&[Context::Help], ch('u'), Action::CheckUpdates, None, row(PLAYBACK_G, "u", "check for updates")),
     // Text prompts: typed keys are text, only the control keys are entries
     ent(&[Context::Search], key(KeyCode::Enter), Action::SearchSubmit, Some("Enter search"), None),
     ent(&[Context::FolderPrompt], key(KeyCode::Tab), Action::CompleteFolder, Some("Tab complete"), None),
@@ -785,10 +797,10 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::StationPrompt], key(KeyCode::BackTab), Action::PreviousField, None, None),
     ent(&[Context::StationPrompt], with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::PreviousField, None, None),
     // Spotify
-    ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, None, row(SPOTIFY_G, "Enter", "play the highlighted item")),
+    ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, None, None),
     ent(&[Context::SpotifyBrowse], ch('l'), Action::SpotifyOpen, None, row(SPOTIFY_G, "l", "open the highlighted item")),
     ent(&[Context::SpotifyBrowse], ch('h'), Action::SpotifyBack, None, row(SPOTIFY_G, "h / Esc", "back one browser level")),
-    ent(&[Context::SpotifyBrowse], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, row(SPOTIFY_G, "Ctrl-r", "reload the list")),
+    ent(&[Context::SpotifyBrowse], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, None),
     ent(&[Context::SpotifyBrowse], ch('/'), Action::SpotifySearch, Some("/ search"), row(SPOTIFY_G, "/", "search Spotify")),
     // Same key and action as the `Enter` help row above; split so this hint sits after `/`.
     ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, Some("Enter play"), None),

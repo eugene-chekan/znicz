@@ -1019,7 +1019,7 @@ pub(crate) mod tests {
 
     #[test]
     fn help_lists_the_digit_row() {
-        let sections = crate::keys::help_sections(crate::keys::Context::Library);
+        let sections = crate::keys::tab_sections(crate::keys::HelpTab::Everywhere);
         assert!(
             sections
                 .iter()

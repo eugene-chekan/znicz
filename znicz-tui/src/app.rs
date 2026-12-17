@@ -27,7 +27,7 @@ use crate::cursor::Cursor;
 use crate::help_state::{HELP_PAGE, HelpState};
 use crate::hit::HitMap;
 use crate::keymap::{self, Action};
-use crate::keys::Context;
+use crate::keys::{self, Context};
 use crate::layout;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, Item, LibraryPane, Mode};
 use crate::line_edit::LineEdit;
@@ -1361,6 +1361,17 @@ impl App {
     }
 
     fn on_left_click(&mut self, column: u16, row: u16) {
+        if self.modal == Modal::Help
+            && let Some(&(_, tab)) = self
+                .hits
+                .help_tabs
+                .iter()
+                .find(|(rect, _)| point_in(*rect, column, row))
+        {
+            self.help.tab = tab;
+            self.help.scroll = 0;
+            return;
+        }
         if let Some(hit) = self
             .hits
             .footer_hints
@@ -1924,6 +1935,15 @@ impl App {
         self.modal = Modal::Help;
     }
 
+    /// Shows the next or previous help tab, wrapping, and scrolls it to the top.
+    fn move_help_tab(&mut self, step: isize) {
+        let tabs = keys::HELP_TABS;
+        let at = tabs.iter().position(|&t| t == self.help.tab).unwrap_or(0);
+        let next = (at as isize + step).rem_euclid(tabs.len() as isize) as usize;
+        self.help.tab = tabs[next];
+        self.help.scroll = 0;
+    }
+
     /// Keys while help is open: scroll, filter, close. Everything else is inert.
     fn on_help_key(&mut self, key: KeyEvent) {
         // Ctrl-c quits here even while the filter is typed; the filter's own
@@ -1961,6 +1981,8 @@ impl App {
         match keymap::action_for(Context::Help, key) {
             Some(Action::CloseHelp) => self.close_modal(),
             Some(Action::FilterHelp) => self.help.editing = true,
+            Some(Action::HelpNextTab) => self.move_help_tab(1),
+            Some(Action::HelpPreviousTab) => self.move_help_tab(-1),
             Some(Action::MoveDown) => self.help.scroll_by(1),
             Some(Action::MoveUp) => self.help.scroll_by(-1),
             Some(Action::PageDown) => self.help.scroll_by(HELP_PAGE),

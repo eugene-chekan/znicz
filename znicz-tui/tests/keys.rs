@@ -9,7 +9,7 @@ use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use znicz_core::PlaybackStatus;
 use znicz_core::{AudioConfig, Command, PlayerHandle, QueueItem, RepeatMode, spawn_player};
 use znicz_tui::app::Page;
-use znicz_tui::keys::Context;
+use znicz_tui::keys::{Context, HelpTab};
 use znicz_tui::library_pane::ColumnFocus;
 use znicz_tui::{App, Focus, Modal, PlaylistPrompt, RadioPrompt, StationField, View};
 
@@ -1253,6 +1253,7 @@ fn help_opens_on_the_current_context() {
     press_char(&mut app, '?');
     assert_eq!(app.modal, Modal::Help);
     assert_eq!(app.help.context, Context::Queue);
+    assert_eq!(app.help.tab, HelpTab::Queue);
 }
 
 #[test]

@@ -1,6 +1,8 @@
 use crossterm::event::KeyEvent;
 use ratatui::layout::{Position, Rect};
 
+use crate::keys::HelpTab;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ListHit {
     pub inner: Rect,
@@ -44,6 +46,8 @@ pub struct HitMap {
     pub search_prompt: Option<Rect>,
     pub close: Option<Rect>,
     pub footer_hints: Vec<FooterHit>,
+    /// The tab names drawn on help's tab row, each with the tab a click shows.
+    pub help_tabs: Vec<(Rect, HelpTab)>,
 }
 
 #[cfg(test)]

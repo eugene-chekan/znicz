@@ -1,0 +1,367 @@
+== Library
+title: Library
+hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
+more: ? more
+tab: Library
+filter "o": 66
+filter "": 87
+== LibraryTree
+title: Library
+hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); l expand | Char('l') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
+more: ? more
+tab: Library
+filter "o": 66
+filter "": 87
+== Search
+title: Library
+hints: Enter search | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
+more: none
+tab: Library
+filter "o": 66
+filter "": 87
+== FolderPrompt
+title: none
+hints: Tab complete | Tab | KeyModifiers(0x0); Enter scan | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
+more: none
+tab: Library
+filter "o": 66
+filter "": 87
+== Queue
+title: Queue
+hints: Enter play | Enter | KeyModifiers(0x0); d remove | Char('d') | KeyModifiers(0x0); J jump | Char('J') | KeyModifiers(0x0); C clear | Char('C') | KeyModifiers(0x0); ] close | Char(']') | KeyModifiers(0x0)
+more: ? more
+tab: Queue
+filter "o": 66
+filter "": 87
+== Devices
+title: Devices
+hints: Enter select | Enter | KeyModifiers(0x0); Ctrl-r rescan | Char('r') | KeyModifiers(CONTROL); Esc close | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Devices
+filter "o": 66
+filter "": 87
+== Settings
+title: Settings
+hints: Enter change | Enter | KeyModifiers(0x0); h/l choose | Char('h') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Settings
+filter "o": 66
+filter "": 87
+== Sidebar
+title: none
+hints: Enter open | Enter | KeyModifiers(0x0); j/k move | Char('j') | KeyModifiers(0x0); Esc back | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Everywhere
+filter "o": 66
+filter "": 87
+== SettingsPrompt
+title: Settings
+hints: Enter save | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
+more: none
+tab: Settings
+filter "o": 66
+filter "": 87
+== SettingsLogin
+title: Settings
+hints: c copy URL | Char('c') | KeyModifiers(0x0); Enter paste | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Settings
+filter "o": 66
+filter "": 87
+== Stage
+title: Stage
+hints: Space pause | Char(' ') | KeyModifiers(0x0); n next | Char('n') | KeyModifiers(0x0); v browse | Char('v') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0)
+more: ? more
+tab: Stage
+filter "o": 66
+filter "": 87
+== Playlists
+title: Playlists
+hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); N new | Char('N') | KeyModifiers(0x0); R edit | Char('R') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Playlists
+filter "o": 66
+filter "": 87
+== PlaylistView
+title: Playlist view
+hints: Enter play | Enter | KeyModifiers(0x0); J jump | Char('J') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Alt-↑↓ move | Down | KeyModifiers(ALT); Esc back | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Playlists
+filter "o": 66
+filter "": 87
+== PlaylistPicker
+title: none
+hints: Enter add | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
+more: none
+tab: Playlists
+filter "o": 66
+filter "": 87
+== Radio
+title: Radio
+hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); N new | Char('N') | KeyModifiers(0x0); R edit | Char('R') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Radio
+filter "o": 66
+filter "": 87
+== Messages
+title: Messages
+hints: C clear | Char('C') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Messages
+filter "o": 66
+filter "": 87
+== Update
+title: none
+hints: Esc close | Esc | KeyModifiers(0x0)
+more: none
+tab: Everywhere
+filter "o": 66
+filter "": 87
+== Prompt
+title: none
+hints: Enter save | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
+more: none
+tab: Everywhere
+filter "o": 66
+filter "": 87
+== StationPrompt
+title: none
+hints: Enter save | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0); Tab next field | Tab | KeyModifiers(0x0)
+more: none
+tab: Everywhere
+filter "o": 66
+filter "": 87
+== Help
+title: Help
+hints: / filter | Char('/') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
+more: none
+tab: Everywhere
+filter "o": 66
+filter "": 87
+== HelpFilter
+title: none
+hints: Enter keep | Enter | KeyModifiers(0x0); Esc clear | Esc | KeyModifiers(0x0)
+more: none
+tab: Everywhere
+filter "o": 66
+filter "": 87
+== PageFilter
+title: none
+hints: Enter keep | Enter | KeyModifiers(0x0); Esc clear | Esc | KeyModifiers(0x0)
+more: none
+tab: Everywhere
+filter "o": 66
+filter "": 87
+== SpotifyBrowse
+title: Spotify
+hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
+more: ? more
+tab: Spotify
+filter "o": 66
+filter "": 87
+== SpotifySearch
+title: Spotify
+hints: Enter search | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
+more: none
+tab: Spotify
+filter "o": 66
+filter "": 87
+== SpotifyStage
+title: Spotify
+hints: Space pause | Char(' ') | KeyModifiers(0x0); n next | Char('n') | KeyModifiers(0x0); v browse | Char('v') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
+more: ? more
+tab: Spotify
+filter "o": 66
+filter "": 87
+== SpotifyQueue
+title: Spotify
+hints: ] close | Char(']') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
+more: ? more
+tab: Spotify
+filter "o": 66
+filter "": 87
+== SpotifyDevices
+title: Spotify
+hints: Enter select | Enter | KeyModifiers(0x0); Esc back | Esc | KeyModifiers(0x0)
+more: ? more
+tab: Devices
+filter "o": 66
+filter "": 87
+== tab Everywhere
+help: Navigation
+  Enter / l | open the sidebar entry
+  Esc | back to the main area
+  j / ↓ | down
+  k / ↑ | up
+  h / l | left / right: column, level, back / into
+  Ctrl-d / Ctrl-u | half page down / up
+  g / G | first / last row
+help: Switching
+  Tab | next area: sidebar, main, queue
+  Shift-Tab | previous area
+  1–7 | go to a sidebar entry
+help: Shared
+  / | search or filter the list
+  Enter | play the highlighted row
+  a | add to the queue
+  x | mark / unmark the row
+  Shift-↑ / Shift-↓ | mark while moving
+  X | drop all marks
+  L | add to a playlist
+  J | jump to the playing track
+  Ctrl-r | reload or rescan the list
+help: Playback
+  Space | play / pause
+  s | stop
+  n | next track
+  p | previous track
+  → / ← | seek 5s
+  Shift-→ / Shift-← | seek 30s
+  + / - | volume up / down
+  m | mute
+  e | repeat: off, all, one
+  z | shuffle
+  ] | open / close queue
+  Alt-← / Alt-→ | pan titles
+  v / i | now playing (stage)
+  ? | this help
+  q | quit TUI
+  u | check for updates
+== tab Library
+help: Library
+  A | add everything listed
+  F | add a music folder
+  Esc | drop marks, or back one browse level
+== tab Queue
+help: Queue
+  d / Del | remove marked rows, or the selected
+  C | clear the queue
+  Alt-↑ / Alt-↓ | move the row up / down
+== tab Playlists
+help: Playlists
+  l | open the playlist's rows
+  N | new (save the queue)
+  R | edit name
+  c | copy
+  d | delete
+  Esc | close
+help: Playlist view
+  A | add every row to the queue
+  d / Del | delete the row or marks
+  Alt-↑↓ | move the row up / down
+  Esc | drop marks, else back to the list
+== tab Radio
+help: Radio
+  N | new station
+  R | edit name, URL, and art
+  c | copy
+  d | delete
+  Esc | close
+== tab Spotify
+help: Spotify
+  l | open the highlighted item
+  h / Esc | back one browser level
+  / | search Spotify
+  a | add the track to Spotify's queue
+  ] | Spotify's queue: open / close
+  PgDn / PgUp | page down / up
+  Space | pause / resume
+  n / p | next / previous track
+  ← / → | seek 5s back / forward
+  Shift-← / Shift-→ | seek 30s back / forward
+  + / - | volume up / down 1%
+  m | mute / restore (50% if none was saved)
+  e | repeat: off, all, one
+  z | shuffle
+  s | stop: refused in Spotify, a toast
+  A / L / F / J | not in Spotify mode: a toast
+  v / i | now playing (stage) / browse
+  O | leave Spotify mode
+== tab Devices
+help: Devices
+  Enter | use this output device
+  Esc | close
+== tab Messages
+help: Messages
+  C | clear the history
+  Esc | close
+== tab Settings
+help: Settings
+  Enter | change
+  Enter on a slider | type a value
+  h / l | choose
+  d | remove folder
+  Login: c | copy the login URL
+  Login: Enter | paste the redirect address
+  Login: Esc | cancel the login
+  Esc | close
+== tab Stage
+help: Stage
+  v / i / Esc | back to browse
+== filter "o"
+  Everywhere | Enter / l | open the sidebar entry
+  Everywhere | Esc | back to the main area
+  Everywhere | j / ↓ | down
+  Everywhere | h / l | left / right: column, level, back / into
+  Everywhere | Ctrl-d / Ctrl-u | half page down / up
+  Everywhere | g / G | first / last row
+  Everywhere | Shift-Tab | previous area
+  Everywhere | 1–7 | go to a sidebar entry
+  Everywhere | / | search or filter the list
+  Everywhere | Enter | play the highlighted row
+  Everywhere | a | add to the queue
+  Everywhere | x | mark / unmark the row
+  Everywhere | Shift-↑ / Shift-↓ | mark while moving
+  Everywhere | X | drop all marks
+  Everywhere | L | add to a playlist
+  Everywhere | J | jump to the playing track
+  Everywhere | Ctrl-r | reload or rescan the list
+  Everywhere | s | stop
+  Everywhere | p | previous track
+  Everywhere | + / - | volume up / down
+  Everywhere | e | repeat: off, all, one
+  Everywhere | ] | open / close queue
+  Everywhere | v / i | now playing (stage)
+  Everywhere | u | check for updates
+  Library | F | add a music folder
+  Library | Esc | drop marks, or back one browse level
+  Queue | d / Del | remove marked rows, or the selected
+  Queue | Alt-↑ / Alt-↓ | move the row up / down
+  Playlists | l | open the playlist's rows
+  Playlists | c | copy
+  Playlists | Esc | close
+  Playlists | A | add every row to the queue
+  Playlists | d / Del | delete the row or marks
+  Playlists | Alt-↑↓ | move the row up / down
+  Playlists | Esc | drop marks, else back to the list
+  Radio | N | new station
+  Radio | c | copy
+  Radio | Esc | close
+  Spotify | l | open the highlighted item
+  Spotify | h / Esc | back one browser level
+  Spotify | / | search Spotify
+  Spotify | a | add the track to Spotify's queue
+  Spotify | ] | Spotify's queue: open / close
+  Spotify | PgDn / PgUp | page down / up
+  Spotify | n / p | next / previous track
+  Spotify | ← / → | seek 5s back / forward
+  Spotify | Shift-← / Shift-→ | seek 30s back / forward
+  Spotify | + / - | volume up / down 1%
+  Spotify | m | mute / restore (50% if none was saved)
+  Spotify | e | repeat: off, all, one
+  Spotify | s | stop: refused in Spotify, a toast
+  Spotify | A / L / F / J | not in Spotify mode: a toast
+  Spotify | v / i | now playing (stage) / browse
+  Spotify | O | leave Spotify mode
+  Devices | Enter | use this output device
+  Devices | Esc | close
+  Messages | C | clear the history
+  Messages | Esc | close
+  Settings | Enter on a slider | type a value
+  Settings | h / l | choose
+  Settings | d | remove folder
+  Settings | Login: c | copy the login URL
+  Settings | Login: Enter | paste the redirect address
+  Settings | Login: Esc | cancel the login
+  Settings | Esc | close
+  Stage | v / i / Esc | back to browse

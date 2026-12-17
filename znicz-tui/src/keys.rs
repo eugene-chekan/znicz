@@ -16,7 +16,7 @@ pub struct Binding {
     pub action: &'static str,
 }
 
-/// Where the user is: picks the footer hints and the first help section.
+/// Where the user is: picks the footer hints and the help tab `?` opens on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Context {
     Library,
@@ -105,21 +105,6 @@ pub fn more_hint(context: Context) -> Option<Hint> {
     (keymap::action_for(context, MORE.key) == Some(Action::OpenHelp)).then_some(MORE)
 }
 
-/// Area sections, in the order they appear when they are not first.
-const AREAS: &[&str] = &[
-    "Library",
-    "Queue",
-    "Playlists",
-    "Playlist view",
-    "Radio",
-    "Devices",
-    "Settings",
-    "Stage",
-    "Messages",
-    "Help",
-    "Spotify",
-];
-
 /// Title of the section holding this context's own keys, if it has a table.
 pub fn context_title(context: Context) -> Option<&'static str> {
     match context {
@@ -149,65 +134,138 @@ pub fn context_title(context: Context) -> Option<&'static str> {
     }
 }
 
+/// A help tab. Everywhere lists the keys shared by every area; each other tab
+/// lists one area's own extras, so a binding lives on exactly one tab.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum HelpTab {
+    Everywhere,
+    Library,
+    Queue,
+    Playlists,
+    Radio,
+    Spotify,
+    Devices,
+    Messages,
+    Settings,
+    Stage,
+}
+
+/// Every help tab, Everywhere first.
+pub const HELP_TABS: &[HelpTab] = &[
+    HelpTab::Everywhere,
+    HelpTab::Library,
+    HelpTab::Queue,
+    HelpTab::Playlists,
+    HelpTab::Radio,
+    HelpTab::Spotify,
+    HelpTab::Devices,
+    HelpTab::Messages,
+    HelpTab::Settings,
+    HelpTab::Stage,
+];
+
+/// The tab `?` opens on. The sidebar, Help itself and the text prompts have no
+/// tab of their own, so they open on Everywhere. The Connect devices page is
+/// the Devices tab.
+pub fn help_tab_of(context: Context) -> HelpTab {
+    match context {
+        Context::Library | Context::LibraryTree | Context::Search | Context::FolderPrompt => {
+            HelpTab::Library
+        }
+        Context::Queue => HelpTab::Queue,
+        Context::Playlists | Context::PlaylistView | Context::PlaylistPicker => HelpTab::Playlists,
+        Context::Radio => HelpTab::Radio,
+        Context::Devices | Context::SpotifyDevices => HelpTab::Devices,
+        Context::Messages => HelpTab::Messages,
+        Context::Settings | Context::SettingsPrompt | Context::SettingsLogin => HelpTab::Settings,
+        Context::Stage => HelpTab::Stage,
+        Context::SpotifyBrowse
+        | Context::SpotifySearch
+        | Context::SpotifyStage
+        | Context::SpotifyQueue => HelpTab::Spotify,
+        Context::Sidebar
+        | Context::Update
+        | Context::Prompt
+        | Context::StationPrompt
+        | Context::Help
+        | Context::HelpFilter
+        | Context::PageFilter => HelpTab::Everywhere,
+    }
+}
+
+/// The tab's name on the tab row and in the title.
+pub fn tab_title(tab: HelpTab) -> &'static str {
+    match tab {
+        HelpTab::Everywhere => "Everywhere",
+        HelpTab::Library => "Library",
+        HelpTab::Queue => "Queue",
+        HelpTab::Playlists => "Playlists",
+        HelpTab::Radio => "Radio",
+        HelpTab::Spotify => "Spotify",
+        HelpTab::Devices => "Devices",
+        HelpTab::Messages => "Messages",
+        HelpTab::Settings => "Settings",
+        HelpTab::Stage => "Stage",
+    }
+}
+
 /// A titled group of bindings in the help overlay.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Section {
     pub title: &'static str,
     pub bindings: Vec<Binding>,
-    /// Belongs to another context: drawn dim, after the sections that apply now.
-    pub dim: bool,
 }
 
-/// Help in display order: this context, Playback, Navigation, then the rest dim.
-pub fn help_sections(context: Context) -> Vec<Section> {
-    let first = context_title(context);
-    let mut sections = Vec::new();
-    if let Some(title) = first {
-        sections.push(Section {
-            title,
-            bindings: keymap::help_rows(Group::Area(title)),
-            dim: false,
-        });
-    }
-    sections.push(Section {
-        title: "Playback",
-        bindings: keymap::help_rows(Group::Playback),
-        dim: false,
-    });
-    sections.push(Section {
-        title: "Navigation",
-        bindings: keymap::help_rows(Group::Navigation),
-        dim: false,
-    });
-    for &title in AREAS {
-        if Some(title) != first {
-            sections.push(Section {
-                title,
-                bindings: keymap::help_rows(Group::Area(title)),
-                dim: true,
-            });
+/// The sections of one tab, in display order.
+pub fn tab_sections(tab: HelpTab) -> Vec<Section> {
+    let section = |title: &'static str, group: Group| Section {
+        title,
+        bindings: keymap::help_rows(group),
+    };
+    match tab {
+        HelpTab::Everywhere => vec![
+            section("Navigation", Group::Navigation),
+            section("Switching", Group::Switching),
+            section("Shared", Group::Shared),
+            section("Playback", Group::Playback),
+        ],
+        HelpTab::Playlists => vec![
+            section("Playlists", Group::Area("Playlists")),
+            section("Playlist view", Group::Area("Playlist view")),
+        ],
+        HelpTab::Spotify => vec![section("Spotify", Group::Area("Spotify"))],
+        other => {
+            let title = tab_title(other);
+            vec![section(title, Group::Area(title))]
         }
     }
-    sections
 }
 
-/// Keep bindings whose keys or action contain `query`, ignoring case.
-///
-/// Sections left empty are dropped. A blank query keeps everything.
-pub fn filter_sections(sections: Vec<Section>, query: &str) -> Vec<Section> {
+/// One binding that matches a filter, and the tab it lives on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FilterRow {
+    pub tab: HelpTab,
+    pub binding: Binding,
+}
+
+/// Every binding of every tab whose keys or action contain `query`, ignoring
+/// case, in tab order. A blank query matches everything.
+pub fn filter_help(query: &str) -> Vec<FilterRow> {
     let query = query.trim().to_lowercase();
-    if query.is_empty() {
-        return sections;
+    let mut rows = Vec::new();
+    for &tab in HELP_TABS {
+        for section in tab_sections(tab) {
+            for binding in section.bindings {
+                let matches = query.is_empty()
+                    || binding.keys.to_lowercase().contains(&query)
+                    || binding.action.to_lowercase().contains(&query);
+                if matches {
+                    rows.push(FilterRow { tab, binding });
+                }
+            }
+        }
     }
-    sections
-        .into_iter()
-        .filter_map(|mut section| {
-            section.bindings.retain(|b| {
-                b.keys.to_lowercase().contains(&query) || b.action.to_lowercase().contains(&query)
-            });
-            (!section.bindings.is_empty()).then_some(section)
-        })
-        .collect()
+    rows
 }
 
 #[cfg(test)]
@@ -225,6 +283,18 @@ mod tests {
 
     fn area(title: &'static str) -> Vec<Binding> {
         keymap::help_rows(Group::Area(title))
+    }
+
+    /// Every binding on the Everywhere tab.
+    fn everywhere() -> Vec<Binding> {
+        tab_sections(HelpTab::Everywhere)
+            .into_iter()
+            .flat_map(|s| s.bindings)
+            .collect()
+    }
+
+    fn titles(sections: &[Section]) -> Vec<&'static str> {
+        sections.iter().map(|s| s.title).collect()
     }
 
     #[test]
@@ -363,10 +433,8 @@ mod tests {
                 "Esc back"
             ]
         );
-        assert_eq!(
-            help_sections(Context::PlaylistView)[0].title,
-            "Playlist view"
-        );
+        assert_eq!(help_tab_of(Context::PlaylistView), HelpTab::Playlists);
+        assert!(titles(&tab_sections(HelpTab::Playlists)).contains(&"Playlist view"));
     }
 
     #[test]
@@ -408,93 +476,77 @@ mod tests {
         }
     }
 
-    fn titles(sections: &[Section]) -> Vec<&'static str> {
-        sections.iter().map(|s| s.title).collect()
-    }
-
     #[test]
-    fn help_starts_with_the_context_then_playback_and_navigation() {
-        let sections = help_sections(Context::Queue);
+    fn help_tab_starts_with_the_context_then_everywhere() {
+        assert_eq!(help_tab_of(Context::Queue), HelpTab::Queue);
+        assert_eq!(titles(&tab_sections(HelpTab::Queue)), ["Queue"]);
         assert_eq!(
-            titles(&sections),
-            [
-                "Queue",
-                "Playback",
-                "Navigation",
-                "Library",
-                "Playlists",
-                "Playlist view",
-                "Radio",
-                "Devices",
-                "Settings",
-                "Stage",
-                "Messages",
-                "Help",
-                "Spotify"
-            ]
+            titles(&tab_sections(HelpTab::Everywhere)),
+            ["Navigation", "Switching", "Shared", "Playback"]
         );
-        let dims: Vec<bool> = sections.iter().map(|s| s.dim).collect();
-        assert_eq!(
-            dims,
-            [
-                false, false, false, true, true, true, true, true, true, true, true, true, true
-            ]
-        );
+        assert_eq!(HELP_TABS[0], HelpTab::Everywhere);
+        assert_eq!(HELP_TABS.len(), 10);
     }
 
     #[test]
     fn tree_and_search_open_help_on_library() {
         for context in [Context::Library, Context::LibraryTree, Context::Search] {
-            assert_eq!(help_sections(context)[0].title, "Library", "{context:?}");
+            assert_eq!(help_tab_of(context), HelpTab::Library, "{context:?}");
         }
     }
 
     #[test]
-    fn help_lists_the_update_key_first() {
-        let sections = help_sections(Context::Help);
-        assert_eq!(sections[0].title, "Help");
-        assert!(sections[0].bindings.iter().any(|b| b.keys == "u"));
+    fn u_is_listed_under_everywhere() {
+        assert!(
+            everywhere()
+                .iter()
+                .any(|b| b.keys == "u" && b.action == "check for updates")
+        );
+        assert_eq!(help_tab_of(Context::Help), HelpTab::Everywhere);
     }
 
     #[test]
     fn prompts_have_no_context_section() {
         for context in [Context::Prompt, Context::StationPrompt] {
-            let sections = help_sections(context);
-            assert_eq!(sections[0].title, "Playback", "{context:?}");
-            assert_eq!(sections.len(), 13, "every table still listed once");
+            assert_eq!(help_tab_of(context), HelpTab::Everywhere, "{context:?}");
             assert_eq!(context_title(context), None);
         }
     }
 
     #[test]
     fn the_filter_matches_actions_ignoring_case() {
-        let sections = filter_sections(help_sections(Context::Library), "VOL");
-        // The dim Spotify table has a volume row too.
-        assert_eq!(titles(&sections), ["Playback", "Spotify"]);
+        let rows = filter_help("VOL");
+        // The Spotify tab has a volume row too.
+        assert!(rows.iter().any(|r| r.tab == HelpTab::Everywhere));
+        assert!(rows.iter().any(|r| r.tab == HelpTab::Spotify));
         assert!(
-            sections
-                .iter()
-                .flat_map(|s| s.bindings.iter())
-                .all(|b| b.action.contains("volume"))
+            rows.iter()
+                .all(|r| r.binding.action.to_lowercase().contains("volume"))
         );
     }
 
     #[test]
     fn the_filter_matches_key_text() {
-        let sections = filter_sections(help_sections(Context::Library), "del");
+        let rows = filter_help("del");
         assert!(
-            sections
-                .iter()
-                .flat_map(|s| s.bindings.iter())
-                .any(|b| b.keys == "d / Del")
+            rows.iter()
+                .any(|r| r.tab == HelpTab::Queue && r.binding.keys == "d / Del")
         );
     }
 
     #[test]
     fn a_blank_filter_keeps_everything_and_a_miss_keeps_nothing() {
-        let all = help_sections(Context::Queue);
-        assert_eq!(filter_sections(all.clone(), "  "), all);
-        assert!(filter_sections(all, "zzzz").is_empty());
+        let total: usize = HELP_TABS
+            .iter()
+            .map(|&tab| {
+                tab_sections(tab)
+                    .iter()
+                    .map(|s| s.bindings.len())
+                    .sum::<usize>()
+            })
+            .sum();
+        assert_eq!(filter_help("  ").len(), total);
+        assert!(filter_help("zzzz").is_empty());
     }
 
     #[test]
@@ -510,11 +562,11 @@ mod tests {
             Context::Radio,
             Context::Messages,
         ] {
-            let sections = help_sections(context);
-            let documented: Vec<Binding> = sections
-                .iter()
-                .filter(|s| !s.dim)
-                .flat_map(|s| s.bindings.iter().copied())
+            // A hint's key is documented on its own tab or on Everywhere.
+            let documented: Vec<Binding> = tab_sections(help_tab_of(context))
+                .into_iter()
+                .chain(tab_sections(HelpTab::Everywhere))
+                .flat_map(|s| s.bindings)
                 .collect();
             for hint in context_hints(context) {
                 let token = hint.label.split_once(' ').map(|(k, _)| k).unwrap();
@@ -525,7 +577,7 @@ mod tests {
                             // The digit row documents each digit that a hint sends.
                             || (digit && b.keys == "1–7")
                     }),
-                    "{context:?}: hint {:?} has no binding in its help sections",
+                    "{context:?}: hint {:?} has no binding on its tabs",
                     hint.label
                 );
             }
@@ -539,7 +591,11 @@ mod tests {
                 .iter()
                 .any(|b| b.keys == keys && b.action.contains(action))
         };
-        assert!(has("1–7", "sidebar entry"));
+        assert!(
+            everywhere()
+                .iter()
+                .any(|b| b.keys == "1–7" && b.action.contains("sidebar entry"))
+        );
         assert!(has("p", "previous"));
         assert!(has("e", "repeat"));
         assert!(!has("r", "reload"), "r is retired; Ctrl-r reloads");
@@ -553,19 +609,21 @@ mod tests {
         );
         assert!(area("Library").iter().all(|b| b.keys != "R"));
         assert!(
-            area("Devices")
+            everywhere()
                 .iter()
                 .any(|b| b.keys == "Ctrl-r" && b.action.contains("rescan"))
         );
         assert!(
-            area("Library")
+            everywhere()
                 .iter()
-                .any(|b| b.keys == "Ctrl-r" && b.action.contains("rescan"))
+                .any(|b| b.keys == "Tab" && b.action.contains("next area"))
         );
     }
 
     #[test]
     fn spotify_table_lists_the_mode_keys() {
+        // Keys every Spotify context shares with Everywhere (Enter, Ctrl-r, /, a) are
+        // listed once, on Everywhere; the Spotify tab lists the rest.
         let mode_keys = [
             "O",
             "v",
@@ -598,30 +656,17 @@ mod tests {
             "PgDn",
             "PgUp",
         ];
-        for context in [
-            Context::SpotifyBrowse,
-            Context::SpotifySearch,
-            Context::SpotifyStage,
-            Context::SpotifyQueue,
-            Context::SpotifyDevices,
-        ] {
-            let sections = help_sections(context);
-            let spotify = sections
-                .iter()
-                .find(|s| s.title == "Spotify")
-                .unwrap_or_else(|| panic!("{context:?}: no Spotify section"));
-            assert!(!spotify.dim, "{context:?}: the Spotify section is dim");
-            let documented: Vec<&str> = spotify
-                .bindings
-                .iter()
-                .flat_map(|b| b.keys.split(" / "))
-                .collect();
-            for key in mode_keys {
-                assert!(
-                    documented.contains(&key),
-                    "{context:?}: the Spotify help has no {key:?}"
-                );
-            }
+        let documented: Vec<String> = tab_sections(HelpTab::Spotify)
+            .into_iter()
+            .chain(tab_sections(HelpTab::Everywhere))
+            .flat_map(|s| s.bindings)
+            .flat_map(|b| b.keys.split(" / ").map(str::to_owned).collect::<Vec<_>>())
+            .collect();
+        for key in mode_keys {
+            assert!(
+                documented.iter().any(|k| k == key),
+                "no Spotify help for {key:?}"
+            );
         }
     }
 }
