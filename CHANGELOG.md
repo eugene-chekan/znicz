@@ -1,5 +1,56 @@
 # Changelog
 
+## 0.25.0 - 2026-12-17
+
+- The digits open the sidebar's entries from any area: `1` Library, `2` Playlists,
+  `3` Radio, `4` Spotify, `5` Devices, `6` Messages and `7` Settings. `7` opens
+  Settings on the section you used last. A digit for the page already shown keeps
+  it open.
+- The sidebar takes keyboard focus. `Shift-Tab` moves to it, `j` and `k` move
+  through its entries and show each page as the cursor lands, and `Enter`, `l` or
+  `Esc` return to the main area. `Tab` and `Shift-Tab` cycle the sidebar, the main
+  area and the queue.
+- Below 70 columns, a focused sidebar slides over the page. A click outside the
+  sidebar moves focus off it.
+- `Enter` on a row replaces the queue with the list the row belongs to, and plays
+  from that row. A track plays its album or playlist from that track, an album
+  plays from its first track, and an artist plays all of its albums in browse
+  order. The toast names what started. `Enter` on the playing track starts it again.
+- `l` opens a playlist's rows, a tree node or a search hit, and `h` goes back.
+  `J` jumps to the playing track. `N` creates a playlist or a station, and `R`
+  renames or edits it. `Ctrl-r` reloads the list in front: the library rescans,
+  devices rescan, stations are read again, and Spotify's list reloads.
+- `n` is next track and `e` is repeat, on every page.
+- `/` filters the rows of Playlists, an open playlist, Radio, Devices, Messages and
+  Settings. `Enter` keeps the filter and `Esc` clears it. While a filter is kept,
+  marks, `d`, `a` and `A` act only on the rows shown.
+- In an open playlist, `A` adds every row to the queue.
+- `Tab` no longer cycles the library's columns. `h` and `l` move between them.
+- `]` opens the queue on every page, as the drawer or as the panel's queue.
+- Settings: `Space` plays or pauses, and the arrows seek (5 s, or 30 s with
+  `Shift`). Values change with `h`, `l` and `Enter`. A pending Spotify question is
+  answered with `Enter` or `Esc`.
+- Settings' six sections are listed under Settings in the sidebar. The tab bar is
+  gone, and `Up` on the first row does nothing.
+- Help opens on the tab of the area you are in. Its tabs are Everywhere and one for
+  each area, and each key is listed once. `Tab`, `Shift-Tab`, `h` and `l` switch
+  tabs, and `/` searches every tab.
+- Spotify mode refuses `s` with "Spotify has no stop: Space pauses". Its devices are
+  a page on `5`, which keeps the mode, and `Ctrl-r` there reloads the device list.
+  `4` or `Esc` on that page returns to the browser. Without a login, `4`, `Enter` or
+  a click on Spotify opens Settings on its section.
+- Retired keys, and what replaces them:
+  - `P` is now `2` (Playlists), and `R` is now `3` (Radio). `R` renames or edits.
+  - `M` is now `6`. `Esc` closes Messages.
+  - `S` is now `7`.
+  - `,` is now `5` (Devices).
+  - `o` is now `l` to open, and `J` to jump to the playing track.
+  - `Space` no longer expands a tree node. Use `l` to expand and `h` to collapse.
+  - `r` is now `Ctrl-r` (reload), and `U` is now `Ctrl-r` (rescan the library).
+  - `n` no longer creates and `e` no longer edits. Use `N` and `R`.
+  - `1`–`6` no longer switch Settings sections. They, and `7`, open pages, and the
+    sections are in the sidebar.
+
 ## 0.24.0 - 2026-12-16
 
 - Playlists, the open playlist, Radio, Devices, Messages and Settings open in

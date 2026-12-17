@@ -130,7 +130,7 @@ fn main() {
         120,
         40,
     );
-    press(&mut app, KeyCode::Char('o'));
+    press(&mut app, KeyCode::Char('l'));
     show(
         "Playlist view, wide 120×40 — evening's rows, breadcrumb Playlists › evening",
         &mut app,
@@ -149,7 +149,7 @@ fn main() {
         art: None,
         cover_search: true,
     }];
-    press(&mut app, KeyCode::Char('n'));
+    press(&mut app, KeyCode::Char('N'));
     show(
         "Radio, wide 120×40 — the station form over the page",
         &mut app,
@@ -183,9 +183,12 @@ fn main() {
     );
     library(&mut app);
 
-    // Settings: S opens it on the section last used; 2 is Audio.
-    press(&mut app, KeyCode::Char('S'));
-    press(&mut app, KeyCode::Char('2'));
+    // Settings: 7 opens it on the section last used. Shift-Tab takes focus to the
+    // sidebar, where j opens the next section, Audio, and Enter returns focus to the rows.
+    press(&mut app, KeyCode::Char('7'));
+    press(&mut app, KeyCode::BackTab);
+    press(&mut app, KeyCode::Char('j'));
+    press(&mut app, KeyCode::Enter);
     show(
         "Settings › Audio, wide 120×40 — sections listed under Settings in the sidebar",
         &mut app,

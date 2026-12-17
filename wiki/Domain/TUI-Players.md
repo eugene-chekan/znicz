@@ -39,7 +39,7 @@ problems specific to this kind of program:
   either corrupts the display or is never seen. Anything the user needs to know
   has to be drawn as part of the interface. Znicz turns player errors into
   messages on the bar's second row, or at the bottom of the panel in the wide
-  layout (with a history on `M`), not onto the hint line.
+  layout (with a history on `6`), not onto the hint line.
 - **Unknown window size.** A terminal can be 200×60 or 40×10, and it changes
   while running. Layouts need an order in which parts are dropped.
 - **Characters, not pixels.** Text has to be truncated to fit, and by character
@@ -51,7 +51,7 @@ problems specific to this kind of program:
 
 Conventions worth borrowing from other players: `Space` for pause, `/` to search,
 `j`/`k` to move (from vim and `less`), `]` for the queue (a drawer, or the
-panel's column in the wide layout), `i` for the signal path, `P` for playlists,
+panel's column in the wide layout), `i` for the signal path, `2` for playlists,
 `?` for help. Left click selects a list row; the wheel steps the focused list;
 footer hint segments run that key action; clicks on the bar, the panel's text
 and the cover do nothing.
