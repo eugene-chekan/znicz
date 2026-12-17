@@ -287,6 +287,25 @@ fn the_settings_page_draws_at_every_size() {
 }
 
 #[test]
+fn the_preview_small_window_is_a_page_frame_at_48_by_14() {
+    let mut app = App::with_library(player(), None);
+    app.on_key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
+    let screen = draw(&mut app, 48, 14);
+    let top = screen.lines().next().expect("a top edge");
+    assert!(top.starts_with('╭'), "{top:?}");
+    assert!(top.ends_with('╮'), "{top:?}");
+    assert!(
+        top.contains("Playlists"),
+        "the breadcrumb is in the top edge: {top:?}"
+    );
+    let bottom = screen.lines().last().expect("a bottom edge");
+    assert!(
+        bottom.starts_with('╰') && bottom.ends_with('╯'),
+        "{bottom:?}"
+    );
+}
+
+#[test]
 fn the_slider_rows_and_their_prompt_draw_at_every_size() {
     let mut app = App::with_library(player(), None);
     app.on_key(KeyEvent::new(KeyCode::Char('7'), KeyModifiers::NONE));

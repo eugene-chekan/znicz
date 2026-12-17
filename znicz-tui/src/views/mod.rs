@@ -281,7 +281,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         draw_sidebar(frame, area, &layout, app);
     }
 
-    chrome::blank_edge_gaps(frame.buffer_mut(), layout.bottom_edge);
+    chrome::blank_edge_gaps(frame.buffer_mut(), layout.bottom_edge, 0);
     status::render_footer(frame, chrome::edge_text_area(layout.bottom_edge), app);
 
     if let Some(popup) = popup {

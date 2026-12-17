@@ -647,6 +647,68 @@ fn the_explanation_strip_is_the_bottom_of_the_settings_page() {
 }
 
 #[test]
+fn the_explanation_strip_has_a_blank_cell_inside_each_divider() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, '7');
+    let buf = draw_buffer(&mut app, 120, 40);
+    let rows = app.hits.page_list.expect("the rows are drawn").inner;
+    // The strip is the row under the list. Its text sits between the two dividers, with
+    // one blank cell beside each of them.
+    let strip_y = rows.bottom();
+    let explanation = settings::rows(Tab::Display, &[])[0].explanation();
+    let head: String = explanation.chars().take(20).collect();
+    assert!(
+        row_text(&buf, strip_y).contains(&head),
+        "the strip holds {head:?}: {:?}",
+        row_text(&buf, strip_y)
+    );
+    assert_eq!(buf[(rows.x - 2, strip_y)].symbol(), "│", "the left divider");
+    assert_eq!(
+        buf[(rows.x - 1, strip_y)].symbol(),
+        " ",
+        "blank after the left divider"
+    );
+    assert_eq!(
+        buf[(rows.right(), strip_y)].symbol(),
+        " ",
+        "blank before the right divider"
+    );
+    assert_eq!(
+        buf[(rows.right() + 1, strip_y)].symbol(),
+        "│",
+        "the right divider"
+    );
+}
+
+#[test]
+fn settings_values_keep_a_blank_cell_before_the_right_divider() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, '7');
+    show_section(&mut app, Tab::Display);
+    let buf = draw_buffer(&mut app, 120, 40);
+    let rows = app.hits.page_list.expect("the rows are drawn").inner;
+    for y in rows.y..rows.bottom() {
+        let text = row_text(&buf, y);
+        assert!(!text.contains("on│"), "{text:?}");
+        assert_eq!(buf[(rows.right(), y)].symbol(), " ", "{text:?}");
+    }
+}
+
+#[test]
+fn the_settings_rows_keep_their_room_at_48_by_14() {
+    let (mut app, _dir) = fixture();
+    press_char(&mut app, '7');
+    let buf = draw_buffer(&mut app, 48, 14);
+    let rows = app.hits.page_list.expect("the rows are drawn").inner;
+    assert!(rows.width > 0 && rows.height > 0, "{rows:?}");
+    assert!(
+        (rows.x..rows.right()).any(|x| buf[(x, rows.y)].symbol() != " "),
+        "the first row has text at 48x14: {:?}",
+        row_text(&buf, rows.y)
+    );
+}
+
+#[test]
 fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
     let (mut app, _dir) = fixture();
     press_char(&mut app, '7');

@@ -43,19 +43,29 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         right: config_path_label(app, usize::from(main.width) / 2),
         focused: true,
     };
-    let strip_lines: u16 = if main.height < TWO_LINE_STRIP_MIN_HEIGHT {
+    // One blank cell beside each divider, unless the page is too narrow to keep its rows.
+    let body = if main.width > 2 {
+        Rect {
+            x: main.x + 1,
+            width: main.width - 2,
+            ..main
+        }
+    } else {
+        main
+    };
+    let strip_lines: u16 = if body.height < TWO_LINE_STRIP_MIN_HEIGHT {
         1
     } else {
         2
     };
     let list_area = Rect {
-        height: main.height.saturating_sub(strip_lines),
-        ..main
+        height: body.height.saturating_sub(strip_lines),
+        ..body
     };
     let strip = Rect {
-        y: main.y + list_area.height,
-        height: main.height.min(strip_lines),
-        ..main
+        y: body.y + list_area.height,
+        height: body.height.min(strip_lines),
+        ..body
     };
 
     // The `/` filter row takes the bottom row of the list area, while a filter is kept.

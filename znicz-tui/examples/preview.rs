@@ -212,7 +212,7 @@ fn main() {
     press(&mut app, KeyCode::Esc);
     library(&mut app);
 
-    app.modal = Modal::Help;
+    press(&mut app, KeyCode::Char('?'));
     show(
         "Help overlay",
         &mut app,
@@ -220,7 +220,7 @@ fn main() {
         width,
         height,
     );
-    app.modal = Modal::None;
+    press(&mut app, KeyCode::Esc);
 
     app.focus = Focus::Library;
     app.view = znicz_tui::View::Stage;
@@ -234,8 +234,10 @@ fn main() {
     app.view = znicz_tui::View::Browse;
     library(&mut app);
 
+    // The small window shows a page: its frame, breadcrumb and rows at 48×14.
+    press(&mut app, KeyCode::Char('2'));
     show(
-        "Small window (48×14)",
+        "Small window (48×14) — Playlists",
         &mut app,
         &playing_state(&queue, true),
         48,
