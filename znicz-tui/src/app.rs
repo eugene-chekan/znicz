@@ -1490,9 +1490,14 @@ impl App {
             return;
         }
         // A click on the main area takes the focus back from a focused sidebar, which hides
-        // a focused overlay (D11).
+        // a focused overlay (D11). A sheet drawer covers main, so the queue it shows takes
+        // the focus instead: focus never lands on a main area the user cannot see (D25).
         if self.focus == Focus::Sidebar {
-            self.focus = Focus::Library;
+            self.focus = if self.sheet_covers_main() {
+                Focus::Queue
+            } else {
+                Focus::Library
+            };
         }
 
         // A page takes the clicks in the main area: its rows. The queue is reachable from

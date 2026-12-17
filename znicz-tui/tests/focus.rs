@@ -554,3 +554,24 @@ fn a_section_clicked_in_the_overlay_sidebar_closes_a_sheet_drawer_below_70_colum
         "the click does not leave a hidden main focused"
     );
 }
+
+#[test]
+fn a_click_on_a_sheet_drawers_blank_part_from_the_sidebar_focuses_the_queue_at_80x24() {
+    // At 80 columns the open drawer is a full-width sheet over main. A click on its blank
+    // part takes focus off the sidebar, onto the queue that is seen, not the covered main.
+    let mut app = app_with_library_rows();
+    queue_a_stream(&mut app);
+    redraw(&mut app, 80, 24);
+    press_char(&mut app, ']');
+    press(&mut app, KeyCode::BackTab); // the sheet drawer's queue, then the sidebar
+    assert_eq!(app.focus, Focus::Sidebar);
+    redraw(&mut app, 80, 24);
+    let drawer = app.hits.drawer.expect("the sheet drawer is drawn");
+    click(&mut app, drawer.x + 1, drawer.bottom() - 1); // its bottom border
+    assert!(app.queue_open, "a stray click leaves the drawer open");
+    assert_eq!(
+        app.focus,
+        Focus::Queue,
+        "focus lands on the drawer that is seen, never the main it covers"
+    );
+}
