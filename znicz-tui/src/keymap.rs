@@ -361,7 +361,7 @@ const GLOBAL_NO_SPOTIFY_DEVICES: &[Context] = &[
     Context::SpotifyStage,
     Context::SpotifyQueue,
 ];
-/// Global keys without the Spotify contexts (Spotify has its own `,`, `s`, `]`).
+/// Global keys without the Spotify contexts (Spotify has its own `5`, `s`, `]`).
 const NO_SPOTIFY: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -628,7 +628,7 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, key(KeyCode::Enter), Action::Activate, None, row(SHARED_G, "Enter", "play the highlighted row")),
     ent(LIB, ch('a'), Action::AddToQueue, Some("a add"), row(SHARED_G, "a", "add to the queue")),
     ent(TREE, ch('l'), Action::ColumnRight, Some("l expand"), None),
-    // Same key and action as the Playback `]` row; split so this hint sits before `P` in the footer.
+    // Same key and action as the Playback `]` row; split so this hint sits in its own footer place.
     ent(LIB, ch(']'), Action::ToggleQueue, Some("] queue"), None),
     ent(NO_SPOTIFY, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
     ent(STAGE_BOTH, ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),

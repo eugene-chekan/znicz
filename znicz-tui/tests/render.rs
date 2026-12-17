@@ -549,7 +549,7 @@ fn unread_alerts_show_once_the_message_expires() {
     app.toasts.warn("stream dropped");
     app.toasts.expire_live_for_test();
     let screen = draw(&mut app, 90, 24);
-    assert!(screen.contains("▲ 1 unread · M"), "{screen}");
+    assert!(screen.contains("▲ 1 unread · 6"), "{screen}");
 }
 
 #[test]

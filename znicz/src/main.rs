@@ -155,7 +155,7 @@ enum PlaylistCmd {
         #[arg(long)]
         append: bool,
     },
-    /// Save the queue (use the player: P then n, or MCP save_playlist)
+    /// Save the queue (use the player: 2 then N, or MCP save_playlist)
     Save { name: String },
     /// Rename a saved playlist
     Rename { name: String, new_name: String },
@@ -478,7 +478,7 @@ fn main() -> color_eyre::Result<()> {
             PlaylistCmd::List => list_playlists()?,
             PlaylistCmd::Save { name: _ } => {
                 color_eyre::eyre::bail!(
-                    "save the queue from the player (P then n, or MCP save_playlist)"
+                    "save the queue from the player (2 then N, or MCP save_playlist)"
                 );
             }
             PlaylistCmd::Import { file, append } => {

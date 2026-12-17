@@ -189,7 +189,7 @@ pub(crate) fn message_line(
     }
     if let Some((count, level)) = toasts.unread_alerts() {
         let (mark, style) = crate::views::level_mark(level);
-        let label = format::truncate(&format!("{mark} {count} unread · M"), width);
+        let label = format::truncate(&format!("{mark} {count} unread · 6"), width);
         let pad = width.saturating_sub(label.chars().count());
         return Line::from(vec![Span::raw(" ".repeat(pad)), Span::styled(label, style)]);
     }
@@ -677,7 +677,7 @@ mod tests {
         toasts.error("device refused");
         toasts.expire_live_for_test();
         let row = text(&message_line(&toasts, None, None, 40));
-        assert!(row.trim_end().ends_with("x 2 unread · M"), "{row:?}");
+        assert!(row.trim_end().ends_with("x 2 unread · 6"), "{row:?}");
     }
 
     #[test]

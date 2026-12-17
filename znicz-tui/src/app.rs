@@ -495,7 +495,7 @@ pub struct App {
     pub(crate) spotify_login_requested: bool,
     /// A `Devices` request is with the worker; its reply (or error) clears this.
     pub(crate) spotify_devices_requested: bool,
-    /// The cursor of the Spotify Connect device list (`,` in Spotify mode).
+    /// The cursor of the Spotify Connect device list (`5` in Spotify mode).
     pub(crate) spotify_devices_cursor: Cursor,
     /// The first browser row on screen. Kept by the drawing, so the window scrolls with the cursor.
     pub(crate) spotify_row_offset: usize,
@@ -1740,7 +1740,7 @@ impl App {
         }
 
         // In Spotify mode's browser the browser takes its keys. Of the rest, only
-        // the global keys (`q`, `S`, `P`, ...) keep their meaning; Znicz's playback
+        // the global keys (`q`, `7`, `2`, ...) keep their meaning; Znicz's playback
         // and library keys stay out until the transport keys take their Spotify meanings.
         if self.in_spotify_browser()
             && self.focus == Focus::Library

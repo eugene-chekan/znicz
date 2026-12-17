@@ -21,7 +21,7 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         focused: true,
     };
     if app.stations.is_empty() {
-        let hint = views::placeholder("(empty)  —  n to add a station");
+        let hint = views::placeholder("(empty)  —  N to add a station");
         frame.render_widget(Paragraph::new(hint), main);
         return title;
     }

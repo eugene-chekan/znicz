@@ -486,7 +486,7 @@ impl SpotifyBrowser {
         true
     }
 
-    /// `r`: request the current list again from its first page, clearing its
+    /// `Ctrl-r`: request the current list again from its first page, clearing its
     /// rows. None at the top and for a search (which is not reloaded). Requests
     /// still out for the old rows are forgotten, so their replies are dropped.
     pub fn reload(&mut self) -> Option<(u64, BrowseList, SpotifyOp)> {

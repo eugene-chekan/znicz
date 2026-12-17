@@ -20,7 +20,7 @@ use crate::views::{self, MainTitle, pages};
 const DEFAULT_TITLE: &str = "Default output device";
 const DEFAULT_HINT: &str = "Enter choose · Esc back";
 const SYSTEM_DEFAULT: &str = "System default";
-const NO_DEVICES: &str = "No output devices found. Press r to look again.";
+const NO_DEVICES: &str = "No output devices found. Press Ctrl-r to look again.";
 
 /// The Devices page in the main area. Its title names the open stream.
 pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App, state: &PlayerState) -> MainTitle {

@@ -108,7 +108,7 @@ fn render_list(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         focused: true,
     };
     if app.playlists.is_empty() {
-        let hint = views::placeholder("(empty)  —  n to save the queue");
+        let hint = views::placeholder("(empty)  —  N to save the queue");
         frame.render_widget(Paragraph::new(hint), main);
         return title;
     }

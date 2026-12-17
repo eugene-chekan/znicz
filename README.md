@@ -262,7 +262,7 @@ Edit it by hand or in the TUI (`7`, Settings). Settings writes the same file in 
 Default file (`znicz/src/default-config.toml`):
 
 ```toml
-# Znicz settings. Edit here or in the TUI (S).
+# Znicz settings. Edit here or in the TUI (7).
 # Reference: https://github.com/eugene-chekan/znicz#configuration
 
 [audio]
