@@ -1462,9 +1462,24 @@ impl App {
             self.focus = Focus::Library;
             return;
         }
+        // A click in the sidebar's column, or on the overlay, that opens no entry does nothing.
+        if !installing
+            && !over_popup
+            && self
+                .hits
+                .sidebar_area
+                .is_some_and(|r| point_in(r, column, row))
+        {
+            return;
+        }
         if self.modal != Modal::None {
             self.on_overlay_click(column, row);
             return;
+        }
+        // A click on the main area takes the focus back from a focused sidebar, which hides
+        // a focused overlay (D11).
+        if self.focus == Focus::Sidebar {
+            self.focus = Focus::Library;
         }
 
         // A page takes the clicks in the main area: its rows. The queue is reachable from
@@ -2201,7 +2216,16 @@ impl App {
         // there anyway, it still sits in the cycle's place: Tab from it goes to the sidebar.
         let queue_is_a_stop = !self.in_spotify_mode()
             && (self.frame_shape == Some(layout::FrameShape::Wide) || self.queue_open);
+        // A full-width sheet drawer covers main, so main is not a stop while it is open (D13).
+        let main_is_a_stop = !(self.frame_shape == Some(layout::FrameShape::Narrow)
+            && self.queue_open
+            && layout::is_sheet(self.list_width, true));
         let order = [Focus::Sidebar, Focus::Library, Focus::Queue];
+        let is_stop = |focus: Focus| match focus {
+            Focus::Sidebar => true,
+            Focus::Library => main_is_a_stop,
+            Focus::Queue => queue_is_a_stop,
+        };
         let step = |from: usize| {
             if forward {
                 (from + 1) % order.len()
@@ -2210,8 +2234,9 @@ impl App {
             }
         };
         let here = order.iter().position(|f| *f == self.focus).unwrap_or(0);
+        // The sidebar is always a stop, so this ends within the three areas.
         let mut next = step(here);
-        if !queue_is_a_stop && order[next] == Focus::Queue {
+        while !is_stop(order[next]) {
             next = step(next);
         }
         // Spotify's queue is not a stop, so leaving it closes its drawer: the browser is back.
@@ -2258,6 +2283,11 @@ impl App {
         if self.frame_shape == Some(layout::FrameShape::Wide) {
             self.queue_open = self.focus == Focus::Queue;
         }
+    }
+
+    /// Whether a focused sidebar draws as an overlay over main in Browse (Stage has no sidebar).
+    pub(crate) fn sidebar_overlay(&self) -> bool {
+        self.focus == Focus::Sidebar && self.view == View::Browse
     }
 
     /// Whether the queue drawer sits over the main area. Only the narrow shape draws it;

@@ -81,6 +81,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             stage,
             queue_open: app.queue_open,
             cover_rows,
+            sidebar_overlay: app.sidebar_overlay(),
         },
     );
     let panel_cover_rect = match layout.panel_now_playing {
@@ -123,20 +124,10 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
 
     chrome::draw_frame(frame.buffer_mut(), area, &Chrome::STYLE1);
     draw_dividers(frame.buffer_mut(), area, &layout);
-    if let Some(sidebar) = layout.sidebar {
-        let row = Rect {
-            x: sidebar.x,
-            y: area.y,
-            width: sidebar.width.saturating_sub(1),
-            height: 1,
-        };
-        chrome::edge_divider_title(frame.buffer_mut(), row, "znicz", false);
-        // The column minus its divider; the divider is drawn with the other dividers.
-        let inner = Rect {
-            width: sidebar.width.saturating_sub(1),
-            ..sidebar
-        };
-        sidebar::render(frame, inner, app);
+    // A focused sidebar below the breakpoint is an overlay: it is drawn last, over main.
+    let overlay = sidebar_is_overlay(area, &layout);
+    if !overlay {
+        draw_sidebar(frame, area, &layout, app);
     }
 
     let cover_on_screen: bool;
@@ -281,6 +272,15 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         _ => {}
     }
 
+    if overlay {
+        // The overlay sits on top of main and the drawer: clear its cells, then restore the divider.
+        if let Some(sidebar) = layout.sidebar {
+            frame.render_widget(Clear, sidebar);
+        }
+        draw_dividers(frame.buffer_mut(), area, &layout);
+        draw_sidebar(frame, area, &layout, app);
+    }
+
     chrome::blank_edge_gaps(frame.buffer_mut(), layout.bottom_edge);
     status::render_footer(frame, chrome::edge_text_area(layout.bottom_edge), app);
 
@@ -310,6 +310,35 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         (Modal::Update, Some(popup)) => update::render_modal(frame, popup, app),
         (Modal::None, _) | (_, None) => {}
     }
+}
+
+/// Whether the sidebar is the focused overlay: narrow, below the sidebar's breakpoint, and drawn.
+fn sidebar_is_overlay(area: Rect, layout: &crate::layout::FrameLayout) -> bool {
+    layout.shape == crate::layout::FrameShape::Narrow
+        && area.width < crate::layout::SIDEBAR_MIN_WIDTH
+        && layout.sidebar.is_some()
+}
+
+/// The sidebar column: its header in the top edge, then its entries. Its divider is drawn
+/// with the other dividers.
+fn draw_sidebar(frame: &mut Frame, area: Rect, layout: &crate::layout::FrameLayout, app: &mut App) {
+    let Some(sidebar) = layout.sidebar else {
+        return;
+    };
+    let row = Rect {
+        x: sidebar.x,
+        y: area.y,
+        width: sidebar.width.saturating_sub(1),
+        height: 1,
+    };
+    chrome::edge_divider_title(frame.buffer_mut(), row, "znicz", false);
+    // The column minus its divider.
+    let inner = Rect {
+        width: sidebar.width.saturating_sub(1),
+        ..sidebar
+    };
+    app.hits.sidebar_area = Some(sidebar);
+    sidebar::render(frame, inner, app);
 }
 
 /// The box an open popup draws in, inside `region` (the main area, or Stage's area).
@@ -538,6 +567,7 @@ mod tests {
                 stage: false,
                 queue_open: app.queue_open,
                 cover_rows: 0,
+                sidebar_overlay: app.sidebar_overlay(),
             },
         )
         .panel

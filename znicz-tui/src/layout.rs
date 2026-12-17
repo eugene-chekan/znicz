@@ -88,6 +88,8 @@ pub struct FrameInput {
     pub queue_open: bool,
     /// Cover rows the now-playing panel wants above its text.
     pub cover_rows: u16,
+    /// The sidebar has focus, so below `SIDEBAR_MIN_WIDTH` it draws over main's left edge.
+    pub sidebar_overlay: bool,
 }
 
 /// Every rect the frame draws into; `None` where that part is not shown.
@@ -234,6 +236,15 @@ pub fn frame_layout(area: Rect, input: FrameInput) -> FrameLayout {
         layout.sidebar = Some(sidebar);
         sidebar.right()
     } else {
+        // A focused sidebar overlays main's left edge; main keeps its full width under it (D31).
+        if input.sidebar_overlay {
+            layout.sidebar = Some(Rect::new(
+                body.x,
+                body.y,
+                SIDEBAR_WIDTH.min(body.width),
+                upper_h,
+            ));
+        }
         body.x
     };
     layout.main = Rect::new(main_x, body.y, body.right().saturating_sub(main_x), upper_h);
@@ -624,16 +635,23 @@ mod tests {
         stage: false,
         queue_open: false,
         cover_rows: 0,
+        sidebar_overlay: false,
     };
     const STAGE: FrameInput = FrameInput {
         stage: true,
         queue_open: false,
         cover_rows: 0,
+        sidebar_overlay: false,
     };
     const STAGE_QUEUE: FrameInput = FrameInput {
         stage: true,
         queue_open: true,
         cover_rows: 0,
+        sidebar_overlay: false,
+    };
+    const BROWSE_OVERLAY: FrameInput = FrameInput {
+        sidebar_overlay: true,
+        ..BROWSE
     };
 
     #[test]
@@ -654,6 +672,27 @@ mod tests {
         assert_eq!(l.top_edge, Rect::new(0, 0, 48, 1));
         assert_eq!(l.bottom_edge, Rect::new(0, 13, 48, 1));
         assert_eq!(l.panel, None);
+    }
+
+    #[test]
+    fn a_focused_sidebar_below_the_breakpoint_overlays_main() {
+        // 60 columns: the sidebar is a 19-column overlay on main's left edge, and main keeps its width.
+        let l = frame_layout(Rect::new(0, 0, 60, 20), BROWSE_OVERLAY);
+        assert_eq!(l.sidebar, Some(Rect::new(1, 1, SIDEBAR_WIDTH, 15)));
+        assert_eq!(l.main, Rect::new(1, 1, 58, 15));
+        // Without the focus there is no sidebar and main starts at the border.
+        let unfocused = frame_layout(Rect::new(0, 0, 60, 20), BROWSE);
+        assert_eq!(unfocused.sidebar, None);
+        assert_eq!(unfocused.main, Rect::new(1, 1, 58, 15));
+    }
+
+    #[test]
+    fn the_overlay_at_48x14_stays_in_the_frame_and_leaves_main_drawable() {
+        let area = Rect::new(0, 0, 48, 14);
+        let l = frame_layout(area, BROWSE_OVERLAY);
+        assert_eq!(l.sidebar, Some(Rect::new(1, 1, SIDEBAR_WIDTH, 10)));
+        assert_eq!(l.main, Rect::new(1, 1, 46, 10));
+        assert!(l.main.width > 0 && l.main.height > 0);
     }
 
     #[test]
@@ -708,6 +747,7 @@ mod tests {
             stage: false,
             queue_open: false,
             cover_rows: 12,
+            sidebar_overlay: false,
         };
         let l = frame_layout(Rect::new(0, 0, 120, 40), input);
         assert_eq!(l.panel_now_playing.map(|r| r.height), Some(17));
@@ -718,6 +758,7 @@ mod tests {
             stage: false,
             queue_open: false,
             cover_rows: 40,
+            sidebar_overlay: false,
         };
         let short = frame_layout(Rect::new(0, 0, 120, 20), tall_cover);
         let queue = short.panel_queue.expect("queue kept");
@@ -760,7 +801,7 @@ mod tests {
             Rect::new(0, 0, 119, 2),
         ];
         for area in areas {
-            for input in [BROWSE, STAGE_QUEUE] {
+            for input in [BROWSE, BROWSE_OVERLAY, STAGE_QUEUE] {
                 let l = frame_layout(area, input);
                 let rects = [
                     Some(l.top_edge),

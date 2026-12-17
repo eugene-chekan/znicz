@@ -41,6 +41,8 @@ pub struct HitMap {
     pub spotify_rows: Option<ListHit>,
     /// Each sidebar row, and the entry a click on it opens.
     pub sidebar: Vec<(Rect, crate::views::sidebar::SidebarEntry)>,
+    /// The sidebar's whole column, or the overlay over main; a click in it that opens no entry does nothing.
+    pub sidebar_area: Option<Rect>,
     pub queue_toggle: Option<Rect>,
     pub library_pane: Option<Rect>,
     pub search_prompt: Option<Rect>,

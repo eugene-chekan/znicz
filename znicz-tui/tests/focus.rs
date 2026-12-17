@@ -5,8 +5,9 @@
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::Terminal;
 use ratatui::backend::TestBackend;
+use ratatui::buffer::Buffer;
 use znicz_core::{AudioConfig, PlayerHandle, spawn_player};
-use znicz_tui::app::Page;
+use znicz_tui::app::{Page, View};
 use znicz_tui::keys::Context;
 use znicz_tui::library_pane::ColumnFocus;
 use znicz_tui::settings::Tab;
@@ -319,4 +320,161 @@ fn seven_opens_settings_on_the_section_last_used() {
     press_char(&mut app, '7'); // closed: it reopens on the last section
     assert_eq!(app.settings_tab, Tab::Library);
     assert_eq!(app.page, Page::Settings);
+}
+
+/// Draws `app` again at `width` × `height` and returns the buffer the frame built.
+fn redraw(app: &mut App, width: u16, height: u16) -> Buffer {
+    let state = app.state();
+    let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("test terminal");
+    terminal
+        .draw(|frame| views::render(frame, app, &state))
+        .expect("draw");
+    terminal.backend().buffer().clone()
+}
+
+#[test]
+fn a_focused_sidebar_below_70_columns_is_an_overlay_over_main() {
+    let mut app = app_drawn_at(60, 20);
+    press(&mut app, KeyCode::BackTab);
+    let buf = redraw(&mut app, 60, 20);
+    assert_eq!(app.hits.sidebar.len(), 7, "the overlay draws its entries");
+    assert!(
+        app.hits.sidebar.iter().all(|(rect, _)| rect.right() <= 20),
+        "the overlay is SIDEBAR_WIDTH wide"
+    );
+    let (library, _) = app.hits.sidebar[0];
+    assert_eq!(
+        buf[(library.x + 1, library.y)].symbol(),
+        "L",
+        "the overlay's Library row is on top of main"
+    );
+    assert_eq!(
+        app.hits.library_pane.map(|rect| rect.width),
+        Some(58),
+        "main keeps its full width under the overlay"
+    );
+}
+
+#[test]
+fn the_overlay_goes_when_focus_leaves_the_sidebar() {
+    let mut app = app_drawn_at(60, 20);
+    press(&mut app, KeyCode::BackTab);
+    redraw(&mut app, 60, 20);
+    assert_eq!(app.hits.sidebar.len(), 7);
+    press(&mut app, KeyCode::Esc);
+    redraw(&mut app, 60, 20);
+    assert_eq!(app.focus, Focus::Library);
+    assert!(
+        app.hits.sidebar.is_empty(),
+        "no sidebar below 70 columns once focus has left it"
+    );
+}
+
+#[test]
+fn resizing_below_70_with_the_sidebar_focused_keeps_the_focus() {
+    let mut app = app_drawn_at(120, 30);
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(app.focus, Focus::Sidebar);
+    redraw(&mut app, 60, 20);
+    assert_eq!(app.focus, Focus::Sidebar);
+    assert_eq!(app.hits.sidebar.len(), 7, "the overlay shows at 60 columns");
+}
+
+#[test]
+fn stage_never_draws_the_sidebar_overlay() {
+    let mut app = app_drawn_at(60, 20);
+    app.view = View::Stage;
+    app.focus = Focus::Sidebar;
+    redraw(&mut app, 60, 20);
+    assert!(app.hits.sidebar.is_empty());
+}
+
+#[test]
+fn at_48_by_14_a_focused_sidebar_overlays_main_inside_the_frame() {
+    let mut app = app_drawn_at(48, 14);
+    press(&mut app, KeyCode::BackTab);
+    let buf = redraw(&mut app, 48, 14);
+    assert_eq!(app.focus, Focus::Sidebar);
+    assert_eq!(app.hits.sidebar.len(), 7, "the overlay is drawn");
+    assert!(
+        app.hits
+            .sidebar
+            .iter()
+            .all(|(rect, _)| rect.right() <= 48 && rect.bottom() <= 14),
+        "the overlay stays inside the frame"
+    );
+    let main = app.hits.library_pane.expect("main is drawn");
+    assert!(main.width > 0 && main.height > 0, "main stays drawable");
+    assert_eq!(buf[(47, 0)].symbol(), "╮", "the frame's border is intact");
+}
+
+#[test]
+fn tab_from_the_sidebar_skips_main_when_the_drawer_is_a_sheet() {
+    // At 60 columns the open drawer is a full-width sheet over main, so main is not a stop.
+    let mut app = app_drawn_at(60, 20);
+    app.queue_open = true;
+    app.focus = Focus::Library;
+    redraw(&mut app, 60, 20);
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(app.focus, Focus::Sidebar);
+    redraw(&mut app, 60, 20);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(
+        app.focus,
+        Focus::Queue,
+        "Tab lands on the sheet, not on main under it"
+    );
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Sidebar);
+    press(&mut app, KeyCode::BackTab);
+    assert_eq!(app.focus, Focus::Queue, "Shift-Tab skips main too");
+}
+
+#[test]
+fn tab_from_the_sidebar_still_reaches_main_when_the_drawer_is_an_overlay() {
+    // At 110 columns the drawer is an overlay over main's right side, so main is still a stop.
+    let mut app = app_drawn_at(110, 20);
+    app.queue_open = true;
+    app.focus = Focus::Sidebar;
+    redraw(&mut app, 110, 20);
+    press(&mut app, KeyCode::Tab);
+    assert_eq!(app.focus, Focus::Library);
+}
+
+#[test]
+fn esc_closes_the_narrow_drawer_when_the_queue_has_focus() {
+    for width in [60, 110] {
+        let mut app = app_drawn_at(width, 20);
+        app.queue_open = true;
+        app.focus = Focus::Queue;
+        redraw(&mut app, width, 20);
+        press(&mut app, KeyCode::Esc);
+        assert!(!app.queue_open, "Esc closes the drawer at {width} columns");
+    }
+}
+
+#[test]
+fn at_69_columns_the_overlay_draws_on_top_of_the_drawer_sheet() {
+    // The sheet covers main's full width here, so the overlay is drawn over it: the sidebar rules.
+    let mut app = app_drawn_at(69, 20);
+    app.queue_open = true;
+    app.focus = Focus::Sidebar;
+    let buf = redraw(&mut app, 69, 20);
+    let (library, _) = app.hits.sidebar[0];
+    assert_eq!(buf[(library.x + 1, library.y)].symbol(), "L");
+}
+
+#[test]
+fn at_80_columns_the_drawer_sits_beside_the_sidebar_column() {
+    // At 80 columns the sidebar is a column, not an overlay, so the drawer never covers it.
+    let mut app = app_drawn_at(80, 24);
+    app.queue_open = true;
+    app.focus = Focus::Sidebar;
+    redraw(&mut app, 80, 24);
+    assert_eq!(app.hits.sidebar.len(), 7);
+    let main = app.hits.library_pane.expect("main is drawn");
+    assert!(
+        main.x >= 20,
+        "the drawer starts right of the sidebar column"
+    );
 }

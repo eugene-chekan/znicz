@@ -719,6 +719,7 @@ fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
                 stage: false,
                 queue_open: app.queue_open,
                 cover_rows: 0,
+                sidebar_overlay: false,
             },
         )
         .main;
