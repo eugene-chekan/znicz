@@ -4,7 +4,7 @@
 use crossterm::event::KeyEvent;
 use znicz_core::{SpotifyErrorKind, SpotifyOp, SpotifyReply, ZniczError};
 
-use super::{App, HALF_PAGE, Modal, View};
+use super::{App, HALF_PAGE, Modal, Page, View};
 use crate::keymap::{self, Action};
 use crate::keys::Context;
 use crate::line_edit::LineEdit;
@@ -21,6 +21,7 @@ impl App {
             && self.modal == Modal::None
             && self.view == View::Browse
             && !self.queue_open
+            && self.shown_page() == Page::Library
     }
 
     /// Whether the browser takes clicks: Spotify mode in Browse, with no modal and no
@@ -30,6 +31,7 @@ impl App {
             && self.modal == Modal::None
             && self.view == View::Browse
             && !self.drawer_over_main()
+            && self.shown_page() == Page::Library
     }
 
     /// The browser's keys. True when the key was the browser's.
@@ -107,8 +109,14 @@ impl App {
         }
     }
 
-    /// `r`: the current list again from its first page.
-    fn spotify_reload(&mut self) {
+    /// Ctrl-r: the current list again from its first page. On the Connect devices page
+    /// it asks Spotify for its devices again, not the local outputs.
+    pub(crate) fn spotify_reload(&mut self) {
+        if self.spotify_devices_page() {
+            self.spotify_devices_requested = false;
+            self.request_devices();
+            return;
+        }
         if let Some((request, list, op)) = self.spotify_browser.reload() {
             self.spotify_load(request, list, op);
         }
@@ -211,7 +219,7 @@ impl App {
 mod tests {
     use std::sync::Arc;
 
-    use crossterm::event::KeyCode;
+    use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
     use znicz_core::{
         SpotifyErrorKind, SpotifyHost, SpotifyItem, SpotifyKind, SpotifyLogin, SpotifyOp,
         SpotifyPage, SpotifyReply, SpotifyState, ZniczError,
@@ -504,12 +512,12 @@ mod tests {
     }
 
     #[test]
-    fn r_reloads_the_list_from_page_zero() {
+    fn ctrl_r_reloads_the_list_from_page_zero() {
         let dir = tempfile::tempdir().unwrap();
         let browse = Arc::new(FakeHost::default());
         let transport = Arc::new(FakeHost::default());
         let mut app = playlists_open_with(&dir, &browse, transport.clone());
-        press(&mut app, KeyCode::Char('r'));
+        app.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
         // The reload asks for page zero again: wait for the second request to arrive.
         let asked = |op: &SpotifyOp| matches!(op, SpotifyOp::Playlists { offset: 0, .. });
         assert_eq!(wait_for_count(&browse, asked, 2), 2);
@@ -551,7 +559,7 @@ mod tests {
             Arc::new(FakeHost::default()),
             Arc::new(FakeHost::default()),
         );
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.page, crate::app::Page::Settings);
         press(&mut app, KeyCode::Esc);
         press(&mut app, KeyCode::Char('q'));
@@ -895,15 +903,15 @@ mod tests {
                 volume_percent: None,
             },
         ];
-        press(&mut app, KeyCode::Char(','));
+        press(&mut app, KeyCode::Char('5'));
         draw(&mut app);
         let hit = app
             .hits
-            .overlay_list
-            .expect("the device rows are hit-tested");
+            .page_list
+            .expect("the Connect device rows are hit-tested");
         click(&mut app, hit.inner.x + 1, hit.inner.y + 1);
         assert_eq!(app.spotify_devices_cursor.selected(2), Some(1));
-        assert_eq!(app.modal, crate::app::Modal::SpotifyDevices);
+        assert_eq!(app.page, crate::app::Page::Devices);
         assert!(
             !settle(&app, &[&*browse, &*transport])
                 .iter()
@@ -924,7 +932,7 @@ mod tests {
     }
 
     #[test]
-    fn a_failed_send_settles_the_level_and_a_later_reload_sends_again() {
+    fn a_failed_send_settles_the_level_and_a_later_ctrl_r_reload_sends_again() {
         let dir = tempfile::tempdir().unwrap();
         let browse = Arc::new(FakeHost::default());
         *browse.reply.lock().unwrap() = Some(page(vec![playlist(1)], 1));
@@ -943,7 +951,7 @@ mod tests {
         assert_eq!(app.spotify_browser.level().pending(), 0, "not left loading");
         // The lane comes up, and the reload sends the first page again.
         let mut app = app.with_spotify_worker(browse.clone()).unwrap();
-        press(&mut app, KeyCode::Char('r'));
+        app.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::CONTROL));
         assert!(wait_for_op(&browse, |op| matches!(
             op,
             SpotifyOp::Playlists { .. }

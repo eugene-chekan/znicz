@@ -140,7 +140,7 @@ znicz albums                # list albums
 
 From an AI agent over MCP: `scan_library`, `search_library`, `get_track`,
 `browse_album`, `list_albums`, `library_stats`, `library_status`,
-`library_prune`. In the TUI, `F` adds a folder and `U` rescans. See
+`library_prune`. In the TUI, `F` adds a folder and `Ctrl-r` rescans. See
 [MCP](MCP.md) and the bundled `library-management` skill.
 
 `get_track` is deliberately forgiving: if a path is not indexed, it reads the

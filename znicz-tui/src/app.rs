@@ -15,8 +15,8 @@ use ratatui_image::picker::ProtocolType;
 use znicz_core::{
     AudioDeviceInfo, AudioOutput, Command, FadeTimes, IpcClient, LibraryHost, LibraryOp,
     LibraryStatus, PlaybackStatus, PlayerEvent, PlayerHandle, PlayerOps, PlayerState, QueueItem,
-    RepeatMode, SpotifyConfig, SpotifyHost, SpotifyState, apply_to_player, list_saved, load_path,
-    sanitize_stem, saved_path, skipped_notice, write_path,
+    RepeatMode, SpotifyConfig, SpotifyHost, SpotifyState, list_saved, load_path, sanitize_stem,
+    saved_path, skipped_notice, write_path,
 };
 use znicz_library::{Library, Track};
 use znicz_spotify::browser::OpenBrowser;
@@ -27,7 +27,7 @@ use crate::cursor::Cursor;
 use crate::help_state::{HELP_PAGE, HelpState};
 use crate::hit::HitMap;
 use crate::keymap::{self, Action};
-use crate::keys::Context;
+use crate::keys::{self, Context};
 use crate::layout;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, Item, LibraryPane, Mode};
 use crate::line_edit::LineEdit;
@@ -40,10 +40,15 @@ use crate::views::queue;
 use crate::views::sidebar::SidebarEntry;
 
 mod marking;
+mod page_filter;
+pub(crate) use page_filter::underlying_in;
+pub use page_filter::{FilterScope, PageFilter};
 mod pages;
+mod play;
 mod playlist_picker;
 mod playlist_view;
 mod settings_ui;
+mod sidebar_keys;
 mod spotify_browse_ui;
 mod spotify_mode;
 mod spotify_ui;
@@ -178,8 +183,11 @@ pub enum View {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Focus {
+    /// The main area: the library, or the open page.
     Library,
     Queue,
+    /// The sidebar's entries, moved with `j`/`k`.
+    Sidebar,
 }
 
 /// An action that takes a string from the app: the clipboard writer or the browser opener.
@@ -194,8 +202,6 @@ pub enum Modal {
     /// Choose a saved playlist to append the selection to; see `playlist_picker`.
     PlaylistPicker,
     Update,
-    /// The Spotify Connect device list (Spotify mode's `,`).
-    SpotifyDevices,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -301,11 +307,7 @@ impl Modal {
     pub(crate) fn blocks_list_focus(self) -> bool {
         matches!(
             self,
-            Self::Help
-                | Self::DefaultDevice
-                | Self::PlaylistPicker
-                | Self::Update
-                | Self::SpotifyDevices
+            Self::Help | Self::DefaultDevice | Self::PlaylistPicker | Self::Update
         )
     }
 }
@@ -389,8 +391,10 @@ pub struct App {
     pub(crate) playlist_picker: Option<playlist_picker::PlaylistPicker>,
     /// The playlist the last `L` added to; the next picker opens on it.
     pub(crate) last_playlist: Option<String>,
-    /// The rows of the playlist `o` opened, while the Playlists page shows them.
+    /// The rows of the playlist `l` opened, while the Playlists page shows them.
     pub(crate) playlist_view: Option<playlist_view::PlaylistView>,
+    /// `/` on a page: the typed text and the rows it keeps. Dropped when the list changes.
+    pub page_filter: Option<PageFilter>,
     pub(crate) picker_list_state: ratatui::widgets::ListState,
     pub stations_path: PathBuf,
     pub stations: Vec<znicz_core::Station>,
@@ -408,12 +412,12 @@ pub struct App {
     /// The notice that a broken config file now parses was shown this run.
     pub(crate) config_fixed_told: bool,
     /// The Settings tab shown. Its rows are rebuilt when the page opens (folders come from the library status).
-    pub(crate) settings_tab: Tab,
+    pub settings_tab: Tab,
     pub(crate) settings_rows: Vec<Row>,
     /// Index into `settings_rows`.
-    pub(crate) settings_cursor: usize,
-    /// The Settings tab bar has focus instead of the rows.
-    pub(crate) settings_on_tab_bar: bool,
+    pub settings_cursor: usize,
+    /// The sidebar entry the keyboard cursor is on while the sidebar has focus.
+    pub(crate) sidebar_cursor: SidebarEntry,
     /// First row on screen in the Settings list, kept between frames.
     pub(crate) settings_scroll: usize,
     /// `[audio] bit_perfect`, as the config file has it.
@@ -462,6 +466,8 @@ pub struct App {
     pub(crate) spotify_polled_at: Option<Instant>,
     /// Spotify mode: `O` made the keys, the footer and the status poll Spotify's.
     pub(crate) spotify_mode: bool,
+    /// The page open when the mode was entered: leaving the mode with `O` returns to it.
+    pub(crate) spotify_return_page: Page,
     /// The percent `m` took the device to 0 from; `m` again restores it. None when nothing is muted.
     pub(crate) spotify_mute_restore: Option<u8>,
     /// Spotify's queue for the drawer: the playing track and the ones after it.
@@ -491,7 +497,7 @@ pub struct App {
     pub(crate) spotify_login_requested: bool,
     /// A `Devices` request is with the worker; its reply (or error) clears this.
     pub(crate) spotify_devices_requested: bool,
-    /// The cursor of the Spotify Connect device list (`,` in Spotify mode).
+    /// The cursor of the Spotify Connect device list (`5` in Spotify mode).
     pub(crate) spotify_devices_cursor: Cursor,
     /// The first browser row on screen. Kept by the drawing, so the window scrolls with the cursor.
     pub(crate) spotify_row_offset: usize,
@@ -843,6 +849,7 @@ impl App {
             playlist_picker: None,
             last_playlist: None,
             playlist_view: None,
+            page_filter: None,
             picker_list_state: ratatui::widgets::ListState::default(),
             stations_path: znicz_library::default_stations_path()
                 .unwrap_or_else(|| temp_fallback("znicz-stations.toml")),
@@ -860,7 +867,7 @@ impl App {
             settings_tab: Tab::Display,
             settings_rows: Vec::new(),
             settings_cursor: 0,
-            settings_on_tab_bar: false,
+            sidebar_cursor: SidebarEntry::Library,
             settings_scroll: 0,
             bit_perfect: true,
             check_for_updates: true,
@@ -884,6 +891,7 @@ impl App {
             spotify_unavailable: None,
             spotify_polled_at: None,
             spotify_mode: false,
+            spotify_return_page: Page::Library,
             spotify_mute_restore: None,
             spotify_queue: None,
             spotify_queue_error: None,
@@ -1150,11 +1158,19 @@ impl App {
         self.should_quit = true;
     }
 
-    /// The page the keys and clicks reach. Stage and Spotify mode cover the main area, so
-    /// a page open under either is hidden and takes nothing until they close.
+    /// The page the keys and clicks reach. Stage covers the main area, so a page open
+    /// under it is hidden and takes nothing until Stage closes. In Spotify mode the main
+    /// area is Spotify's browser, which is `Library` here, except on the Devices page: that
+    /// page shows Spotify Connect's devices (D35). Any other page is hidden under the mode.
     pub(crate) fn shown_page(&self) -> Page {
-        if self.view == View::Stage || self.in_spotify_mode() {
+        if self.view == View::Stage {
             Page::Library
+        } else if self.in_spotify_mode() {
+            if self.page == Page::Devices {
+                Page::Devices
+            } else {
+                Page::Library
+            }
         } else {
             self.page
         }
@@ -1275,7 +1291,18 @@ impl App {
     // --- mouse handling ---
 
     pub fn on_mouse(&mut self, mouse: MouseEvent) {
+        // A click while the filter prompt is open keeps the typed filter, as Enter does, and
+        // then acts on the click (ruling).
+        if matches!(mouse.kind, MouseEventKind::Down(_))
+            && self.page_filter.as_ref().is_some_and(|f| f.editing)
+        {
+            self.keep_page_filter();
+        }
         self.handle_mouse(mouse);
+        // Motion moves no list, so it cannot change what a filter keeps.
+        if !matches!(mouse.kind, MouseEventKind::Moved | MouseEventKind::Drag(_)) {
+            self.sync_page_filter();
+        }
         self.drop_removal_outside_settings();
     }
 
@@ -1308,16 +1335,20 @@ impl App {
             Modal::Update => {
                 self.update_scroll = self.update_scroll.saturating_add_signed(delta);
             }
-            Modal::SpotifyDevices => {
+            // The open Spotify drawer is read-only: the wheel moves nothing.
+            Modal::None if self.spotify_drawer_blocks_moves() => {}
+            Modal::None if self.queue_takes_moves() => {
+                let len = self.player.state().queue.len();
+                self.queue_cursor.step(delta, len);
+            }
+            Modal::None if self.in_spotify_browser() => self.spotify_browser.step(delta),
+            Modal::None if self.spotify_devices_page() => {
                 let len = self.spotify_state.devices.len();
                 self.spotify_devices_cursor.step(delta, len);
             }
-            // The open Spotify drawer is read-only: the wheel moves nothing.
-            Modal::None if self.spotify_drawer_blocks_moves() => {}
-            Modal::None if self.in_spotify_browser() => self.spotify_browser.step(delta),
             Modal::None if self.shown_page() == Page::Settings => self.settings_move(delta),
             Modal::None if self.shown_page() == Page::Radio => {
-                self.station_cursor.step(delta, self.stations.len());
+                self.station_cursor.step(delta, self.station_rows());
             }
             Modal::None if self.shown_page() == Page::Playlists => {
                 let len = self.playlists_rows();
@@ -1328,7 +1359,7 @@ impl App {
                 self.device_cursor.step(delta, len);
             }
             Modal::None if self.shown_page() == Page::Messages => {
-                self.message_cursor.step(delta, self.toasts.history_len());
+                self.message_cursor.step(delta, self.message_rows());
                 self.message_h_offset = 0;
             }
             // A page has no list under the wheel but its own; the library stays put.
@@ -1337,17 +1368,23 @@ impl App {
                 Focus::Library if self.view == View::Browse => {
                     self.library.step(delta, self.library_strip())
                 }
-                Focus::Library => {}
-                Focus::Queue if self.queue_open => {
-                    let len = self.player.state().queue.len();
-                    self.queue_cursor.step(delta, len);
-                }
-                Focus::Queue => {}
+                Focus::Library | Focus::Sidebar | Focus::Queue => {}
             },
         }
     }
 
     fn on_left_click(&mut self, column: u16, row: u16) {
+        if self.modal == Modal::Help
+            && let Some(&(_, tab)) = self
+                .hits
+                .help_tabs
+                .iter()
+                .find(|(rect, _)| point_in(*rect, column, row))
+        {
+            self.help.tab = tab;
+            self.help.scroll = 0;
+            return;
+        }
         if let Some(hit) = self
             .hits
             .footer_hints
@@ -1433,20 +1470,70 @@ impl App {
             && !over_popup
             && let Some(entry) = self.sidebar_entry_at(column, row)
         {
+            // A click opens the entry and moves focus to the main area (the sidebar gives it up).
             self.open_sidebar_entry(entry);
+            self.focus_main();
+            return;
+        }
+        // A click in the sidebar's column, or on the overlay, that opens no entry does nothing.
+        if !installing
+            && !over_popup
+            && self
+                .hits
+                .sidebar_area
+                .is_some_and(|r| point_in(r, column, row))
+        {
             return;
         }
         if self.modal != Modal::None {
             self.on_overlay_click(column, row);
             return;
         }
+        // A click on the main area takes the focus back from a focused sidebar, which hides
+        // a focused overlay (D11). A sheet drawer covers main, so the queue it shows takes
+        // the focus instead: focus never lands on a main area the user cannot see (D25).
+        if self.focus == Focus::Sidebar {
+            self.focus = if self.sheet_covers_main() {
+                Focus::Queue
+            } else {
+                Focus::Library
+            };
+        }
 
-        // A page takes the clicks in the main area: its rows, and nothing else. The
-        // queue is not reachable from a page, so a queue row or the drawer's toggle does nothing.
+        // A page takes the clicks in the main area: its rows. The queue is reachable from
+        // every page, and a narrow drawer draws over the page's rows, so a click on the
+        // drawer's rows is the queue's, and a click on its blank part does nothing.
         if self.shown_page() != Page::Library && !self.in_spotify_mode() {
-            if let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row)) {
-                self.on_page_row_click(index);
+            let on_queue_row = self
+                .hits
+                .queue
+                .and_then(|hit| hit.row_at(column, row))
+                .is_some();
+            if !on_queue_row {
+                // The whole drawer, its border and blank rows included, is the queue's.
+                let in_drawer = self
+                    .hits
+                    .drawer
+                    .is_some_and(|rect| point_in(rect, column, row));
+                if !in_drawer
+                    && let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row))
+                {
+                    self.focus = Focus::Library;
+                    self.on_page_row_click(index);
+                }
+                return;
             }
+        }
+
+        // The Connect devices page's rows select and take focus, as the browser's do.
+        if self.spotify_devices_page()
+            && self.modal == Modal::None
+            && !self.drawer_over_main()
+            && let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row))
+        {
+            let len = self.spotify_state.devices.len();
+            self.spotify_devices_cursor.set(index, len);
+            self.focus = Focus::Library;
             return;
         }
 
@@ -1490,16 +1577,32 @@ impl App {
         self.mirror_wide_focus();
     }
 
+    /// A digit opens its sidebar entry and gives the main area focus. A digit never
+    /// closes: the page already shown, with nothing over it, is kept as it is (D9).
+    /// Stage, Spotify mode and a popup do not count as shown, so the digit opens over them.
+    fn open_digit(&mut self, entry: SidebarEntry) {
+        let shown = self.view == View::Browse
+            && self.modal == Modal::None
+            && !self.in_spotify_mode()
+            && views::sidebar::current_entry(self) == entry;
+        if !shown {
+            self.open_sidebar_entry(entry);
+        }
+        self.focus_main();
+    }
+
     /// Opens a sidebar entry from a click. Every entry replaces any popup that is open.
     pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
         match entry {
             SidebarEntry::Library => self.open_page(Page::Library),
             SidebarEntry::Spotify => {
                 // Spotify mode covers the page without closing it, so the page is back
-                // when the mode is left.
+                // when the mode is left. The entry returns to the browser; the mode stays (D35).
                 self.close_popups();
                 self.drop_settings_prompts();
-                if views::sidebar::spotify_logged_in(self) {
+                if self.in_spotify_mode() {
+                    self.close_page();
+                } else if views::sidebar::spotify_logged_in(self) {
                     self.toggle_spotify_mode();
                 } else {
                     self.settings_tab = Tab::Spotify;
@@ -1508,6 +1611,15 @@ impl App {
             }
             SidebarEntry::Playlists => self.open_page(Page::Playlists),
             SidebarEntry::Radio => self.open_page(Page::Radio),
+            // In Spotify mode the Devices page lists Spotify Connect's devices, and the mode stays (D35).
+            SidebarEntry::Devices if self.in_spotify_mode() => {
+                self.close_popups();
+                self.drop_settings_prompts();
+                self.close_queue();
+                self.view = View::Browse;
+                self.page = Page::Devices;
+                self.show_connect_devices();
+            }
             SidebarEntry::Devices => self.open_page(Page::Devices),
             SidebarEntry::Messages => self.open_page(Page::Messages),
             SidebarEntry::Settings => self.open_page(Page::Settings),
@@ -1561,10 +1673,6 @@ impl App {
                         self.device_cursor.set(index, len);
                     }
                     Modal::PlaylistPicker => self.set_playlist_picker_cursor(index),
-                    Modal::SpotifyDevices => {
-                        let len = self.spotify_state.devices.len();
-                        self.spotify_devices_cursor.set(index, len);
-                    }
                     _ => {}
                 }
             }
@@ -1579,6 +1687,7 @@ impl App {
     pub fn on_key(&mut self, key: KeyEvent) {
         self.drop_stale_queue_marks();
         self.handle_key(key);
+        self.sync_page_filter();
         self.drop_removal_outside_settings();
     }
 
@@ -1619,6 +1728,12 @@ impl App {
             return;
         }
 
+        // A page's `/` prompt is typed text too: every key goes to it.
+        if self.page_filter_takes_keys() {
+            self.on_page_filter_key(key);
+            return;
+        }
+
         // The Spotify search prompt is typed text too: it takes every key.
         if self.in_spotify_mode() && self.spotify_search.is_some() {
             self.on_spotify_search_key(key);
@@ -1636,10 +1751,28 @@ impl App {
             return;
         }
 
+        // The sidebar takes its keys (`j`, `k`, Enter, `l`, Esc) before any page or
+        // Spotify key. The keys it does not take fall through to the global map.
+        if self.focus == Focus::Sidebar && self.modal == Modal::None && self.on_sidebar_key(key) {
+            return;
+        }
+
         // In Spotify mode's browser the browser takes its keys. Of the rest, only
-        // the global keys (`q`, `S`, `P`, ...) keep their meaning; Znicz's playback
+        // the global keys (`q`, `7`, `2`, ...) keep their meaning; Znicz's playback
         // and library keys stay out until the transport keys take their Spotify meanings.
-        if self.in_spotify_browser() && self.spotify_browser_key(key) {
+        if self.in_spotify_browser()
+            && self.focus == Focus::Library
+            && self.spotify_browser_key(key)
+        {
+            return;
+        }
+        // The Connect devices page owns its keys in Spotify mode: its rows move and
+        // transfer; the keys that are not its own are swallowed below.
+        if self.spotify_devices_page()
+            && self.modal == Modal::None
+            && self.focus == Focus::Library
+            && self.on_spotify_devices_key(key)
+        {
             return;
         }
         // Spotify's transport keys take Space, the arrows, `m` and the rest before the
@@ -1660,12 +1793,21 @@ impl App {
             return;
         }
 
+        // `/` filters the rows of the open page; the page's own keys then work on the kept rows.
+        if self.modal == Modal::None
+            && self.focus == Focus::Library
+            && keymap::action_for(self.context(), key) == Some(Action::PageFilter)
+        {
+            self.open_page_filter();
+            return;
+        }
+
         if self.settings_page_open() && self.focus == Focus::Library && self.on_settings_key(key) {
             return;
         }
 
-        // The named-list pages steal a/n/e/c/d (and Enter) from the global map
-        // so new/edit are not next/repeat while P or R is open.
+        // The Playlists page takes its own keys before the global map, so `n` and `e`
+        // keep their playback meanings there.
         if self.modal == Modal::None
             && self.shown_page() == Page::Playlists
             && self.focus == Focus::Library
@@ -1690,14 +1832,9 @@ impl App {
         }
         if self.modal == Modal::None
             && self.shown_page() == Page::Devices
+            && self.focus == Focus::Library
             && self.on_devices_key(key)
         {
-            return;
-        }
-
-        // The Spotify device list owns its keys before the global map, so `,` closes it
-        // rather than opening Znicz's output list.
-        if self.modal == Modal::SpotifyDevices && self.on_spotify_devices_key(key) {
             return;
         }
 
@@ -1714,13 +1851,12 @@ impl App {
             return;
         }
 
-        // Settings has no list keys of its own; the rest of the keymap stays out.
-        if self.settings_page_open() {
+        // Settings and the other pages have no library keys: the library's keys stay out
+        // while the main area shows a page. The queue's keys work from any page.
+        if self.focus == Focus::Library && self.settings_page_open() {
             return;
         }
-
-        // A page takes no queue or library key: `]`, Tab and BackTab are inert there.
-        if self.shown_page() != Page::Library {
+        if self.focus == Focus::Library && self.shown_page() != Page::Library {
             return;
         }
 
@@ -1731,6 +1867,7 @@ impl App {
         match self.focus {
             Focus::Queue => self.on_queue_key(key),
             Focus::Library => self.on_library_key(key),
+            Focus::Sidebar => {}
         }
     }
 
@@ -1739,12 +1876,26 @@ impl App {
             View::Browse => View::Stage,
             View::Stage => View::Browse,
         };
+        // Stage has no sidebar to keep focus on.
+        if self.view == View::Stage && self.focus == Focus::Sidebar {
+            self.focus = Focus::Library;
+        }
         self.stage_marquee = Default::default();
         self.transport_marquee = Default::default();
         self.page_shown_again();
     }
 
     fn on_esc(&mut self) {
+        // Esc on the sidebar gives focus back to the main area.
+        if self.focus == Focus::Sidebar {
+            self.focus_main();
+            return;
+        }
+        // Esc on the Connect devices page goes back to the Spotify browser, the mode kept (D35).
+        if self.spotify_devices_page() && self.focus == Focus::Library {
+            self.close_page();
+            return;
+        }
         // The login panel's Esc: a paste prompt closes back to the panel,
         // otherwise the login is cancelled. Settings stays open.
         if self.settings_page_open() && self.spotify_login.is_some() {
@@ -1763,8 +1914,20 @@ impl App {
             }
             return;
         }
+        // A kept filter goes first: Esc clears it, and the next Esc does what it does today.
+        // A Settings question or value prompt over the page is cancelled first, below.
+        let settings_question = self.settings_page_open()
+            && (self.settings_prompt.is_some()
+                || self.settings_confirm.is_some()
+                || self.spotify_confirm.is_some());
+        if !settings_question && self.clear_kept_page_filter() {
+            return;
+        }
         // Esc first drops the focused list's marks; a second Esc goes back as before.
-        if self.shown_page() == Page::Playlists && self.on_playlist_view_esc() {
+        if self.shown_page() == Page::Playlists
+            && self.focus == Focus::Library
+            && self.on_playlist_view_esc()
+        {
             return;
         }
         if self.clear_marks_on_esc() {
@@ -1783,10 +1946,7 @@ impl App {
             self.spotify_confirm = None;
             return;
         }
-        if matches!(
-            self.modal,
-            Modal::DefaultDevice | Modal::Update | Modal::SpotifyDevices
-        ) {
+        if matches!(self.modal, Modal::DefaultDevice | Modal::Update) {
             self.close_modal();
         } else if self.shown_page() != Page::Library && self.focus == Focus::Library {
             self.close_page();
@@ -1806,6 +1966,15 @@ impl App {
         self.help = HelpState::open(self.context());
         self.help.return_to = return_to;
         self.modal = Modal::Help;
+    }
+
+    /// Shows the next or previous help tab, wrapping, and scrolls it to the top.
+    fn move_help_tab(&mut self, step: isize) {
+        let tabs = keys::HELP_TABS;
+        let at = tabs.iter().position(|&t| t == self.help.tab).unwrap_or(0);
+        let next = (at as isize + step).rem_euclid(tabs.len() as isize) as usize;
+        self.help.tab = tabs[next];
+        self.help.scroll = 0;
     }
 
     /// Keys while help is open: scroll, filter, close. Everything else is inert.
@@ -1845,6 +2014,8 @@ impl App {
         match keymap::action_for(Context::Help, key) {
             Some(Action::CloseHelp) => self.close_modal(),
             Some(Action::FilterHelp) => self.help.editing = true,
+            Some(Action::HelpNextTab) => self.move_help_tab(1),
+            Some(Action::HelpPreviousTab) => self.move_help_tab(-1),
             Some(Action::MoveDown) => self.help.scroll_by(1),
             Some(Action::MoveUp) => self.help.scroll_by(-1),
             Some(Action::PageDown) => self.help.scroll_by(HELP_PAGE),
@@ -1946,11 +2117,19 @@ impl App {
         }
     }
 
+    /// Control keys: Quit, the paging keys, and Ctrl-r, which reloads the page shown.
+    /// Each reload is the one its page's list takes; the context already limits Ctrl-r
+    /// to the library, Devices, Radio and the Spotify browser.
     fn on_control_key(&mut self, key: KeyEvent) {
         match keymap::action_for(self.context(), key) {
             Some(Action::Quit) => self.should_quit = true,
             Some(Action::HalfPageDown) => self.page(HALF_PAGE),
             Some(Action::HalfPageUp) => self.page(-HALF_PAGE),
+            Some(Action::RescanLibrary) => self.rescan_folders(),
+            Some(Action::ReloadList) => self.spotify_reload(),
+            Some(Action::RescanDevices) => self.reload_devices(),
+            Some(Action::RadioReload) => self.reload_stations(),
+            Some(Action::ReloadPlaylists) => self.reload_playlists_page(),
             _ => {}
         }
     }
@@ -1970,19 +2149,29 @@ impl App {
         match action {
             Action::Quit => self.should_quit = true,
             Action::OpenHelp => self.open_help(),
-            Action::ToggleDevices => self.toggle_page(Page::Devices),
             Action::ToggleStage => self.toggle_stage(),
-            Action::OpenPlaylists => self.toggle_page(Page::Playlists),
-            Action::OpenRadio => self.toggle_page(Page::Radio),
-            Action::OpenSettings => self.toggle_page(Page::Settings),
+            // Digits open their sidebar entries. `4` enters Spotify mode only when it is off.
+            Action::OpenLibrary => self.open_digit(SidebarEntry::Library),
+            Action::OpenPlaylists => self.open_digit(SidebarEntry::Playlists),
+            Action::OpenRadio => self.open_digit(SidebarEntry::Radio),
+            Action::OpenSpotify if !self.in_spotify_mode() => {
+                self.open_digit(SidebarEntry::Spotify)
+            }
+            // In the mode `4` returns from the Connect devices page; on the browser it does nothing.
+            Action::OpenSpotify => {
+                if self.spotify_devices_page() {
+                    self.close_page();
+                }
+            }
+            Action::OpenDevices => self.open_digit(SidebarEntry::Devices),
+            Action::OpenMessages => self.open_digit(SidebarEntry::Messages),
+            Action::OpenSettings => self.open_digit(SidebarEntry::Settings),
             Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
                 self.toggle_spotify_mode();
             }
-            Action::OpenMessages => self.toggle_page(Page::Messages),
 
-            // A page takes no queue or focus key: `]`, Tab and BackTab do nothing on it.
-            Action::ToggleQueue
-                if self.modal.blocks_list_focus() || self.shown_page() != Page::Library => {}
+            // `]` opens or closes the queue on any page; a popup takes the key first.
+            Action::ToggleQueue if self.modal.blocks_list_focus() => {}
             Action::ToggleQueue => {
                 if self.queue_open {
                     self.close_queue();
@@ -1991,19 +2180,13 @@ impl App {
                 }
             }
 
-            Action::FocusNext
-                if self.modal.blocks_list_focus() || self.shown_page() != Page::Library => {}
-            Action::FocusNext => self.cycle_or_swap_focus(true),
-            Action::FocusPrevious
-                if self.modal.blocks_list_focus() || self.shown_page() != Page::Library => {}
-            Action::FocusPrevious => self.cycle_or_swap_focus(false),
+            // Tab and Shift-Tab move focus round the areas. Behind a popup they do nothing;
+            // Stage has no areas, so the cycle does nothing there.
+            Action::FocusNext | Action::FocusPrevious if self.modal.blocks_list_focus() => {}
+            Action::FocusNext => self.cycle_focus(true),
+            Action::FocusPrevious => self.cycle_focus(false),
 
-            // Space plays or pauses; in a tree it expands or collapses a parent first.
-            Action::PlayPause => {
-                if !self.library_toggle_tree_expand() {
-                    self.toggle_pause();
-                }
-            }
+            Action::PlayPause => self.toggle_pause(),
             Action::Stop => self.apply(Command::Stop, None),
             Action::NextTrack => self.skip_track(false),
             Action::PreviousTrack => self.skip_track(true),
@@ -2027,7 +2210,6 @@ impl App {
             Action::Mute => self.toggle_mute(),
             Action::CycleRepeat => self.cycle_repeat(),
             Action::ToggleShuffle => self.toggle_shuffle(),
-            Action::ReloadList | Action::RescanDevices | Action::RadioReload => self.reload_front(),
 
             Action::MoveDown => self.step(1),
             Action::MoveUp => self.step(-1),
@@ -2041,29 +2223,51 @@ impl App {
         true
     }
 
-    /// Tab and Shift-Tab: cycle the library's columns, else move focus between the panes.
-    fn cycle_or_swap_focus(&mut self, forward: bool) {
-        let strip = self.library_strip();
-        if self.view == View::Browse
-            && self.focus == Focus::Library
-            && matches!(self.library.mode(), Mode::Browse)
-            && self.library.effective_layout(strip) == EffectiveLayout::Columns
-            && !self.library.artists().is_empty()
-            && self.modal == Modal::None
-            && !self.library.is_typing()
-        {
-            self.library.cycle_column(forward);
-        } else if self.view == View::Stage {
-            // Stage has no library to move to.
-        } else if !self.queue_open {
-            // `]` opens the drawer; Tab only moves focus
-        } else if self.frame_shape != Some(layout::FrameShape::Wide)
-            && layout::is_sheet(self.list_width, true)
-        {
-            // no-op in sheet mode; the wide panel is never a sheet, so Tab leaves its queue
-        } else {
-            self.swap_focus();
-            self.mirror_wide_focus();
+    /// Tab (`forward`) and Shift-Tab move focus round the areas: sidebar → main → queue
+    /// → sidebar. The queue is a stop only where it can be seen: the wide panel, or the
+    /// narrow drawer while it is open. Otherwise the cycle is sidebar → main → sidebar.
+    /// Stage has no areas, so the cycle does nothing there.
+    fn cycle_focus(&mut self, forward: bool) {
+        if self.view == View::Stage {
+            return;
+        }
+        // Spotify's queue is read-only and reached with `]`, not by Tab (D13). Focused
+        // there anyway, it still sits in the cycle's place: Tab from it goes to the sidebar.
+        let queue_is_a_stop = !self.in_spotify_mode()
+            && (self.frame_shape == Some(layout::FrameShape::Wide) || self.queue_open);
+        // A full-width sheet drawer covers main, so main is not a stop while it is open (D13).
+        let main_is_a_stop = !self.sheet_covers_main();
+        let order = [Focus::Sidebar, Focus::Library, Focus::Queue];
+        let is_stop = |focus: Focus| match focus {
+            Focus::Sidebar => true,
+            Focus::Library => main_is_a_stop,
+            Focus::Queue => queue_is_a_stop,
+        };
+        let step = |from: usize| {
+            if forward {
+                (from + 1) % order.len()
+            } else {
+                (from + order.len() - 1) % order.len()
+            }
+        };
+        let here = order.iter().position(|f| *f == self.focus).unwrap_or(0);
+        // The sidebar is always a stop, so this ends within the three areas.
+        let mut next = step(here);
+        while !is_stop(order[next]) {
+            next = step(next);
+        }
+        // Spotify's queue is not a stop, so leaving it closes its drawer: the browser is back.
+        if self.in_spotify_mode() && self.focus == Focus::Queue {
+            self.queue_open = false;
+        }
+        match order[next] {
+            Focus::Sidebar => self.focus_sidebar(),
+            area => self.focus = area,
+        }
+        // In the wide shape the panel's queue is open exactly while it has focus.
+        self.mirror_wide_focus();
+        if self.focus == Focus::Queue {
+            self.queue_open = true;
         }
     }
 
@@ -2098,10 +2302,33 @@ impl App {
         }
     }
 
+    /// Whether a focused sidebar draws as an overlay over main in Browse (Stage has no sidebar).
+    pub(crate) fn sidebar_overlay(&self) -> bool {
+        self.focus == Focus::Sidebar && self.view == View::Browse
+    }
+
     /// Whether the queue drawer sits over the main area. Only the narrow shape draws it;
     /// the wide shape's queue is the panel.
     pub(crate) fn drawer_over_main(&self) -> bool {
         self.queue_open && self.frame_shape != Some(layout::FrameShape::Wide)
+    }
+
+    /// Whether a full-width sheet drawer covers main: the narrow shape with the queue open
+    /// at a width where the drawer takes the whole list (D13).
+    fn sheet_covers_main(&self) -> bool {
+        self.frame_shape == Some(layout::FrameShape::Narrow)
+            && self.queue_open
+            && layout::is_sheet(self.list_width, true)
+    }
+
+    /// Gives the main area focus. A sheet drawer covers main, so it closes first: focus
+    /// never lands on a main area the user cannot see (D25).
+    pub(crate) fn focus_main(&mut self) {
+        if self.sheet_covers_main() {
+            self.close_queue();
+        } else {
+            self.focus = Focus::Library;
+        }
     }
 
     fn open_queue(&mut self) {
@@ -2124,6 +2351,9 @@ impl App {
         if self.library.is_typing() {
             return Context::Search;
         }
+        if self.page_filter_takes_keys() {
+            return Context::PageFilter;
+        }
         if self.folder_prompt.is_some() {
             return Context::FolderPrompt;
         }
@@ -2139,7 +2369,6 @@ impl App {
             Modal::Help if self.help.editing => Context::HelpFilter,
             Modal::Help => Context::Help,
             Modal::DefaultDevice => Context::Devices,
-            Modal::SpotifyDevices => Context::SpotifyDevices,
             Modal::None
                 if self.settings_page_open()
                     && self
@@ -2155,8 +2384,12 @@ impl App {
             Modal::None if self.settings_page_open() && self.settings_prompt.is_some() => {
                 Context::SettingsPrompt
             }
-            Modal::None if self.settings_page_open() && self.settings_on_tab_bar => {
-                Context::SettingsTabs
+            Modal::None if self.focus == Focus::Sidebar && self.view == View::Browse => {
+                Context::Sidebar
+            }
+            // The queue's keys hold on any page, as they do on the library.
+            Modal::None if self.focus == Focus::Queue && self.queue_open && !self.spotify_mode => {
+                Context::Queue
             }
             Modal::None if self.settings_page_open() => Context::Settings,
             Modal::PlaylistPicker if self.picker_naming() => Context::Prompt,
@@ -2167,6 +2400,7 @@ impl App {
                 Context::SpotifySearch
             }
             Modal::None if self.spotify_mode && self.queue_open => Context::SpotifyQueue,
+            Modal::None if self.spotify_devices_page() => Context::SpotifyDevices,
             Modal::None if self.spotify_mode => Context::SpotifyBrowse,
             Modal::None if self.shown_page() == Page::Playlists && self.playlist_view.is_some() => {
                 Context::PlaylistView
@@ -2182,6 +2416,7 @@ impl App {
             }
             Modal::None => match self.focus {
                 Focus::Queue => Context::Queue,
+                Focus::Sidebar => Context::Sidebar,
                 Focus::Library
                     if self.library.effective_layout(self.library_strip())
                         == EffectiveLayout::Tree =>
@@ -2200,13 +2435,6 @@ impl App {
 
     fn title_slot(&self) -> usize {
         self.title_slot
-    }
-
-    fn swap_focus(&mut self) {
-        self.focus = match self.focus {
-            Focus::Library => Focus::Queue,
-            Focus::Queue => Focus::Library,
-        };
     }
 
     /// The Messages page is about to close: tidy what it leaves behind.
@@ -2280,6 +2508,14 @@ impl App {
     fn reload_playlists(&mut self) {
         self.playlists = list_saved(&self.playlists_dir);
         self.playlist_cursor.clamp(self.playlists.len());
+        self.refresh_page_filter();
+    }
+
+    /// Ctrl-r on Playlists: re-reads the saved list and, when a playlist is open, its rows.
+    /// A kept filter re-applies to the rows that come back.
+    fn reload_playlists_page(&mut self) {
+        self.reload_playlists();
+        self.reload_playlist_view();
     }
 
     fn reload_stations(&mut self) {
@@ -2287,30 +2523,9 @@ impl App {
             Ok(stations) => {
                 self.stations = stations;
                 self.station_cursor.clamp(self.stations.len());
+                self.refresh_page_filter();
             }
             Err(e) => self.toasts.error(e.to_string()),
-        }
-    }
-
-    fn reload_front(&mut self) {
-        match self.modal {
-            Modal::Update => {}
-            Modal::DefaultDevice => self.reload_devices(),
-            Modal::None if self.shown_page() == Page::Settings => {}
-            Modal::None if self.shown_page() == Page::Radio => self.reload_stations(),
-            Modal::None if self.shown_page() == Page::Playlists => {
-                self.reload_playlists();
-                self.reload_playlist_view();
-            }
-            Modal::None if self.shown_page() == Page::Devices => self.reload_devices(),
-            Modal::None if self.shown_page() == Page::Messages => {}
-            _ if self.view == View::Stage => {}
-            _ => {
-                self.library.reload_albums();
-                // Re-resolve from the reloaded library on the next frame.
-                self.playing = None;
-                self.toasts.success("library reloaded");
-            }
         }
     }
 
@@ -2319,6 +2534,7 @@ impl App {
         self.devices = load_output_devices();
         let len = self.device_rows();
         self.device_cursor.clamp(len);
+        self.refresh_page_filter();
         self.toasts
             .info(format!("{} devices found", self.devices.len()));
     }
@@ -2380,9 +2596,9 @@ impl App {
     }
 
     fn selected_station(&self) -> Option<&znicz_core::Station> {
-        self.station_cursor
-            .selected(self.stations.len())
-            .map(|i| &self.stations[i])
+        let shown = self.station_cursor.selected(self.station_rows())?;
+        let index = self.underlying_row(page_filter::FilterScope::Radio, shown)?;
+        self.stations.get(index)
     }
 
     fn selected_station_name(&self) -> Option<String> {
@@ -2441,7 +2657,11 @@ impl App {
 
     fn persist_stations(&mut self) {
         match znicz_core::save_stations(&self.stations_path, &self.stations) {
-            Ok(()) => self.station_cursor.clamp(self.stations.len()),
+            Ok(()) => {
+                self.station_cursor.clamp(self.stations.len());
+                // A rename keeps the count, so the kept rows are built again here.
+                self.refresh_page_filter();
+            }
             Err(e) => self.toasts.error(e.to_string()),
         }
     }
@@ -2537,9 +2757,9 @@ impl App {
     }
 
     fn selected_playlist_name(&self) -> Option<String> {
-        self.playlist_cursor
-            .selected(self.playlists.len())
-            .map(|i| self.playlists[i].clone())
+        let shown = self.playlist_cursor.selected(self.playlists_rows())?;
+        let index = self.underlying_row(page_filter::FilterScope::Playlists, shown)?;
+        self.playlists.get(index).cloned()
     }
 
     fn play_selected_playlist(&mut self, append: bool) {
@@ -2550,26 +2770,33 @@ impl App {
             self.toasts.error(format!("no playlist named {name}"));
             return;
         };
-        match load_path(&path) {
-            Ok(result) => match apply_to_player(&self.player, &result, append) {
-                Ok(()) => {
-                    if let Some(message) = skipped_notice(&result) {
-                        self.toasts.warn(message);
-                    } else if append {
-                        self.toasts.success(format!(
-                            "added {} from {name}",
-                            match result.items.len() {
-                                1 => "1 track".to_string(),
-                                n => format!("{n} tracks"),
-                            }
-                        ));
-                    } else {
-                        self.toasts.success(format!("playing {name}"));
-                    }
-                }
-                Err(e) => self.toasts.error(e.to_string()),
-            },
-            Err(e) => self.toasts.error(e.to_string()),
+        let result = match load_path(&path) {
+            Ok(result) => result,
+            Err(e) => {
+                self.toasts.error(e.to_string());
+                return;
+            }
+        };
+        let skipped = skipped_notice(&result);
+        if append {
+            if result.items.is_empty() {
+                self.toasts.error("playlist had no playable files");
+                return;
+            }
+            let added = match result.items.len() {
+                1 => "1 track".to_string(),
+                n => format!("{n} tracks"),
+            };
+            self.apply(
+                Command::QueueAdd(result.items),
+                Some(format!("added {added} from {name}")),
+            );
+        } else {
+            self.play_items(result.items, 0, &name);
+        }
+        // The skipped-rows notice replaces the success toast, as it always has.
+        if let Some(message) = skipped {
+            self.toasts.warn(message);
         }
     }
 
@@ -2641,6 +2868,18 @@ impl App {
         }
     }
 
+    /// After a save, rename or copy: re-reads the list and puts the cursor on `name`. The
+    /// cursor is a shown row, so under a kept filter it is the row `name` has in the shown list.
+    fn cursor_to_saved_playlist(&mut self, name: &str) {
+        self.reload_playlists();
+        let Some(index) = self.playlists.iter().position(|n| n == name) else {
+            return;
+        };
+        if let Some(shown) = self.shown_row(page_filter::FilterScope::Playlists, index) {
+            self.playlist_cursor.set(shown, self.playlists_rows());
+        }
+    }
+
     fn confirm_playlist_rename(&mut self, raw: LineEdit) {
         let Some(old_name) = self.selected_playlist_name() else {
             self.toasts.info("no playlists");
@@ -2649,10 +2888,7 @@ impl App {
         match znicz_core::rename_saved(&self.playlists_dir, &old_name, &raw) {
             Ok(new_name) => {
                 self.toasts.success(format!("renamed {new_name}"));
-                self.reload_playlists();
-                if let Some(index) = self.playlists.iter().position(|n| n == &new_name) {
-                    self.playlist_cursor.set(index, self.playlists.len());
-                }
+                self.cursor_to_saved_playlist(&new_name);
             }
             Err(e) => {
                 self.toasts.error(e.to_string());
@@ -2669,10 +2905,7 @@ impl App {
         match znicz_core::copy_saved(&self.playlists_dir, &old_name, &raw) {
             Ok(new_name) => {
                 self.toasts.success(format!("copied {new_name}"));
-                self.reload_playlists();
-                if let Some(index) = self.playlists.iter().position(|n| n == &new_name) {
-                    self.playlist_cursor.set(index, self.playlists.len());
-                }
+                self.cursor_to_saved_playlist(&new_name);
             }
             Err(e) => {
                 self.toasts.error(e.to_string());
@@ -2732,15 +2965,12 @@ impl App {
             }
             Some(Action::JumpToPlaying) => self.jump_to_playing(),
             Some(Action::AddFolder) => self.open_folder_prompt(),
-            Some(Action::RescanLibrary) => self.rescan_folders(),
-            Some(Action::Expand) => {
-                let _ = self.library_toggle_tree_expand();
-            }
             _ => {}
         }
     }
 
     /// `h` / `l`: move left or right in the library. Ignored anywhere else.
+    /// In search, `l` on an artist or album hit lands in browse at it; `Enter` plays it instead.
     fn library_horizontal(&mut self, forward: bool) {
         if self.view != View::Browse
             || self.focus != Focus::Library
@@ -2750,6 +2980,20 @@ impl App {
             return;
         }
         let strip = self.library_strip();
+        if forward && matches!(self.library.mode(), Mode::Search(_)) {
+            match self.library.selected(strip) {
+                Some(Item::Artist(artist)) => {
+                    let name = artist.name.clone();
+                    self.library.focus_artist(&name);
+                }
+                Some(Item::Album(album)) => {
+                    let (name, album_artist) = (album.album.clone(), album.album_artist.clone());
+                    self.library.focus_album(&name, album_artist.as_deref());
+                }
+                _ => {}
+            }
+            return;
+        }
         self.library.move_horizontal(forward, strip);
     }
 
@@ -2778,37 +3022,13 @@ impl App {
         }
     }
 
-    /// Space (global) and `o` (library): expand/collapse tree parents.
-    fn library_toggle_tree_expand(&mut self) -> bool {
-        let strip = self.library_strip();
-        if self.view != View::Browse
-            || self.focus != Focus::Library
-            || !matches!(self.library.mode(), Mode::Browse)
-            || self.modal != Modal::None
-            || self.shown_page() != Page::Library
-        {
-            return false;
-        }
-        if self.library.effective_layout(strip) != EffectiveLayout::Tree {
-            return false;
-        }
-        match self.library.selected(strip) {
-            Some(Item::Artist(_) | Item::Album(_)) => {
-                self.library.toggle_expand_at_cursor();
-                true
-            }
-            _ => false,
-        }
-    }
-
     /// Keys the Devices page owns: Enter switches the output. Returns false for anything else.
     fn on_devices_key(&mut self, key: KeyEvent) -> bool {
         if keymap::action_for(Context::Devices, key) != Some(Action::UseDevice) {
             return false;
         }
         let selected = self
-            .device_cursor
-            .selected(self.device_rows())
+            .device_index()
             .and_then(|i| self.devices.get(i))
             .map(|d| (d.id.clone(), d.name.clone()));
         if let Some((id, name)) = selected {
@@ -2833,63 +3053,20 @@ impl App {
         self.choose_default_device(device);
     }
 
-    /// Rows in the device list: the devices, plus System default while the default-output chooser is open.
+    /// Rows in the device list: the devices, plus System default while the default-output
+    /// chooser is open. The Devices page's rows are its kept rows while `/` filters them.
     pub(crate) fn device_rows(&self) -> usize {
-        self.devices.len() + usize::from(self.modal == Modal::DefaultDevice)
+        if self.modal == Modal::DefaultDevice {
+            return self.devices.len() + 1;
+        }
+        self.shown_len(page_filter::FilterScope::Devices, self.devices.len())
     }
 
-    /// Enter in the library: land from search, drill browse, or play a track.
+    /// Enter in the library: replace the queue with the row's list and play from the row (spec, Play).
     fn library_enter(&mut self) {
         let strip = self.library_strip();
-        enum Action {
-            FocusArtist(String),
-            FocusAlbum {
-                album: String,
-                album_artist: Option<String>,
-            },
-            BrowseEnter,
-            Play(Track),
-        }
-        let action = match self.library.selected(strip) {
-            Some(Item::Artist(artist)) => {
-                if matches!(self.library.mode(), Mode::Search(_)) {
-                    Action::FocusArtist(artist.name.clone())
-                } else {
-                    Action::BrowseEnter
-                }
-            }
-            Some(Item::Album(album)) => {
-                if matches!(self.library.mode(), Mode::Search(_)) {
-                    Action::FocusAlbum {
-                        album: album.album.clone(),
-                        album_artist: album.album_artist.clone(),
-                    }
-                } else {
-                    Action::BrowseEnter
-                }
-            }
-            Some(Item::Track(track)) => Action::Play(track.clone()),
-            None => return,
-        };
-        match action {
-            Action::FocusArtist(name) => {
-                self.library.focus_artist(&name);
-            }
-            Action::FocusAlbum {
-                album,
-                album_artist,
-            } => {
-                self.library.focus_album(&album, album_artist.as_deref());
-            }
-            Action::BrowseEnter => {
-                let _ = self.library.enter(strip);
-            }
-            Action::Play(track) => {
-                let path = track.path.clone();
-                let entry = entry_from_track(&track);
-                self.meta.insert(path.clone(), entry);
-                self.apply(Command::Play(znicz_core::QueueItem::file(path)), None);
-            }
+        if let Some(list) = self.library.play_selection(strip) {
+            self.play_tracks(list);
         }
     }
 
@@ -2927,19 +3104,25 @@ impl App {
         self.spotify_mode && self.modal == Modal::None && self.queue_open
     }
 
+    /// The queue takes the cursor keys and the wheel while it has focus and is shown,
+    /// on any page as on the library.
+    fn queue_takes_moves(&self) -> bool {
+        self.modal == Modal::None && self.focus == Focus::Queue && self.queue_open
+    }
+
     /// Rows in the list the movement keys reach: a page's or popup's list first. The queue
     /// and the library move only on the Library page.
     fn list_len(&self) -> usize {
         if self.modal == Modal::None && self.shown_page() == Page::Radio {
-            self.stations.len()
+            self.station_rows()
         } else if self.settings_page_open() {
-            self.settings_rows.len()
+            self.settings_row_count()
         } else if self.shown_page() == Page::Playlists {
             self.playlists_rows()
         } else if self.modal == Modal::DefaultDevice || self.shown_page() == Page::Devices {
             self.device_rows()
         } else if self.shown_page() == Page::Messages {
-            self.toasts.history_len()
+            self.message_rows()
         } else if self.shown_page() != Page::Library {
             0
         } else if self.focus == Focus::Queue && self.queue_open {
@@ -2951,6 +3134,12 @@ impl App {
 
     fn step(&mut self, delta: isize) {
         if self.spotify_drawer_blocks_moves() {
+            return;
+        }
+        if self.queue_takes_moves() {
+            let len = self.player.state().queue.len();
+            self.queue_cursor.step(delta, len);
+            self.queue_h_offset = 0;
             return;
         }
         if self.settings_page_open() {
@@ -2982,6 +3171,12 @@ impl App {
 
     fn page(&mut self, delta: isize) {
         if self.spotify_drawer_blocks_moves() {
+            return;
+        }
+        if self.queue_takes_moves() {
+            let len = self.player.state().queue.len();
+            self.queue_cursor.page(delta, len);
+            self.queue_h_offset = 0;
             return;
         }
         if self.settings_page_open() {
@@ -3016,9 +3211,7 @@ impl App {
             return;
         }
         if self.settings_page_open() {
-            if !self.settings_on_tab_bar {
-                self.set_settings_cursor(0);
-            }
+            self.set_settings_cursor(0);
             return;
         }
         if self.modal == Modal::None && self.shown_page() == Page::Radio {
@@ -3048,9 +3241,7 @@ impl App {
             return;
         }
         if self.settings_page_open() {
-            if !self.settings_on_tab_bar {
-                self.set_settings_cursor(self.settings_rows.len().saturating_sub(1));
-            }
+            self.set_settings_cursor(self.settings_row_count().saturating_sub(1));
             return;
         }
         let len = self.list_len();
@@ -3176,6 +3367,10 @@ impl App {
     }
 
     fn pan_titles(&mut self, dir: isize) {
+        if self.queue_takes_moves() {
+            self.pan_queue(dir);
+            return;
+        }
         if self.modal == Modal::None && self.shown_page() == Page::Messages {
             let next = self.message_h_offset as isize + dir;
             // Clamped to the text when drawn.
@@ -3658,18 +3853,6 @@ mod tests {
             PlaybackStatus::Stopped,
             "adding must not start playback"
         );
-    }
-
-    #[test]
-    fn reloading_the_library_forgets_the_resolved_playing_row() {
-        let mut app = App::with_library(test_player(), None);
-        app.playing = Some(crate::playing::PlayingRef {
-            path: std::path::PathBuf::from("/music/a.flac"),
-            artist: Some("A".into()),
-            album: None,
-        });
-        app.on_key(KeyEvent::new(KeyCode::Char('r'), KeyModifiers::NONE));
-        assert_eq!(app.playing, None, "the next frame must re-resolve");
     }
 
     use crate::update::{Release, Updates};

@@ -26,6 +26,7 @@ const NO_DEVICES: &str = "No Spotify devices: open Spotify on a device";
 /// Its bottom rows are the notice, the loading line and the search prompt.
 /// Draws the browser in `area` (the main area, borderless) and returns the title for the top edge.
 pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle {
+    let focused = views::main_focused(app);
     let title = format::truncate(&browser_title(app), views::title_width(area));
     let crumbs = app.spotify_browser.crumbs().join(" › ");
     let right = (!crumbs.is_empty()).then(|| format::truncate(&crumbs, views::title_width(area)));
@@ -72,7 +73,7 @@ pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle
         return MainTitle {
             text: title,
             right,
-            focused: true,
+            focused,
         };
     }
 
@@ -100,7 +101,7 @@ pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle
             .filter(|c| window.contains(c))
             .map(|c| c - window.start),
     );
-    let list = List::new(items).highlight_style(views::highlight(true));
+    let list = List::new(items).highlight_style(views::highlight(focused));
     frame.render_stateful_widget(list, rows_area, &mut list_state);
 
     app.spotify_row_offset = window.start;
@@ -112,7 +113,7 @@ pub fn render_browser(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle
     MainTitle {
         text: title,
         right,
-        focused: true,
+        focused,
     }
 }
 
@@ -198,15 +199,21 @@ fn queue_line(label: &str, track: &SpotifyTrack, width: usize, style: Style) -> 
     ])
 }
 
-/// The Spotify Connect device list, in the main area. The active device is marked.
-pub fn render_devices(frame: &mut Frame, popup: Rect, app: &mut App) {
-    let inner = views::draw_popup(frame, popup, "Spotify Connect", "");
+/// The Devices page in Spotify mode: Spotify Connect's devices, one row each, in the
+/// main area (D35). Enter transfers playback to the row under the cursor.
+pub fn render_connect_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let focused = views::main_focused(app);
+    let title = MainTitle {
+        text: "Spotify Connect".to_string(),
+        right: None,
+        focused,
+    };
     let devices = &app.spotify_state.devices;
     if devices.is_empty() {
-        frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), inner);
-        return;
+        frame.render_widget(Paragraph::new(views::placeholder(NO_DEVICES)), main);
+        return title;
     }
-    let width = usize::from(inner.width);
+    let width = usize::from(main.width);
     let len = devices.len();
     let items: Vec<ListItem> = devices
         .iter()
@@ -225,13 +232,14 @@ pub fn render_devices(frame: &mut Frame, popup: Rect, app: &mut App) {
 
     app.device_list_state
         .select(app.spotify_devices_cursor.selected(len));
-    let widget = List::new(items).highlight_style(views::highlight(true));
-    frame.render_stateful_widget(widget, inner, &mut app.device_list_state);
-    app.hits.overlay_list = Some(ListHit {
-        inner,
+    let widget = List::new(items).highlight_style(views::highlight(focused));
+    frame.render_stateful_widget(widget, main, &mut app.device_list_state);
+    app.hits.page_list = Some(ListHit {
+        inner: main,
         offset: app.device_list_state.offset(),
         len,
     });
+    title
 }
 
 #[cfg(test)]
@@ -244,7 +252,7 @@ pub(crate) mod tests {
         SpotifyState, SpotifyTrack,
     };
 
-    use crate::app::{App, Modal};
+    use crate::app::{App, Page};
     use crate::line_edit::LineEdit;
     use crate::spotify_browse::BrowseAction;
     use crate::stage_model::SPOTIFY_NOTHING_TEXT;
@@ -298,6 +306,29 @@ pub(crate) mod tests {
         press(&mut app, KeyCode::Char('O'));
         assert!(app.in_spotify_mode());
         app
+    }
+
+    #[test]
+    fn the_connect_page_draws_at_every_tiny_size() {
+        // The sizes frame.rs sweeps, with a device to list: the page must draw at each.
+        for (width, height) in [
+            (1, 1),
+            (10, 3),
+            (47, 13),
+            (48, 14),
+            (69, 9),
+            (119, 2),
+            (120, 1),
+            (120, 2),
+            (120, 3),
+            (121, 1),
+            (160, 1),
+        ] {
+            let mut app = mode();
+            press(&mut app, KeyCode::Char('5'));
+            app.spotify_state.devices = vec![device("Kitchen", true)];
+            screen_sized(&mut app, width, height);
+        }
     }
 
     fn track(title: &str) -> SpotifyItem {
@@ -462,7 +493,7 @@ pub(crate) mod tests {
     #[test]
     fn the_device_list_says_so_when_there_are_no_devices() {
         let mut app = mode();
-        app.modal = Modal::SpotifyDevices;
+        app.page = Page::Devices;
         assert!(shows(
             &screen(&mut app),
             "No Spotify devices: open Spotify on a device"
@@ -473,7 +504,7 @@ pub(crate) mod tests {
     fn the_device_list_marks_the_active_device() {
         let mut app = mode();
         app.spotify_state.devices = vec![device("Kitchen", false), device("Desk", true)];
-        app.modal = Modal::SpotifyDevices;
+        app.page = Page::Devices;
         let rows = screen(&mut app);
         assert!(shows(&rows, "Spotify Connect"));
         assert!(shows(&rows, "● Desk"), "the active device is marked");

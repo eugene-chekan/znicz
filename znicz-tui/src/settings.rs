@@ -12,7 +12,7 @@ use crate::spotify_rows::{self, SpotifyView};
 use crate::tui_config::{CoverProtocol, CoverSize, IconSet, LibraryLayout, TuiConfig};
 use znicz_core::SpotifyLogin;
 
-/// The Settings tabs, in the order the tab bar shows them.
+/// The Settings sections, in the order the sidebar lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tab {
     Display,

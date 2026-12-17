@@ -24,16 +24,21 @@ pub(super) fn mark_keys<K: Clone + PartialEq>(marks: &mut Marks<K>, keys: Vec<K>
 }
 
 impl App {
-    /// The focused list is on screen and takes keys, so its marks apply.
+    /// The focused list is on screen and takes keys, so its marks apply. The queue is on
+    /// screen while it has focus, on any page; the library's rows only on the Library page.
     pub(super) fn marking_list_visible(&self) -> bool {
         // Spotify mode shows Spotify's browser and queue, not Znicz's lists.
-        !self.spotify_mode
-            && self.modal == Modal::None
-            && self.shown_page() == Page::Library
-            && !self.library.is_typing()
-            && self.folder_prompt.is_none()
-            && ((self.focus == Focus::Queue && self.queue_open)
-                || (self.focus == Focus::Library && self.view == View::Browse))
+        if self.spotify_mode
+            || self.modal != Modal::None
+            || self.library.is_typing()
+            || self.folder_prompt.is_some()
+        {
+            return false;
+        }
+        (self.focus == Focus::Queue && self.queue_open)
+            || (self.focus == Focus::Library
+                && self.view == View::Browse
+                && self.shown_page() == Page::Library)
     }
 
     /// Queue marks belong to one queue revision: a new one drops them.
@@ -120,7 +125,7 @@ impl App {
         }
         let had_marks = match self.focus {
             Focus::Queue => !self.queue_marks.is_empty(),
-            Focus::Library => !self.library_marks.is_empty(),
+            Focus::Library | Focus::Sidebar => !self.library_marks.is_empty(),
         };
         self.clear_focused_marks_now();
         had_marks
@@ -166,7 +171,11 @@ impl App {
 
     /// The footer's `N marked · X clear`, while the focused list has marks.
     pub(crate) fn marks_footer(&self) -> Option<FooterLabel> {
-        if self.modal == Modal::None && self.shown_page() == Page::Playlists {
+        // The open playlist's own marks, unless the queue has focus: its marks are the queue's.
+        if self.modal == Modal::None
+            && self.shown_page() == Page::Playlists
+            && self.focus != Focus::Queue
+        {
             return self.playlist_view_marks_footer();
         }
         if !self.marking_list_visible() {
@@ -174,7 +183,7 @@ impl App {
         }
         let count = match self.focus {
             Focus::Queue => self.queue_marks.len(),
-            Focus::Library => self.library_marks.len(),
+            Focus::Library | Focus::Sidebar => self.library_marks.len(),
         };
         (count > 0).then(|| FooterLabel {
             text: format!("{count} marked · X clear"),
@@ -289,7 +298,7 @@ mod tests {
     #[test]
     fn queue_marks_work_in_stage_over_a_page() {
         let mut app = queue_app(&["a", "b", "c"]);
-        press(&mut app, KeyCode::Char('R'));
+        press(&mut app, KeyCode::Char('3'));
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, View::Stage);
         assert_eq!(app.page, Page::Radio, "the page is hidden under Stage");

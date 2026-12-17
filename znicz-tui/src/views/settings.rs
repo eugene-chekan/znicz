@@ -10,6 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
 use crate::app::{App, LoginPanel, SpotifyConfirm, SpotifyPaste};
+use crate::app::{FilterScope, underlying_in};
 use crate::folder_complete;
 use crate::format;
 use crate::hit::ListHit;
@@ -18,9 +19,6 @@ use crate::settings::{self, Row, Values, hint_text, value_text};
 use crate::spotify_rows;
 use crate::theme;
 use crate::views::{self, MainTitle, window::visible_window};
-
-/// The strip's text while the tab bar has focus.
-const TAB_BAR_HELP: &str = "←/→ choose a section, ↓ or Enter go to its settings. Tab and 1–6 switch sections from anywhere.";
 
 /// Below this height the explanation takes one row instead of two.
 const TWO_LINE_STRIP_MIN_HEIGHT: u16 = 8;
@@ -37,31 +35,44 @@ const BAR_GAP: usize = 2;
 /// Draws the Settings page in `main` and returns its title, `Settings › <section>`. The
 /// explanation is the page's last row; the rows fill the rest and are windowed.
 pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
+    let focused = views::main_focused(app);
     let title = MainTitle {
         text: views::breadcrumb(
             &["Settings", app.settings_tab.label()],
             views::title_width(main),
         ),
         right: config_path_label(app, usize::from(main.width) / 2),
-        focused: true,
+        focused,
     };
-    let strip_lines: u16 = if main.height < TWO_LINE_STRIP_MIN_HEIGHT {
+    // One blank cell beside each divider, unless the page is too narrow to keep its rows.
+    let body = if main.width > 2 {
+        Rect {
+            x: main.x + 1,
+            width: main.width - 2,
+            ..main
+        }
+    } else {
+        main
+    };
+    let strip_lines: u16 = if body.height < TWO_LINE_STRIP_MIN_HEIGHT {
         1
     } else {
         2
     };
     let list_area = Rect {
-        height: main.height.saturating_sub(strip_lines),
-        ..main
+        height: body.height.saturating_sub(strip_lines),
+        ..body
     };
     let strip = Rect {
-        y: main.y + list_area.height,
-        height: main.height.min(strip_lines),
-        ..main
+        y: body.y + list_area.height,
+        height: body.height.min(strip_lines),
+        ..body
     };
 
+    // The `/` filter row takes the bottom row of the list area, while a filter is kept.
+    let (list_area, filter_row) = views::pages::split_filter_row(app, list_area);
     let cursor = app.settings_cursor;
-    let len = app.settings_rows.len();
+    let len = app.settings_row_count();
     let window = visible_window(
         len,
         Some(cursor),
@@ -78,17 +89,22 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         });
     }
     let app: &App = app;
+    if let Some(row) = filter_row {
+        views::pages::draw_filter_row(frame, row, app);
+    }
 
-    // With the tab bar focused the rows show no cursor.
-    let rows_focused = !app.settings_on_tab_bar;
+    // Without the main area's focus the rows show no cursor. Only the rows on screen are built;
+    // each is read through the `/` filter's map from its shown row.
     let values = values(app);
     let width = usize::from(list_area.width);
-    let lines: Vec<Line> = app.settings_rows[window.clone()]
-        .iter()
-        .enumerate()
-        .map(|(i, row)| {
-            let selected = rows_focused && window.start + i == cursor;
-            row_line(row, &values, selected, width)
+    let scope = FilterScope::Settings(app.settings_tab);
+    let lines: Vec<Line> = window
+        .clone()
+        .filter_map(|shown| {
+            let row = underlying_in(app.page_filter.as_ref(), scope, shown)
+                .and_then(|index| app.settings_rows.get(index))?;
+            let selected = focused && shown == cursor;
+            Some(row_line(row, &values, selected, width))
         })
         .collect();
     frame.render_widget(Paragraph::new(lines), list_area);
@@ -206,13 +222,13 @@ fn login_panel_body(panel: &LoginPanel) -> Vec<Line<'static>> {
     lines
 }
 
-/// The dim strip text: the tab bar's help while the tab bar has focus, else the
-/// explanation of the row under the cursor (or why it cannot be changed yet).
+/// The dim strip text: the explanation of the row under the cursor (or why it
+/// cannot be changed yet).
 fn strip_explanation(app: &App, values: &Values) -> String {
-    if app.settings_on_tab_bar {
-        return TAB_BAR_HELP.into();
-    }
-    match app.settings_rows.get(app.settings_cursor) {
+    match app
+        .settings_row_index()
+        .and_then(|i| app.settings_rows.get(i))
+    {
         Some(row) if settings::dimmed(row, values) => spotify_rows::CLIENT_FIRST.into(),
         Some(row)
             if values.spotify.player_differs

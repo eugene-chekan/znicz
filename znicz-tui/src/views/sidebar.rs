@@ -1,12 +1,13 @@
 //! The sidebar launcher: the left column lists the sources and other entries with
-//! their counts, and a click opens one. It never takes keyboard focus.
+//! their counts. A click opens one; Tab moves keyboard focus here, where `j`/`k`
+//! move the cursor and open each entry.
 
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
 use znicz_core::SpotifyLogin;
 
-use crate::app::{App, Page};
+use crate::app::{App, Focus, Page};
 use crate::settings::Tab;
 use crate::theme;
 use crate::views::chrome;
@@ -64,11 +65,16 @@ pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)>
     entries
 }
 
-/// The entry that shows as the current place: Spotify in Spotify mode, otherwise the
-/// entry of the open page (Library when no page is open).
+/// The entry that shows as the current place: Spotify in Spotify mode (Devices while the
+/// Connect devices page shows in it), otherwise the entry of the open page (Library when
+/// no page is open).
 pub(crate) fn current_entry(app: &App) -> SidebarEntry {
     if app.in_spotify_mode() {
-        return SidebarEntry::Spotify;
+        return if app.spotify_devices_page() {
+            SidebarEntry::Devices
+        } else {
+            SidebarEntry::Spotify
+        };
     }
     match app.page {
         Page::Library => SidebarEntry::Library,
@@ -80,13 +86,14 @@ pub(crate) fn current_entry(app: &App) -> SidebarEntry {
     }
 }
 
-/// The highlight of a row: the current entry gets the idle bar; the Settings section
-/// that is shown gets the bar, focused while the Settings tab bar has focus.
+/// The highlight of a row: the cursor's row gets the solid bar while the sidebar has
+/// focus. The current entry, and the Settings section that is shown, get the idle bar.
 fn row_style(app: &App, entry: SidebarEntry, current: SidebarEntry, dim: bool) -> Style {
+    if app.focus == Focus::Sidebar && entry == app.sidebar_cursor {
+        return chrome::selection_style(true);
+    }
     match entry {
-        SidebarEntry::Section(tab) if tab == app.settings_tab => {
-            chrome::selection_style(app.settings_on_tab_bar)
-        }
+        SidebarEntry::Section(tab) if tab == app.settings_tab => chrome::selection_style(false),
         _ if entry == current => chrome::selection_style(false),
         _ if dim => theme::dim(),
         _ => Style::default(),
@@ -237,13 +244,16 @@ mod tests {
     }
 
     #[test]
-    fn a_spotify_click_with_a_login_toggles_the_mode() {
+    fn a_spotify_click_in_the_mode_keeps_the_mode_and_shows_the_browser() {
         let mut app = app();
         logged_in(&mut app);
         app.open_sidebar_entry(SidebarEntry::Spotify);
         assert!(app.in_spotify_mode());
+        app.open_sidebar_entry(SidebarEntry::Devices);
+        assert_eq!(app.shown_page(), crate::app::Page::Devices);
         app.open_sidebar_entry(SidebarEntry::Spotify);
-        assert!(!app.in_spotify_mode());
+        assert!(app.in_spotify_mode(), "the mode is kept (D35)");
+        assert_eq!(app.shown_page(), crate::app::Page::Library);
     }
 
     #[test]
@@ -395,8 +405,8 @@ mod tests {
     fn a_section_click_drops_an_open_value_prompt() {
         let mut app = app();
         // Playback's Crossfade is the slider: Audio's rows are a chooser and a switch.
-        press(&mut app, crossterm::event::KeyCode::Char('S'));
-        press(&mut app, crossterm::event::KeyCode::Char('3'));
+        press(&mut app, crossterm::event::KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, crossterm::event::KeyCode::Char('G'));
         press(&mut app, crossterm::event::KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
@@ -429,9 +439,9 @@ mod tests {
     #[test]
     fn opening_settings_from_the_sidebar_shows_the_section_last_used() {
         let mut app = app();
-        press(&mut app, crossterm::event::KeyCode::Char('S'));
+        press(&mut app, crossterm::event::KeyCode::Char('7'));
+        app.open_section(Tab::Audio);
         press(&mut app, crossterm::event::KeyCode::Char('2'));
-        press(&mut app, crossterm::event::KeyCode::Char('P'));
         draw_app(&mut app);
         click_entry(&mut app, SidebarEntry::Settings);
         assert_eq!(app.page, Page::Settings);
@@ -462,7 +472,7 @@ mod tests {
         let terminal = draw_app(&mut app);
         assert!(highlighted(&app, &terminal, SidebarEntry::Spotify));
         assert!(!highlighted(&app, &terminal, SidebarEntry::Radio));
-        click_entry(&mut app, SidebarEntry::Spotify);
+        app.toggle_spotify_mode();
         assert!(!app.in_spotify_mode());
         assert_eq!(app.page, Page::Radio);
         let terminal = draw_app(&mut app);

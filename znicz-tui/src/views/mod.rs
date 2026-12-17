@@ -1,7 +1,7 @@
 //! Drawing. Each pane lives in its own module; this one lays out the frame.
 
 pub mod chrome;
-mod devices;
+pub(crate) mod devices;
 mod help;
 mod library;
 mod messages;
@@ -81,6 +81,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             stage,
             queue_open: app.queue_open,
             cover_rows,
+            sidebar_overlay: app.sidebar_overlay(),
         },
     );
     let panel_cover_rect = match layout.panel_now_playing {
@@ -123,20 +124,10 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
 
     chrome::draw_frame(frame.buffer_mut(), area, &Chrome::STYLE1);
     draw_dividers(frame.buffer_mut(), area, &layout);
-    if let Some(sidebar) = layout.sidebar {
-        let row = Rect {
-            x: sidebar.x,
-            y: area.y,
-            width: sidebar.width.saturating_sub(1),
-            height: 1,
-        };
-        chrome::edge_divider_title(frame.buffer_mut(), row, "znicz", false);
-        // The column minus its divider; the divider is drawn with the other dividers.
-        let inner = Rect {
-            width: sidebar.width.saturating_sub(1),
-            ..sidebar
-        };
-        sidebar::render(frame, inner, app);
+    // A focused sidebar below the breakpoint is an overlay: it is drawn last, over main.
+    let overlay = sidebar_is_overlay(area, &layout);
+    if !overlay {
+        draw_sidebar(frame, area, &layout, app);
     }
 
     let cover_on_screen: bool;
@@ -219,7 +210,9 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             app.playing.as_ref(),
         );
 
-        let title = if app.in_spotify_mode() {
+        let title = if app.spotify_devices_page() {
+            spotify::render_connect_page(frame, list, app)
+        } else if app.in_spotify_mode() {
             spotify::render_browser(frame, list, app)
         } else if matches!(
             app.page,
@@ -265,6 +258,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         crate::layout::Drawer::Overlay(rect) | crate::layout::Drawer::Sheet(rect)
             if drawer_here =>
         {
+            app.hits.drawer = Some(rect);
             frame.render_widget(Clear, rect);
             if app.in_spotify_mode() {
                 spotify::render_queue(frame, rect, app);
@@ -279,7 +273,16 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         _ => {}
     }
 
-    chrome::blank_edge_gaps(frame.buffer_mut(), layout.bottom_edge);
+    if overlay {
+        // The overlay sits on top of main and the drawer: clear its cells, then restore the divider.
+        if let Some(sidebar) = layout.sidebar {
+            frame.render_widget(Clear, sidebar);
+        }
+        draw_dividers(frame.buffer_mut(), area, &layout);
+        draw_sidebar(frame, area, &layout, app);
+    }
+
+    chrome::blank_edge_gaps(frame.buffer_mut(), layout.bottom_edge, 0);
     status::render_footer(frame, chrome::edge_text_area(layout.bottom_edge), app);
 
     if let Some(popup) = popup {
@@ -306,13 +309,38 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         }
         (Modal::PlaylistPicker, Some(popup)) => playlist_picker::render_modal(frame, popup, app),
         (Modal::Update, Some(popup)) => update::render_modal(frame, popup, app),
-        (Modal::SpotifyDevices, Some(popup)) => spotify::render_devices(frame, popup, app),
         (Modal::None, _) | (_, None) => {}
     }
 }
 
-/// The narrowest the Spotify device list draws, in columns.
-const DEVICES_MIN_WIDTH: u16 = 59;
+/// Whether the sidebar is the focused overlay: narrow, below the sidebar's breakpoint, and drawn.
+fn sidebar_is_overlay(area: Rect, layout: &crate::layout::FrameLayout) -> bool {
+    layout.shape == crate::layout::FrameShape::Narrow
+        && area.width < crate::layout::SIDEBAR_MIN_WIDTH
+        && layout.sidebar.is_some()
+}
+
+/// The sidebar column: its header in the top edge, then its entries. Its divider is drawn
+/// with the other dividers.
+fn draw_sidebar(frame: &mut Frame, area: Rect, layout: &crate::layout::FrameLayout, app: &mut App) {
+    let Some(sidebar) = layout.sidebar else {
+        return;
+    };
+    let row = Rect {
+        x: sidebar.x,
+        y: area.y,
+        width: sidebar.width.saturating_sub(1),
+        height: 1,
+    };
+    chrome::edge_divider_title(frame.buffer_mut(), row, "znicz", false);
+    // The column minus its divider.
+    let inner = Rect {
+        width: sidebar.width.saturating_sub(1),
+        ..sidebar
+    };
+    app.hits.sidebar_area = Some(sidebar);
+    sidebar::render(frame, inner, app);
+}
 
 /// The box an open popup draws in, inside `region` (the main area, or Stage's area).
 /// `None` when no popup is open. The freeze check and the draw both use this rect.
@@ -323,11 +351,6 @@ pub(crate) fn modal_area(modal: Modal, region: Rect) -> Option<Rect> {
             region,
             help::MAX_WIDTH,
             region.height,
-        )),
-        // The Spotify device list is never narrower than the Settings tab bar was.
-        Modal::SpotifyDevices => Some(crate::layout::popup_rect_min_width(
-            region,
-            DEVICES_MIN_WIDTH,
         )),
         Modal::DefaultDevice | Modal::PlaylistPicker | Modal::Update => {
             Some(crate::layout::popup_rect(region))
@@ -487,6 +510,12 @@ pub(crate) fn highlight(focused: bool) -> Style {
     }
 }
 
+/// Whether the main area holds the keys: its page's title and selection draw as focused.
+/// The queue or the sidebar having focus, or a popup that takes the keys, leaves it idle.
+pub(crate) fn main_focused(app: &App) -> bool {
+    app.focus == crate::app::Focus::Library && !app.modal.blocks_list_focus()
+}
+
 const CRUMB_SEPARATOR: &str = " › ";
 
 /// `Library › Artist › Album`, fitted to `width` characters.
@@ -545,6 +574,7 @@ mod tests {
                 stage: false,
                 queue_open: app.queue_open,
                 cover_rows: 0,
+                sidebar_overlay: app.sidebar_overlay(),
             },
         )
         .panel

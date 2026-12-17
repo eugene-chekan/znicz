@@ -10,7 +10,7 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{List, ListItem, ListState, Paragraph};
 use znicz_library::{AlbumSummary, ArtistSummary, SearchHit, Track};
 
-use crate::app::{App, Focus};
+use crate::app::App;
 use crate::format;
 use crate::hit::ListHit;
 use crate::library_pane::{ColumnFocus, EffectiveLayout, LibraryPane, Mode, RowContext, TreeRow};
@@ -55,7 +55,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) -> MainTitle {
     }
 
     let strip = crate::layout::strip_inner(list_area, app.drawer_over_main());
-    let focused = app.focus == Focus::Library && !app.modal.blocks_list_focus();
+    let focused = views::main_focused(app);
 
     match app.library.mode() {
         Mode::Search(_) | Mode::AllTracks => {

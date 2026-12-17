@@ -1,6 +1,8 @@
 use crossterm::event::KeyEvent;
 use ratatui::layout::{Position, Rect};
 
+use crate::keys::HelpTab;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ListHit {
     pub inner: Rect,
@@ -31,6 +33,8 @@ pub struct HitMap {
     pub library_albums: Option<ListHit>,
     pub library_tracks: Option<ListHit>,
     pub queue: Option<ListHit>,
+    /// The narrow shape's queue drawer, whole: its border, title and blank rows included.
+    pub drawer: Option<Rect>,
     pub overlay: Option<Rect>,
     pub overlay_list: Option<ListHit>,
     /// The rows of the open page in the main area (Messages, Devices).
@@ -39,11 +43,15 @@ pub struct HitMap {
     pub spotify_rows: Option<ListHit>,
     /// Each sidebar row, and the entry a click on it opens.
     pub sidebar: Vec<(Rect, crate::views::sidebar::SidebarEntry)>,
+    /// The sidebar's whole column, or the overlay over main; a click in it that opens no entry does nothing.
+    pub sidebar_area: Option<Rect>,
     pub queue_toggle: Option<Rect>,
     pub library_pane: Option<Rect>,
     pub search_prompt: Option<Rect>,
     pub close: Option<Rect>,
     pub footer_hints: Vec<FooterHit>,
+    /// The tab names drawn on help's tab row, each with the tab a click shows.
+    pub help_tabs: Vec<(Rect, HelpTab)>,
 }
 
 #[cfg(test)]

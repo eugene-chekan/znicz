@@ -224,7 +224,7 @@ impl App {
         }
     }
 
-    /// Enter in the name prompt: the same name rules as Playlists `n`.
+    /// Enter in the name prompt: the same name rules as Playlists `N`.
     fn create_playlist_from_name(&mut self) {
         let Some(raw) = self
             .playlist_picker

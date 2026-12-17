@@ -1,7 +1,7 @@
 //! What the help overlay remembers while it is open.
 
 use crate::app::Modal;
-use crate::keys::Context;
+use crate::keys::{Context, HelpTab, help_tab_of};
 use crate::line_edit::LineEdit;
 
 /// Lines moved by Ctrl-d / Ctrl-u and the page keys inside help.
@@ -9,8 +9,10 @@ pub const HELP_PAGE: isize = 10;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelpState {
-    /// Where help was opened from; its keys are listed first.
+    /// Where help was opened from; its tab is shown first.
     pub context: Context,
+    /// The tab shown. Opens on the tab of `context`.
+    pub tab: HelpTab,
     /// First visible line. Clamped to the content when drawn.
     pub scroll: usize,
     pub query: LineEdit,
@@ -24,6 +26,7 @@ impl HelpState {
     pub fn open(context: Context) -> Self {
         Self {
             context,
+            tab: help_tab_of(context),
             scroll: 0,
             query: LineEdit::new(),
             editing: false,

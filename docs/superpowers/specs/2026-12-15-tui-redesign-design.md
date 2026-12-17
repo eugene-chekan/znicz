@@ -90,8 +90,8 @@ Two shapes, chosen by window width.
 - **Sidebar** (left): the sources (Library, Playlists, Radio, Spotify), a
   divider, then Devices, Messages and Settings. The open entry is highlighted.
   **Spotify is always listed** (my call, so the `1`–`7` numbers never shift):
-  without a login it is dim, and opening it shows a short page that points to
-  Settings › Spotify.
+  without a login it is dim, and opening it opens Settings on the Spotify
+  section instead of a page (D7).
 - **Counts** are dim on the right, only where they are already known without
   extra work per frame: the library's track count from the library status,
   the number of playlists and stations from their loaded lists, and the
@@ -172,7 +172,7 @@ as in the wide shape. `v`, `i` or `Esc` go back, as today.
   the grey bar (`theme::selected_idle`) elsewhere, as today. The sidebar's open
   entry uses the idle bar when the sidebar is not focused.
 - **Popups** (help, prompts, confirmations, the `L` playlist picker, the update
-  notice, Spotify's device list): one look — a small centred rounded box with
+  notice): one look — a small centred rounded box with
   its title in the top edge and its own hints in its bottom edge, drawn the
   same way by one shared function. While a popup is open, the frame's bottom
   edge shows the popup's hints too (the single source; see [Keys](#the-key-table)).
@@ -194,7 +194,7 @@ the same way and driven by the same keys.
 | Library | Today's library (columns, tree, or single-column paging by `library_layout` and width), search included |
 | Playlists | The saved playlists. `l` opens one: its rows replace the list, the breadcrumb reads `Playlists › name`, `h`/`Esc` goes back |
 | Radio | The stations. The station form (name, URL, art) stays a popup prompt |
-| Spotify | Today's Spotify browser (see below); without a login, a short page pointing to Settings › Spotify |
+| Spotify | Today's Spotify browser (see below); without a login, `4`, `Enter` or a click opens Settings on the Spotify section (no page of its own, D7) |
 | Devices | The output devices; `Enter` uses one. The open stream (`open: 96 kHz stereo f32`) shows in the page title |
 | Messages | The message history; `C` clears it |
 | Settings | The settings rows. The six sections (Display, Audio, Playback, Library, General, Spotify) show as **sub-entries under Settings in the sidebar** while Settings is open (my call, replacing the tab bar so that `Tab` and `1`–`7` keep their shared meaning). `7` opens Settings on the section last used. With the sidebar focused, `j`/`k` move through the sub-entries like any sidebar entry, and the section shows at once; `Tab` (or `l`/`Enter`) moves focus into its rows. The sub-entries are not numbered. The explanation strip stays at the page's bottom. The login panel stays a popup |
@@ -204,8 +204,8 @@ the same way and driven by the same keys.
   (my call), so going Library → Radio → Library returns to the same row.
 - Popups remain only for **interruptions**: help, typed prompts (search,
   folder, playlist name, station form, settings values), confirmations, the
-  `L` picker, the update notice, the Spotify login panel and Spotify's device
-  list.
+  `L` picker, the update notice and the Spotify login panel. Spotify's devices
+  are the Devices page in Spotify mode (D16).
 - `X` close buttons on pages go away (pages are not closed, you switch away).
   Popups keep their `X`.
 

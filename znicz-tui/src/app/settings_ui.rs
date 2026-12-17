@@ -10,6 +10,7 @@ use ratatui_image::picker::ProtocolType;
 use znicz_core::{Command, FadeTimes, LibraryOp, SpotifyConfig, SpotifyOp};
 use znicz_spotify::browser::OpenBrowser;
 
+use super::page_filter::FilterScope;
 use super::{App, Modal, Page};
 use crate::config_file::ConfigFile;
 use crate::keymap::{self, Action};
@@ -25,11 +26,11 @@ pub(super) mod spotify;
 /// How a key changes a Settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Change {
-    /// Enter or Space: flip a switch, or step a choice forward and wrap.
+    /// Enter: flip a switch, or step a choice forward and wrap.
     Activate,
-    /// `l` or `→`: switch on, or step a choice forward and stop at the end.
+    /// `l`: switch on, or step a choice forward and stop at the end.
     Forward,
-    /// `h` or `←`: switch off, or step a choice back and stop at the start.
+    /// `h`: switch off, or step a choice back and stop at the start.
     Back,
 }
 
@@ -82,9 +83,9 @@ impl App {
         self.modal == Modal::None && self.shown_page() == Page::Settings
     }
 
-    /// Show `tab` with the cursor on its first row. Focus stays where it was.
-    /// Go to `tab` from a key or a click. The tab already shown keeps its
-    /// cursor and any pending removal question.
+    /// Go to `tab` from the sidebar or a click, with the cursor on its first row.
+    /// The tab already shown keeps its cursor and any pending removal question.
+    /// Focus stays where it was.
     pub(super) fn switch_settings_tab(&mut self, tab: Tab) {
         if tab != self.settings_tab {
             self.set_settings_tab(tab);
@@ -106,15 +107,13 @@ impl App {
         }
     }
 
-    /// Move the Settings cursor `delta` rows, stopping at either end. The tab
-    /// bar has focus, so there is no row to move to.
+    /// Move the Settings cursor `delta` rows, stopping at either end. While a
+    /// value is typed the row stays put.
     pub(super) fn settings_move(&mut self, delta: isize) {
-        // On the tab bar there is no row to move to; while a value is typed
-        // the row stays put.
-        if self.settings_on_tab_bar || self.settings_prompt.is_some() {
+        if self.settings_prompt.is_some() {
             return;
         }
-        let last = self.settings_rows.len().saturating_sub(1);
+        let last = self.settings_row_count().saturating_sub(1);
         let target = self.settings_cursor.saturating_add_signed(delta).min(last);
         if target != self.settings_cursor {
             self.set_settings_cursor(target);
@@ -142,31 +141,12 @@ impl App {
         if self.spotify_login.is_some() {
             return self.on_spotify_panel_key(key);
         }
-        let on_tabs = self.settings_on_tab_bar;
-        let context = if on_tabs {
-            Context::SettingsTabs
-        } else {
-            Context::Settings
-        };
-        let action = keymap::action_for(context, key);
-        // Tab and Shift-Tab switch tabs from either focus, wrapping at the ends, and
-        // focus stays where it is. The tab bar's arrows also switch a tab, but they
-        // stop at the ends, so they are handled on the tab bar below.
-        let tab_key = matches!(key.code, KeyCode::Tab | KeyCode::BackTab);
-        let tab = match action {
-            Some(Action::NextTab) if tab_key => Some(self.settings_tab.next()),
-            Some(Action::PreviousTab) if tab_key => Some(self.settings_tab.previous()),
-            Some(Action::GoToTab(n)) => char::from_digit(u32::from(n), 10).and_then(Tab::from_key),
-            _ => None,
-        };
-        if let Some(tab) = tab {
-            self.switch_settings_tab(tab);
-            return true;
-        }
-        if on_tabs {
-            return self.on_tab_bar_key(action);
-        }
-        let Some(row) = self.settings_rows.get(self.settings_cursor).cloned() else {
+        let action = keymap::action_for(Context::Settings, key);
+        let Some(row) = self
+            .settings_row_index()
+            .and_then(|i| self.settings_rows.get(i))
+            .cloned()
+        else {
             return false;
         };
         if self.settings_confirm.is_some() && key.code == KeyCode::Enter {
@@ -177,18 +157,7 @@ impl App {
             self.confirm_spotify();
             return true;
         }
-        // Space is not a confirm: while the question waits, it does nothing, so
-        // it neither opens the row's prompt nor starts a login.
-        if self.spotify_confirm.is_some() && action == Some(Action::SettingsChange) {
-            return true;
-        }
         match action {
-            // The first row's Up (and k) goes to the tab bar; below the first row it moves the cursor.
-            Some(Action::MoveUp) if self.settings_cursor == 0 => {
-                self.settings_on_tab_bar = true;
-                self.settings_confirm = None;
-                self.spotify_confirm = None;
-            }
             Some(Action::SettingsChange) => match row {
                 Row::DefaultDevice => self.open_default_device_picker(),
                 Row::AddFolder => self.open_folder_prompt_from_settings(),
@@ -205,33 +174,6 @@ impl App {
                     self.ask_remove_folder(path);
                 }
             }
-            _ => return false,
-        }
-        true
-    }
-
-    /// Keys while the tab bar has focus. Returns false for the keys that belong
-    /// to the rest of the page or the app (Esc, `?`, global keys).
-    fn on_tab_bar_key(&mut self, action: Option<Action>) -> bool {
-        match action {
-            Some(Action::PreviousTab) if self.settings_tab != Tab::Display => {
-                self.set_settings_tab(self.settings_tab.previous());
-            }
-            Some(Action::NextTab) if self.settings_tab != Tab::Spotify => {
-                self.set_settings_tab(self.settings_tab.next());
-            }
-            Some(Action::FocusRows) => {
-                self.settings_on_tab_bar = false;
-                self.set_settings_cursor(0);
-            }
-            // The ends of the bar, and row keys, which have no row here.
-            Some(
-                Action::PreviousTab
-                | Action::NextTab
-                | Action::MoveUp
-                | Action::SettingsChange
-                | Action::SettingsRemoveFolder,
-            ) => {}
             _ => return false,
         }
         true
@@ -292,9 +234,10 @@ impl App {
     /// Show the tab `row` lives on, with the cursor on `row`, when the list has it.
     fn select_setting(&mut self, row: &Row) {
         self.set_settings_tab(row.tab());
-        self.settings_on_tab_bar = false;
         if let Some(index) = self.settings_rows.iter().position(|r| r == row) {
-            self.set_settings_cursor(index);
+            let scope = FilterScope::Settings(self.settings_tab);
+            let shown = self.shown_row(scope, index).unwrap_or(0);
+            self.set_settings_cursor(shown);
         }
     }
 
@@ -346,16 +289,23 @@ impl App {
         if rows == self.settings_rows {
             return;
         }
-        let current = self.settings_rows.get(self.settings_cursor).cloned();
+        let current = self
+            .settings_row_index()
+            .and_then(|i| self.settings_rows.get(i))
+            .cloned();
         self.settings_rows = rows;
-        let index = match current.and_then(|row| self.settings_rows.iter().position(|r| *r == row))
-        {
-            Some(index) => index,
-            None => self
-                .settings_cursor
-                .min(self.settings_rows.len().saturating_sub(1)),
-        };
-        self.set_settings_cursor(index);
+        // The kept rows follow the new rows, and the cursor stays on the same row when
+        // it still exists and `/` keeps it.
+        self.refresh_page_filter();
+        let scope = FilterScope::Settings(self.settings_tab);
+        let kept = current
+            .and_then(|row| self.settings_rows.iter().position(|r| *r == row))
+            .and_then(|index| self.shown_row(scope, index));
+        let shown = kept.unwrap_or_else(|| {
+            self.settings_cursor
+                .min(self.settings_row_count().saturating_sub(1))
+        });
+        self.set_settings_cursor(shown);
     }
 
     /// Change `row` the way `change` asks, then save it. A save that fails puts
@@ -387,7 +337,7 @@ impl App {
         self.save_setting(row, before, replace_client_id);
     }
 
-    /// Enter or Space on a slider row: a prompt holding the current value, in
+    /// Enter on a slider row: a prompt holding the current value, in
     /// the row's unit, with the caret at the end.
     fn open_slider_prompt(&mut self, row: &Row) {
         let (Some(slider), Some(time)) = (
@@ -496,8 +446,8 @@ impl App {
                     settings::step_choice(row, &mut self.tui, forward, wrap)
                 }
             }
-            // Enter and Space open the typed-value prompt (`open_slider_prompt`);
-            // here only the arrows step, one grid value at a time, and stop at the ends.
+            // Enter opens the typed-value prompt (`open_slider_prompt`); here only
+            // h and l step, one grid value at a time, and stop at the ends.
             Kind::Slider(slider) => {
                 let forward = match change {
                     Change::Forward => true,
@@ -736,6 +686,7 @@ pub(crate) mod tests {
     use znicz_library::Library;
 
     use super::*;
+    use crate::app::Focus;
     use crate::config_file::{ConfigFile, ConfigProblem};
     use crate::library_pane::{EffectiveLayout, LibraryPane};
 
@@ -819,12 +770,12 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn s_from_stage_shows_settings_in_browse() {
+    fn seven_from_stage_shows_settings_in_browse() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, crate::app::View::Stage);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.view, crate::app::View::Browse);
         assert_eq!(app.page, Page::Settings);
     }
@@ -833,7 +784,7 @@ pub(crate) mod tests {
     fn stage_covers_the_settings_page_and_its_values_apply_once_back() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, crate::app::View::Stage);
         screen_rows(&mut app);
@@ -866,7 +817,7 @@ pub(crate) mod tests {
             kitty: false,
             sixel: true,
         });
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::CoverProtocol);
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.tui.cover_protocol, crate::CoverProtocol::Sixel);
@@ -881,7 +832,7 @@ pub(crate) mod tests {
         let mut app = settings_app(&dir);
         app.tui.cover_protocol = crate::CoverProtocol::Kitty;
         app.protocol_support = Some(crate::settings::ProtocolSupport::default());
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         let rows = screen_rows(&mut app);
         let row = rows
             .iter()
@@ -891,24 +842,25 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn s_opens_settings_and_esc_closes() {
+    fn seven_opens_settings_and_esc_closes() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.page, Page::Settings);
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.modal, Modal::None);
         assert_eq!(app.page, Page::Library);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('S'));
-        assert_eq!(app.modal, Modal::None, "S again closes it");
+        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('7'));
+        assert_eq!(app.page, Page::Settings, "7 again keeps Settings open");
+        assert_eq!(app.modal, Modal::None);
     }
 
     #[test]
     fn cursor_moves_within_the_tab_and_stops_at_the_ends() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.settings_rows[app.settings_cursor], Row::ShowCover);
         press(&mut app, KeyCode::Up);
         assert_eq!(
@@ -916,12 +868,12 @@ pub(crate) mod tests {
             Row::ShowCover,
             "the cursor stays on the first row"
         );
-        assert!(
-            app.settings_on_tab_bar,
-            "k on the first row focuses the tab bar"
+        assert_eq!(
+            app.focus,
+            Focus::Library,
+            "Up on the first row does nothing"
         );
         press(&mut app, KeyCode::Down);
-        assert!(!app.settings_on_tab_bar);
         for _ in 0..6 {
             press(&mut app, KeyCode::Char('j'));
         }
@@ -940,7 +892,7 @@ pub(crate) mod tests {
     fn enter_on_show_cover_flips_it_and_saves() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Enter);
         assert!(!app.tui.show_cover);
         assert_eq!(saved(&dir)["tui"]["show_cover"].as_bool(), Some(false));
@@ -950,7 +902,7 @@ pub(crate) mod tests {
     fn l_and_h_step_cover_size_and_stop_at_the_ends() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::CoverSize);
 
         app.cover_draw_key = Some(("cover".into(), 1, 1));
@@ -964,7 +916,7 @@ pub(crate) mod tests {
         assert_eq!(app.cover_draw_key, None, "the cover is drawn again");
 
         for _ in 0..3 {
-            press(&mut app, KeyCode::Left);
+            press(&mut app, KeyCode::Char('h'));
         }
         assert_eq!(app.tui.cover_size, CoverSize::P100);
         press(&mut app, KeyCode::Char('h'));
@@ -976,13 +928,13 @@ pub(crate) mod tests {
     fn enter_steps_and_wraps() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::CoverSize);
         for _ in 0..3 {
             press(&mut app, KeyCode::Enter);
         }
         assert_eq!(app.tui.cover_size, CoverSize::P25);
-        press(&mut app, KeyCode::Char(' '));
+        press(&mut app, KeyCode::Enter);
         assert_eq!(app.tui.cover_size, CoverSize::P100, "wraps to 100%");
         assert_eq!(saved(&dir)["tui"]["cover_size"].as_integer(), Some(100));
     }
@@ -991,7 +943,7 @@ pub(crate) mod tests {
     fn the_strip_shows_the_highlighted_rows_explanation() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         let screen = screen_rows(&mut app).join("\n");
         assert!(screen.contains("Show album art on the Stage."), "{screen}");
 
@@ -1012,7 +964,7 @@ pub(crate) mod tests {
         std::fs::write(&blocker, "a file").unwrap();
         let mut app = App::with_library(test_player(), None)
             .with_config_file(ConfigFile::new(blocker.join("config.toml")));
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Enter);
 
         assert!(app.tui.show_cover, "the old value is back");
@@ -1028,7 +980,7 @@ pub(crate) mod tests {
     #[test]
     fn without_a_config_file_the_change_applies_and_toasts_once() {
         let mut app = App::with_library(test_player(), None);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Enter);
         assert!(!app.tui.show_cover, "the change applies for this run");
         press(&mut app, KeyCode::Enter);
@@ -1052,7 +1004,7 @@ pub(crate) mod tests {
                 column: 5,
                 message: "expected `]`".into(),
             });
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Enter);
 
         assert!(!app.tui.show_cover, "the change applies for this run");
@@ -1066,13 +1018,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn help_lists_s() {
-        let sections = crate::keys::help_sections(crate::keys::Context::Library);
+    fn help_lists_the_digit_row() {
+        let sections = crate::keys::tab_sections(crate::keys::HelpTab::Everywhere);
         assert!(
             sections
                 .iter()
                 .flat_map(|s| s.bindings.iter())
-                .any(|b| b.keys == "S" && b.action == "settings")
+                .any(|b| b.keys == "1–7" && b.action == "go to a sidebar entry")
         );
     }
 
@@ -1083,7 +1035,7 @@ pub(crate) mod tests {
             bit_perfect: true,
             ..SettingsValues::default()
         });
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::BitPerfect);
         press(&mut app, KeyCode::Enter);
 
@@ -1098,7 +1050,7 @@ pub(crate) mod tests {
     fn layout_change_applies_live() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::LibraryLayout);
         press(&mut app, KeyCode::Enter);
 
@@ -1112,7 +1064,7 @@ pub(crate) mod tests {
     fn a_cover_protocol_without_a_terminal_query_waits_for_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::CoverProtocol);
 
         press(&mut app, KeyCode::Enter);
@@ -1135,7 +1087,7 @@ pub(crate) mod tests {
     fn a_click_selects_a_row_but_not_a_heading_and_the_wheel_moves() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         screen_rows(&mut app);
         let hit = app.hits.page_list.expect("the list is drawn");
 
@@ -1159,7 +1111,7 @@ pub(crate) mod tests {
             bit_perfect: true,
             ..SettingsValues::default()
         });
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::BitPerfect);
         press(&mut app, KeyCode::Enter);
         assert!(app.bit_perfect_changed());
@@ -1176,7 +1128,7 @@ pub(crate) mod tests {
     fn a_cover_protocol_back_at_its_start_value_drops_the_restart_hint() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::CoverProtocol);
         // Auto is the start value; five steps (auto, kitty, sixel, halfblocks, off)
         // come back to it.
@@ -1245,7 +1197,7 @@ pub(crate) mod tests {
             device("usb", "USB DAC", false),
             device("hdmi", "HDMI", true),
         ];
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
 
@@ -1286,7 +1238,7 @@ pub(crate) mod tests {
             ..SettingsValues::default()
         });
         app.devices = vec![device("usb", "USB DAC", false)];
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
         // The picker opens on the current device; System default is row 0.
@@ -1303,7 +1255,7 @@ pub(crate) mod tests {
     fn esc_in_the_default_picker_returns_to_settings() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Esc);
@@ -1318,7 +1270,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let music = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &[]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::AddFolder);
 
         press(&mut app, KeyCode::Enter);
@@ -1344,7 +1296,7 @@ pub(crate) mod tests {
     fn rescan_sends_rescan_all() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::RescanAll);
         press(&mut app, KeyCode::Enter);
 
@@ -1362,7 +1314,7 @@ pub(crate) mod tests {
             .unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
         app.library = LibraryPane::new(Some(library));
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
 
@@ -1391,7 +1343,7 @@ pub(crate) mod tests {
             "/music/a", "/music/b", "/music/c", "/music/d", "/music/e", "/music/f",
         ];
         let (mut app, host) = host_app(&dir, &folders);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         screen_rows(&mut app);
@@ -1424,7 +1376,7 @@ pub(crate) mod tests {
     fn the_settings_rows_catch_up_when_stage_shows_the_page_again() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, _host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, View::Stage);
@@ -1443,7 +1395,7 @@ pub(crate) mod tests {
     fn esc_cancels_the_removal() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Esc);
@@ -1462,7 +1414,7 @@ pub(crate) mod tests {
             ..RecordingHost::default()
         });
         app.library_host = Some(refusing);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Enter);
@@ -1476,7 +1428,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
         app.library_poll_every = Duration::ZERO;
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
 
         // The removal job finishes: the writer no longer lists the folder.
@@ -1515,11 +1467,11 @@ pub(crate) mod tests {
     fn a_removal_question_does_not_survive_closing_and_reopening_settings() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Esc);
+        press(&mut app, KeyCode::Char('7'));
         assert!(app.settings_confirm.is_none());
         press(&mut app, KeyCode::Enter);
 
@@ -1530,7 +1482,7 @@ pub(crate) mod tests {
     fn a_removal_question_does_not_survive_a_click_on_another_row() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         let folder = app
             .settings_rows
@@ -1548,7 +1500,7 @@ pub(crate) mod tests {
     fn a_removal_question_does_not_survive_jumping_to_the_last_row() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Char('G'));
@@ -1569,7 +1521,7 @@ pub(crate) mod tests {
     fn a_removal_question_without_a_count_names_no_number() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, _host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
 
@@ -1586,42 +1538,34 @@ pub(crate) mod tests {
     // --- settings: tabs and focus ---
 
     #[test]
-    fn tab_and_shift_tab_switch_tabs_and_wrap() {
+    fn tab_and_shift_tab_move_focus_not_the_section() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.settings_tab, Tab::Display);
         press(&mut app, KeyCode::Tab);
-        assert_eq!(app.settings_tab, Tab::Audio);
-        assert_eq!(app.settings_rows[app.settings_cursor], Row::DefaultDevice);
+        assert_eq!(app.focus, Focus::Sidebar);
+        assert_eq!(
+            app.settings_tab,
+            Tab::Display,
+            "Tab does not change the section"
+        );
+        press(&mut app, KeyCode::Tab);
+        assert_eq!(app.focus, Focus::Library);
         press(&mut app, KeyCode::BackTab);
-        press(&mut app, KeyCode::BackTab);
-        assert_eq!(app.settings_tab, Tab::Spotify);
+        assert_eq!(app.focus, Focus::Sidebar);
+        assert_eq!(app.settings_tab, Tab::Display);
     }
 
     #[test]
-    fn the_right_arrow_stops_at_the_last_tab_spotify() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('6'));
-        assert_eq!(app.settings_tab, Tab::Spotify);
-        // The tab has no rows yet, so there is no row to press Up on.
-        app.settings_on_tab_bar = true;
-        press(&mut app, KeyCode::Right);
-        assert_eq!(app.settings_tab, Tab::Spotify);
-    }
-
-    #[test]
-    fn switching_tabs_drops_a_pending_folder_removal() {
+    fn choosing_a_section_drops_a_pending_folder_removal() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/jazz"]);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('4'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Library);
         press(&mut app, KeyCode::Char('d'));
         assert!(app.settings_confirm.is_some());
-        press(&mut app, KeyCode::Tab);
-        press(&mut app, KeyCode::BackTab);
+        app.open_section(Tab::General);
         assert!(app.settings_confirm.is_none());
         press(&mut app, KeyCode::Enter);
         assert!(
@@ -1633,103 +1577,51 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_shown_tabs_number_keeps_the_cursor() {
+    fn the_shown_section_keeps_the_cursor() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Down);
-        press(&mut app, KeyCode::Char('1'));
+        app.open_section(Tab::Display);
         assert_eq!(app.settings_cursor, 2);
     }
 
     #[test]
-    fn number_keys_jump_to_a_tab() {
+    fn up_on_the_first_row_does_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
-        assert_eq!(app.settings_tab, Tab::Playback);
-        assert_eq!(app.settings_rows[0], Row::FadePlay);
-    }
-
-    #[test]
-    fn up_on_the_first_row_focuses_the_tab_bar_where_arrows_switch_tabs() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         press(&mut app, KeyCode::Up);
-        assert!(app.settings_on_tab_bar);
-        press(&mut app, KeyCode::Right);
-        assert_eq!(app.settings_tab, Tab::Audio);
-        press(&mut app, KeyCode::Char('l'));
-        assert_eq!(app.settings_tab, Tab::Playback);
-        press(&mut app, KeyCode::Down);
-        assert!(!app.settings_on_tab_bar);
         assert_eq!(app.settings_cursor, 0);
-    }
-
-    #[test]
-    fn arrows_on_the_tab_bar_stop_at_the_ends() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Up);
-        press(&mut app, KeyCode::Left);
-        assert_eq!(app.settings_tab, Tab::Display);
-        press(&mut app, KeyCode::Char('6'));
-        press(&mut app, KeyCode::Up);
-        press(&mut app, KeyCode::Right);
-        assert_eq!(app.settings_tab, Tab::Spotify);
-    }
-
-    #[test]
-    fn row_keys_do_nothing_on_the_tab_bar() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        let before = app.tui.show_cover;
-        press(&mut app, KeyCode::Up);
-        press(&mut app, KeyCode::Char(' '));
-        assert_eq!(app.tui.show_cover, before);
         assert_eq!(app.page, Page::Settings);
+        assert_eq!(app.focus, Focus::Library);
+        assert_eq!(app.settings_tab, Tab::Display);
     }
 
     #[test]
-    fn esc_and_help_work_from_the_tab_bar() {
+    fn esc_and_help_work_from_the_sidebar() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::BackTab);
         press(&mut app, KeyCode::Char('?'));
         assert_eq!(app.modal, Modal::Help);
 
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::BackTab);
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.modal, Modal::None);
-    }
-
-    #[test]
-    fn a_footer_click_on_the_tab_hint_switches_tabs() {
-        let dir = tempfile::tempdir().unwrap();
-        let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        app.hits.footer_hints = vec![crate::hit::FooterHit {
-            rect: ratatui::layout::Rect::new(0, 0, 10, 1),
-            key: KeyEvent::new(KeyCode::Tab, KeyModifiers::NONE),
-        }];
-        click(&mut app, 0, 0);
-        assert_eq!(app.settings_tab, Tab::Audio);
+        assert_eq!(app.focus, Focus::Library);
     }
 
     #[test]
     fn a_fade_change_saves_and_reaches_the_player() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('l')); // play 150 -> 200
         assert_eq!(app.fades.play, Duration::from_millis(200));
         let saved = saved(&dir);
@@ -1747,8 +1639,8 @@ pub(crate) mod tests {
             fades,
             ..SettingsValues::default()
         });
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.fades.play, Duration::from_millis(2000), "stops at 2 s");
         press(&mut app, KeyCode::Char('h'));
@@ -1766,8 +1658,8 @@ pub(crate) mod tests {
         std::fs::write(&blocker, "a file").unwrap();
         let mut app = App::with_library(test_player(), None)
             .with_config_file(ConfigFile::new(blocker.join("config.toml")));
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(
             app.fades.play,
@@ -1780,19 +1672,18 @@ pub(crate) mod tests {
     fn the_last_tab_is_kept_for_the_next_opening() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('4'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Library);
         press(&mut app, KeyCode::Esc);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         assert_eq!(app.settings_tab, Tab::Library);
-        assert!(!app.settings_on_tab_bar);
     }
 
     #[test]
     fn the_sections_show_in_the_sidebar() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         let screen = screen_rows(&mut app).join("\n");
         for label in [
             "Display", "Audio", "Playback", "Library", "General", "Spotify",
@@ -1805,10 +1696,10 @@ pub(crate) mod tests {
     fn the_settings_page_has_no_popup_box_across_tabs() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         let _ = screen_rows(&mut app);
         assert_eq!(app.hits.overlay, None);
-        press(&mut app, KeyCode::Char('5'));
+        app.open_section(Tab::General);
         let _ = screen_rows(&mut app);
         assert_eq!(app.hits.overlay, None, "a page draws no popup box");
     }
@@ -1828,7 +1719,7 @@ pub(crate) mod tests {
     fn the_cursor_shows_on_the_rows_only_while_they_have_focus() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         let cursor_bg = theme::selected().bg.expect("the cursor has a background");
         let cursor = screen_buffer(&mut app);
         let cursor_row = |app: &App| {
@@ -1838,7 +1729,7 @@ pub(crate) mod tests {
         let (x, y) = cursor_row(&app);
         assert_eq!(cursor[(x, y)].bg, cursor_bg, "rows have the cursor");
 
-        press(&mut app, KeyCode::Up);
+        press(&mut app, KeyCode::BackTab);
         let on_bar = screen_buffer(&mut app);
         let (x, y) = cursor_row(&app);
         assert_ne!(on_bar[(x, y)].bg, cursor_bg, "rows lost the cursor");
@@ -1848,7 +1739,7 @@ pub(crate) mod tests {
     fn the_settings_page_draws_without_panicking_in_tiny_terminals() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         let state = app.player.state();
         for (width, height) in [(1, 1), (3, 2), (10, 3), (20, 5), (40, 10), (60, 4)] {
             let mut terminal =
@@ -1860,10 +1751,10 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_click_on_a_tab_label_shows_that_tab() {
+    fn a_click_on_a_section_shows_it() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
+        press(&mut app, KeyCode::Char('7'));
         let _ = screen_buffer(&mut app);
         let (rect, _) = app
             .hits
@@ -1874,13 +1765,13 @@ pub(crate) mod tests {
             .expect("Audio is listed under Settings");
         click(&mut app, rect.x + 3, rect.y);
         assert_eq!(app.settings_tab, Tab::Audio);
-        assert!(!app.settings_on_tab_bar, "focus stays on the rows");
+        assert_eq!(app.focus, Focus::Library, "focus moves to the main area");
     }
 
     /// Settings on the Playback tab with the Crossfade prompt open.
     fn open_crossfade_prompt(app: &mut App) {
-        press(app, KeyCode::Char('S'));
-        press(app, KeyCode::Char('3'));
+        press(app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(app, KeyCode::Char('G'));
         press(app, KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
@@ -1899,8 +1790,8 @@ pub(crate) mod tests {
     fn enter_on_a_slider_opens_a_prompt_and_saves_a_typed_value() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('G')); // Crossfade, last row
         press(&mut app, KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
@@ -1921,8 +1812,8 @@ pub(crate) mod tests {
     fn a_bad_value_keeps_the_prompt_open_with_the_range() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('G'));
         press(&mut app, KeyCode::Enter);
         for _ in 0..4 {
@@ -1941,8 +1832,8 @@ pub(crate) mod tests {
     fn paging_keys_leave_the_row_alone_while_a_value_is_typed() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
         app.on_key(KeyEvent::new(KeyCode::Char('d'), KeyModifiers::CONTROL));
@@ -1954,8 +1845,8 @@ pub(crate) mod tests {
     fn esc_closes_the_prompt_without_saving_and_keeps_settings_open() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter); // Fade in, the first row
         assert!(app.settings_prompt.is_some());
         for _ in 0..3 {
@@ -1975,8 +1866,8 @@ pub(crate) mod tests {
     fn keys_type_into_the_prompt_instead_of_switching_tabs() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('2'));
         press(&mut app, KeyCode::Tab);
@@ -2011,8 +1902,8 @@ pub(crate) mod tests {
     fn a_slider_row_draws_a_bar_and_its_value() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('S'));
-        press(&mut app, KeyCode::Char('3'));
+        press(&mut app, KeyCode::Char('7'));
+        app.open_section(Tab::Playback);
         let screen = screen_rows(&mut app);
         let row = screen
             .iter()

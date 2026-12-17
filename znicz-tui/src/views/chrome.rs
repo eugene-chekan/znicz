@@ -243,12 +243,17 @@ pub fn popup(frame: &mut Frame, area: Rect, title: Line<'static>, hints: &str) -
             width: area.width,
             height: 1,
         };
+        let text = edge_text_area(edge);
         frame.render_widget(
             Paragraph::new(Line::from(Span::styled(hints.to_string(), theme::dim()))),
-            edge_text_area(edge),
+            text,
         );
-        // The same blank cell either side of the hints as the frame's own bottom edge.
-        blank_edge_gaps(frame.buffer_mut(), edge);
+        // The same blank cell either side of the hints as the frame's own bottom edge, and
+        // one after the hints when they do not fill the span.
+        let drawn = u16::try_from(hints.chars().count())
+            .unwrap_or(u16::MAX)
+            .min(text.width);
+        blank_edge_gaps(frame.buffer_mut(), edge, drawn);
     }
     inner
 }
@@ -273,15 +278,21 @@ pub fn edge_text_area(edge: Rect) -> Rect {
     }
 }
 
-/// Blanks the cell on each side of a bottom edge's text span. The edge's dashes run
-/// under those cells, so without this the text would sit against a dash, not a space.
-pub fn blank_edge_gaps(buf: &mut Buffer, edge: Rect) {
+/// Blanks the cells that keep an edge's text from sitting against a dash: the cell on each
+/// side of the span, and the cell after `hint_width` drawn columns when that is inside the
+/// span. The edge's dashes run under those cells. The frame's own edge has no hint and
+/// passes 0.
+pub fn blank_edge_gaps(buf: &mut Buffer, edge: Rect, hint_width: u16) {
     let text = edge_text_area(edge);
     if text.width == 0 || edge.height == 0 {
         return;
     }
     buf[(text.x - 1, edge.y)].set_symbol(" ");
     buf[(text.right(), edge.y)].set_symbol(" ");
+    let after = text.x.saturating_add(hint_width);
+    if hint_width > 0 && after < text.right() {
+        buf[(after, edge.y)].set_symbol(" ");
+    }
 }
 
 #[cfg(test)]
@@ -377,6 +388,22 @@ mod tests {
     fn selection_style_is_the_solid_bar_when_focused_and_grey_when_not() {
         assert_eq!(selection_style(true), theme::selected());
         assert_eq!(selection_style(false), theme::selected_idle());
+    }
+
+    #[test]
+    fn a_popup_hint_with_no_right_text_leaves_no_dash_before_the_corner() {
+        let mut terminal = Terminal::new(TestBackend::new(40, 10)).unwrap();
+        terminal
+            .draw(|frame| {
+                popup(frame, Rect::new(0, 0, 30, 6), "Box".into(), "Esc cancel");
+            })
+            .unwrap();
+        let buf = terminal.backend().buffer();
+        let edge = 5;
+        // The hint fills columns 3 to 12; the cell after it is a blank, not one of the edge's dashes.
+        assert_eq!(row_span(buf, 3, edge, 10), "Esc cancel");
+        assert_eq!(symbol(buf, 13, edge), " ", "{:?}", row_text(buf, edge));
+        assert_eq!(symbol(buf, 14, edge), "─", "{:?}", row_text(buf, edge));
     }
 
     #[test]

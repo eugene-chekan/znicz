@@ -15,6 +15,7 @@ use znicz_tui::app::Page;
 use znicz_tui::help_state::HelpState;
 use znicz_tui::keys::Context;
 use znicz_tui::line_edit::LineEdit;
+use znicz_tui::settings::Tab;
 use znicz_tui::{App, Focus, Modal, PlaylistPrompt, RadioPrompt, StationField, views};
 
 /// Sizes worth checking: a default terminal, a wide one, a cramped one, and a
@@ -97,6 +98,22 @@ fn dump(terminal: &Terminal<TestBackend>) -> String {
         out.push('\n');
     }
     out
+}
+
+/// Show a Settings section the way a user does: Shift-Tab to the sidebar, `j`/`k`
+/// to the section, then Tab back to the rows.
+fn show_section(app: &mut App, tab: Tab) {
+    let key = |code| KeyEvent::new(code, KeyModifiers::NONE);
+    app.on_key(key(KeyCode::BackTab));
+    let position = |t: Tab| Tab::ALL.iter().position(|x| *x == t).unwrap();
+    let (from, to) = (position(app.settings_tab), position(tab));
+    for _ in from..to {
+        app.on_key(key(KeyCode::Char('j')));
+    }
+    for _ in to..from {
+        app.on_key(key(KeyCode::Char('k')));
+    }
+    app.on_key(key(KeyCode::Tab));
 }
 
 #[test]
@@ -244,7 +261,7 @@ fn every_view_draws_at_every_size() {
 fn the_settings_page_draws_at_every_size() {
     let mut app = App::with_library(player(), None);
     app.library_status.folders = vec![PathBuf::from("/music/a")];
-    app.on_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('7'), KeyModifiers::NONE));
     // Last row of the Display tab, so the list has to scroll to show the cursor.
     app.on_key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::NONE));
 
@@ -259,7 +276,7 @@ fn the_settings_page_draws_at_every_size() {
     assert!(screen.contains("Symbols used for icons"), "{screen}");
 
     // The General tab's only row, so it is drawn at every size too.
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    show_section(&mut app, Tab::General);
     for &(width, height) in SIZES {
         let screen = draw(&mut app, width, height);
         assert_eq!(screen.lines().count(), height as usize);
@@ -270,10 +287,29 @@ fn the_settings_page_draws_at_every_size() {
 }
 
 #[test]
+fn the_preview_small_window_is_a_page_frame_at_48_by_14() {
+    let mut app = App::with_library(player(), None);
+    app.on_key(KeyEvent::new(KeyCode::Char('2'), KeyModifiers::NONE));
+    let screen = draw(&mut app, 48, 14);
+    let top = screen.lines().next().expect("a top edge");
+    assert!(top.starts_with('╭'), "{top:?}");
+    assert!(top.ends_with('╮'), "{top:?}");
+    assert!(
+        top.contains("Playlists"),
+        "the breadcrumb is in the top edge: {top:?}"
+    );
+    let bottom = screen.lines().last().expect("a bottom edge");
+    assert!(
+        bottom.starts_with('╰') && bottom.ends_with('╯'),
+        "{bottom:?}"
+    );
+}
+
+#[test]
 fn the_slider_rows_and_their_prompt_draw_at_every_size() {
     let mut app = App::with_library(player(), None);
-    app.on_key(KeyEvent::new(KeyCode::Char('S'), KeyModifiers::NONE));
-    app.on_key(KeyEvent::new(KeyCode::Char('3'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('7'), KeyModifiers::NONE));
+    show_section(&mut app, Tab::Playback);
     // The Playback tab: fade bars, then Crossfade's bar and prompt.
     for &(width, height) in SIZES {
         let screen = draw(&mut app, width, height);
@@ -302,9 +338,8 @@ fn the_help_overlay_draws_at_every_size() {
 
     let screen = draw(&mut app, 100, 40);
     assert!(screen.contains("Keys · Library"), "{screen}");
-    assert!(screen.contains("search the library"), "{screen}");
-    assert!(screen.contains("play / pause"), "{screen}");
-    assert!(screen.contains("seek 30s"), "{screen}");
+    assert!(screen.contains("add a music folder"), "{screen}");
+    assert!(screen.contains("Queue"), "the tab row is drawn:\n{screen}");
 }
 
 #[test]
@@ -333,26 +368,40 @@ fn the_help_overlay_shows_the_close_hint_and_the_footer_the_version() {
 }
 
 #[test]
-fn help_opened_from_the_queue_lists_queue_keys_first() {
+fn help_opened_from_the_queue_shows_the_queue_tab() {
     let mut app = App::with_library(player(), None);
     app.help = HelpState::open(Context::Queue);
     app.modal = Modal::Help;
     let screen = draw(&mut app, 100, 40);
     assert!(screen.contains("Keys · Queue"), "{screen}");
-    let queue_row = screen.find("play the selected track").expect("queue keys");
-    let playback_row = screen.find("play / pause").expect("playback keys");
-    assert!(queue_row < playback_row, "queue keys come first:\n{screen}");
+    assert!(screen.contains("remove marked rows"), "{screen}");
+    assert!(
+        !screen.contains("play / pause"),
+        "Playback is on the Everywhere tab, not this one:\n{screen}"
+    );
 }
 
 #[test]
-fn a_help_filter_shows_only_matching_rows() {
+fn a_help_filter_shows_matching_rows_from_every_tab() {
     let mut app = App::with_library(player(), None);
     app.modal = Modal::Help;
-    app.help.query = LineEdit::from_text("station");
+    app.help.query = LineEdit::from_text("playlist");
     let screen = draw(&mut app, 100, 40);
-    assert!(screen.contains("new station"), "{screen}");
+    let shared = screen
+        .lines()
+        .find(|line| line.contains("add to a playlist"))
+        .unwrap_or_else(|| panic!("no shared playlist row:\n{screen}"));
     assert!(
-        screen.contains("/ station"),
+        shared.contains("Everywhere"),
+        "the row names its tab: {shared}"
+    );
+    let own = screen
+        .lines()
+        .find(|line| line.contains("open the playlist's rows"))
+        .unwrap_or_else(|| panic!("no Playlists row:\n{screen}"));
+    assert!(own.contains("Playlists"), "the row names its tab: {own}");
+    assert!(
+        screen.contains("/ playlist"),
         "the kept filter shows:\n{screen}"
     );
     assert!(!screen.contains("play / pause"), "{screen}");
@@ -500,7 +549,7 @@ fn unread_alerts_show_once_the_message_expires() {
     app.toasts.warn("stream dropped");
     app.toasts.expire_live_for_test();
     let screen = draw(&mut app, 90, 24);
-    assert!(screen.contains("▲ 1 unread · M"), "{screen}");
+    assert!(screen.contains("▲ 1 unread · 6"), "{screen}");
 }
 
 #[test]
@@ -745,7 +794,7 @@ fn the_footer_keeps_more_and_drops_low_priority_hints_when_narrow() {
     let wide = draw(&mut app, 120, 24);
     let row = footer(&wide);
     assert!(row.starts_with("Space pause · / search"), "{row}");
-    assert!(row.contains("R radio"), "{row}");
+    assert!(row.contains("6 messages"), "{row}");
     assert!(row.trim_end().ends_with(&version), "{row}");
 
     let narrow = draw(&mut app, 40, 12);
@@ -756,14 +805,15 @@ fn the_footer_keeps_more_and_drops_low_priority_hints_when_narrow() {
 }
 
 #[test]
-fn the_tree_footer_offers_expand_instead_of_pause() {
+fn the_tree_footer_offers_expand_with_l_and_pause_with_space() {
     let mut app = App::with_library(player(), None);
     app.library
         .set_preferred_layout(znicz_tui::LibraryLayout::Tree);
     let screen = draw(&mut app, 100, 24);
     let row = footer(&screen);
-    assert!(row.contains("o expand"), "{row}");
-    assert!(!row.contains("Space pause"), "{row}");
+    assert!(row.contains("l expand"), "{row}");
+    assert!(row.contains("Space pause"), "{row}");
+    assert!(!row.contains("o expand"), "{row}");
 }
 
 #[test]
@@ -775,6 +825,7 @@ fn the_queue_footer_lists_queue_keys() {
     let row = footer(&screen);
     assert!(row.contains("d remove"), "{row}");
     assert!(row.contains("] close"), "{row}");
+    assert!(row.contains("J jump"), "{row}");
 }
 
 #[test]
@@ -883,7 +934,7 @@ fn the_footer_counts_unread_alerts() {
     // side), so the footer needs two more than before to keep this hint.
     let screen = draw(&mut app, 122, 24);
     let row = screen.lines().last().unwrap();
-    assert!(row.contains("M messages (2)"), "{row}");
+    assert!(row.contains("6 messages (2)"), "{row}");
 }
 
 #[test]

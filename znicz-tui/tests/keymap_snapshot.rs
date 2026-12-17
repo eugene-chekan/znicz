@@ -1,17 +1,19 @@
-//! Characterization snapshot of the footer hints and help, per context.
+//! The key table, written down: the footer hints and help tabs per context.
 //!
-//! The fixture was taken before the key table existed. Later steps of the
-//! refactor must keep this dump identical. Regenerate only with
-//! `ZNICZ_WRITE_KEYS_SNAPSHOT=1`, and only from code known to be correct.
+//! The fixture is generated from `keys::TABLE` and reviewed against the key
+//! changes in the plan. Later changes to a key must update it in the same
+//! commit. Regenerate only with `ZNICZ_WRITE_KEYS_SNAPSHOT=1`, and only from
+//! code known to be correct.
 
 use znicz_tui::keys::{
-    Context, context_hints, context_title, filter_sections, help_sections, more_hint,
+    Context, HELP_TABS, context_hints, context_title, filter_help, help_tab_of, more_hint,
+    tab_sections, tab_title,
 };
 
-const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/keys_today.txt");
+const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/keys_table.txt");
 
-/// All 26 contexts, in declaration order.
-const ALL_CONTEXTS: [Context; 26] = [
+/// All 27 contexts, in declaration order.
+const ALL_CONTEXTS: [Context; 27] = [
     Context::Library,
     Context::LibraryTree,
     Context::Search,
@@ -19,7 +21,7 @@ const ALL_CONTEXTS: [Context; 26] = [
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsTabs,
+    Context::Sidebar,
     Context::SettingsPrompt,
     Context::SettingsLogin,
     Context::Stage,
@@ -33,6 +35,7 @@ const ALL_CONTEXTS: [Context; 26] = [
     Context::StationPrompt,
     Context::Help,
     Context::HelpFilter,
+    Context::PageFilter,
     Context::SpotifyBrowse,
     Context::SpotifySearch,
     Context::SpotifyStage,
@@ -62,32 +65,35 @@ fn dump() -> String {
         let more = more_hint(context).map(|h| h.label).unwrap_or("none");
         out.push_str(&format!("more: {more}\n"));
 
-        let sections = help_sections(context);
-        for section in &sections {
-            let dim = if section.dim { " [dim]" } else { "" };
-            out.push_str(&format!("help: {}{dim}\n", section.title));
+        out.push_str(&format!("tab: {}\n", tab_title(help_tab_of(context))));
+        out.push_str(&format!("filter \"o\": {}\n", filter_help("o").len()));
+        out.push_str(&format!("filter \"\": {}\n", filter_help("").len()));
+    }
+
+    for &tab in HELP_TABS {
+        out.push_str(&format!("== tab {}\n", tab_title(tab)));
+        for section in tab_sections(tab) {
+            out.push_str(&format!("help: {}\n", section.title));
             for binding in &section.bindings {
                 out.push_str(&format!("  {} | {}\n", binding.keys, binding.action));
             }
         }
+    }
 
-        let filtered = filter_sections(help_sections(context), "o");
-        let titles: Vec<&str> = filtered.iter().map(|s| s.title).collect();
-        let titles = if titles.is_empty() {
-            "none".to_string()
-        } else {
-            titles.join(", ")
-        };
-        out.push_str(&format!("filter \"o\": {titles}\n"));
-
-        let blank = filter_sections(help_sections(context), "");
-        out.push_str(&format!("filter \"\": {}\n", blank.len()));
+    out.push_str("== filter \"o\"\n");
+    for row in filter_help("o") {
+        out.push_str(&format!(
+            "  {} | {} | {}\n",
+            tab_title(row.tab),
+            row.binding.keys,
+            row.binding.action
+        ));
     }
     out
 }
 
 #[test]
-fn keys_match_the_snapshot_taken_before_the_key_table() {
+fn keys_match_the_key_table_fixture() {
     if std::env::var_os("ZNICZ_WRITE_KEYS_SNAPSHOT").is_some() {
         std::fs::write(FIXTURE, dump()).expect("write fixture");
         return;

@@ -11,6 +11,7 @@ use znicz_library::{AlbumSummary, Track};
 use znicz_tui::app::Page;
 use znicz_tui::hit::{FooterHit, HitMap, ListHit};
 use znicz_tui::views;
+use znicz_tui::views::sidebar::SidebarEntry;
 use znicz_tui::{App, Focus, Modal, PlaylistPrompt};
 
 fn player() -> PlayerHandle {
@@ -308,7 +309,7 @@ fn a_click_inside_help_does_not_close_it() {
 #[test]
 fn a_click_outside_the_devices_overlay_does_not_close_it() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
     app.on_mouse(left_click(0, 0));
     assert_eq!(app.page, Page::Devices);
 }
@@ -395,7 +396,7 @@ fn a_click_on_close_closes_the_queue_drawer() {
 #[test]
 fn a_devices_row_click_moves_the_cursor_without_applying() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
     app.devices = vec![
         znicz_core::AudioDeviceInfo {
             id: "a".into(),
@@ -424,7 +425,7 @@ fn a_devices_row_click_moves_the_cursor_without_applying() {
 #[test]
 fn a_click_outside_devices_does_not_close_the_overlay() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
     app.on_mouse(left_click(0, 0));
     assert_eq!(app.page, Page::Devices);
 }
@@ -587,7 +588,7 @@ fn a_footer_help_hit_opens_help() {
 #[test]
 fn a_footer_esc_hit_closes_devices() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
     app.hits.footer_hints = vec![FooterHit {
         rect: Rect::new(10, 23, 9, 1),
         key: KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
@@ -636,7 +637,7 @@ fn a_footer_add_hit_queues_the_selected_track() {
 #[test]
 fn a_footer_hit_runs_while_an_overlay_is_open() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
     app.hits.footer_hints = vec![FooterHit {
         rect: Rect::new(0, 23, 7, 1),
         key: KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
@@ -699,7 +700,7 @@ fn a_click_selects_a_message_row_and_the_wheel_moves_it() {
     for i in 0..4 {
         app.toasts.info(format!("m{i}"));
     }
-    app.on_key(KeyEvent::new(KeyCode::Char('M'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('6'), KeyModifiers::NONE));
     app.hits.page_list = Some(ListHit {
         inner: Rect::new(11, 3, 58, 8),
         offset: 0,
@@ -714,10 +715,74 @@ fn a_click_selects_a_message_row_and_the_wheel_moves_it() {
 #[test]
 fn the_help_x_returns_to_the_modal_it_replaced() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
     app.on_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
     app.hits.close = Some(Rect::new(68, 4, 1, 1));
     app.on_mouse(left_click(68, 4));
     assert_eq!(app.page, Page::Devices, "Help closes back to the page");
     assert_eq!(app.modal, Modal::None);
+}
+
+#[test]
+fn a_click_on_an_overlay_entry_opens_it_and_leaves_the_overlay() {
+    let mut app = new_app();
+    app.focus = Focus::Sidebar;
+    draw_hits(&mut app, 60, 20);
+    let (rect, _) = app
+        .hits
+        .sidebar
+        .iter()
+        .find(|(_, entry)| *entry == SidebarEntry::Playlists)
+        .copied()
+        .expect("Playlists is drawn in the overlay");
+    app.on_mouse(left_click(rect.x + 1, rect.y));
+    assert_eq!(app.page, Page::Playlists);
+    assert_eq!(
+        app.focus,
+        Focus::Library,
+        "D11: the click gives main the focus"
+    );
+    draw_hits(&mut app, 60, 20);
+    assert!(
+        app.hits.sidebar.is_empty(),
+        "the overlay goes with the focus"
+    );
+}
+
+#[test]
+fn a_click_on_a_blank_overlay_cell_keeps_the_sidebar_focus() {
+    let mut app = new_app();
+    app.focus = Focus::Sidebar;
+    draw_hits(&mut app, 60, 20);
+    let below = app.hits.sidebar.last().expect("entries drawn").0.y + 1;
+    app.on_mouse(left_click(2, below));
+    assert_eq!(app.focus, Focus::Sidebar);
+    assert_eq!(app.modal, Modal::None);
+}
+
+#[test]
+fn a_click_on_a_main_row_moves_focus_out_of_the_overlay() {
+    let mut app = library_app_for_mouse();
+    app.focus = Focus::Sidebar;
+    draw_hits(&mut app, 60, 20);
+    let row = app.hits.library.expect("the library rows are drawn").inner;
+    app.on_mouse(left_click(30, row.y));
+    assert_eq!(app.focus, Focus::Library);
+    draw_hits(&mut app, 60, 20);
+    assert!(app.hits.sidebar.is_empty(), "the overlay is gone");
+}
+
+/// A library app with three tracks, for the mouse tests that need drawn rows.
+fn library_app_for_mouse() -> App {
+    let mut library = znicz_library::Library::open_in_memory().expect("open library");
+    library
+        .upsert_track_for_test(
+            std::path::Path::new("/music/a1.flac"),
+            "So What",
+            Some("Miles".into()),
+            Some("Kind of Blue".into()),
+            None,
+        )
+        .expect("insert track");
+    App::with_library(player(), Some(library))
 }

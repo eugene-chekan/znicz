@@ -58,7 +58,7 @@ Znicz playlists are **M3U / M3U8 files** of local paths and `http://` /
 A UTF-8 BOM is stripped. Missing files are skipped and counted. If nothing
 playable remains (no files and no http(s) lines), the queue is left alone.
 
-**Writing a new playlist** (from the queue: `n` in `P`, MCP `save_playlist`) is
+**Writing a new playlist** (from the queue: `N` on the Playlists page, `2`, or MCP `save_playlist`) is
 UTF-8 with no BOM, written atomically like an edit (a symlink and the file
 mode stay). File rows are one absolute path per line. Stream rows are the URL; if the queue name is not the URL, write `#EXTINF:-1,Name`
 on the line before. Saved files live beside the library database:
@@ -86,12 +86,12 @@ through to its target, and the file keeps its permissions. The playlist view
 shows a missing row as `missing`; Enter and `a` skip it, and `playlist_tracks`
 reports it with `missing: true`.
 
-Play has two actions, from the TUI (`P`), CLI (`znicz playlist …`), and MCP:
+Play has two actions, from the TUI (`2`), CLI (`znicz playlist …`), and MCP:
 
 1. **Clear and play** — replace the queue and start the first track
 2. **Add to queue** — append, do not start or stop playback
 
-Rename, copy, and delete are the same three verbs from the TUI (`P`: `e` / `c` /
+Rename, copy, and delete are the same three verbs from the TUI (`2`: `R` / `c` /
 `d`), the CLI (`znicz playlist rename` / `copy` / `remove`), and MCP
 (`rename_playlist`, `copy_playlist`, `remove_playlist`). Rename moves the file
 in the playlists folder. Copy leaves the original and writes a second file. A
@@ -119,7 +119,7 @@ Optional `cover_search = false` stops artist / title cover lookups for that
 station.
 Playing a station **clears the queue** and starts that stream.
 
-Open the list in the player with `R`. Same list from the CLI and MCP:
+Open the list in the player with `3` (the Radio page). Same list from the CLI and MCP:
 
 ```bash
 znicz station list
@@ -134,7 +134,7 @@ CLI also has `remove`, `rename`, `url`, `art`, and `copy`. MCP tools: `list_stat
 `rename_radio_station`, `set_station_url`, `set_station_art`, `copy_radio_station`, `remove_radio_station`, plus
 resource `znicz://stations`.
 
-The TUI overlay (`R`) uses the same saved-list keys as playlists: `n` new, `e`
+The Radio page (`3`) uses the same saved-list keys as playlists: `N` new, `R`
 edit (name, URL, and art on one form), `c` copy, `d` delete. Radio `a` appends the
 station. Enter / `play_station` still replace the queue.
 

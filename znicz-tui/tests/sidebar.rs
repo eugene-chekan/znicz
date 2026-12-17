@@ -8,7 +8,7 @@ use znicz_core::{AudioConfig, PlayerHandle, Station, spawn_player};
 use znicz_library::ArtistSummary;
 use znicz_tui::app::Page;
 use znicz_tui::views::sidebar::{self, SidebarEntry};
-use znicz_tui::{App, Modal, views};
+use znicz_tui::{App, Focus, Modal, views};
 
 fn player() -> PlayerHandle {
     let (player, _thread) = spawn_player(AudioConfig::default());
@@ -122,6 +122,7 @@ fn a_click_on_playlists_opens_the_playlists_page() {
     click_entry(&mut app, SidebarEntry::Playlists);
     assert_eq!(app.page, Page::Playlists);
     assert_eq!(app.modal, Modal::None);
+    assert_eq!(app.focus, Focus::Library);
 }
 
 #[test]
@@ -182,6 +183,7 @@ fn a_sidebar_click_outside_an_open_popup_opens_its_entry() {
         .copied()
         .expect("the row is still drawn");
     assert_eq!(app.modal, Modal::None, "the click opened {entry:?}");
+    assert_eq!(app.focus, Focus::Library, "the click gives main the focus");
 }
 
 #[test]

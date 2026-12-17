@@ -157,7 +157,7 @@ znicz station art "Example" --clear
 ```
 
 On first run with an empty library the TUI asks for a folder (pre-filled with
-your music folder) and scans it. `F` adds another folder and `U` rescans every
+your music folder) and scans it. `F` adds another folder and `Ctrl-r` rescans every
 remembered folder. `znicz scan` and the MCP `scan_library` tool go through the
 same `znicz player` process, which is the only writer of the index and
 remembers each folder you scan. Missing folders are skipped on a rescan and
@@ -171,12 +171,12 @@ The index is a SQLite file, by default `~/.local/share/znicz/library.db`
 The library is the home screen. At 120 columns and wider, the queue sits in a
 panel on the right with the now-playing cover and text; narrower, it is a side
 drawer (`]`). A sidebar on the left (from 70 columns) opens Playlists, Radio,
-Devices, Messages and Settings with the mouse. Devices is a page (`,`), `S` opens Settings, `P` opens saved playlists, and `R` opens radio stations.
-Those two pages share a keymap: `n` new, `e` edit, `c` copy, `d` delete.
-In Playlists, `o` opens a playlist's rows, where `d` deletes a row, `Alt-↑` / `Alt-↓` moves it,
-Enter plays from it and `a` queues it.
-While they are open, `n` and `e` are not next/repeat; close with Esc to get
-the global keys back.
+Devices, Messages and Settings with the mouse. The digits `1`–`7` open the same entries from the keyboard:
+`2` opens saved playlists, `3` opens radio stations, `5` opens Devices and `7` opens Settings.
+Playlists and Radio share a keymap: `N` new, `R` rename or edit, `c` copy, `d` delete.
+In Playlists, `l` opens a playlist's rows, where `d` deletes a row, `Alt-↑` / `Alt-↓` moves it,
+Enter plays from it and `a` queues it. `n` and `e` are next track and repeat everywhere.
+Below 70 columns a focused sidebar (`Shift-Tab`) slides over the page.
 `v` (or `i`) switches between two views. **Browse** is the library with the queue and
 the now-playing information; **Stage** is full-screen now playing: cover, title, artist, album, seek bar, volume,
 repeat and shuffle, and a Signal panel with the full file → device path, including the device sample
@@ -198,43 +198,41 @@ An artist's albums run oldest first, albums without a year last. Search results 
 The volume bar starts with a marker (`◢`, `×` when muted); `icons = "emoji"` or `"nerd"` swaps in
 🔈 🔉 🔊 / 🔇 or Nerd Font glyphs (`"nerd"` needs a [Nerd Font](#nerd-font-icons) in the terminal).
 
-Press `?` in the player for the keymap: the keys for where you are come first,
-and `/` filters by key or action. The overlay footer shows the running version.
-The essentials:
+Press `?` in the player for the keymap. It opens on the tab of the area you are in;
+`Tab` and `h` / `l` switch tabs, and `/` filters every tab by key or action.
+The overlay footer shows the running version. The essentials:
 
 | Key | Action |
 |-----|--------|
-| Space | Play / pause |
-| s | Stop |
+| Space | Play / pause (also in Settings) |
+| s | Stop (Spotify mode refuses it: Space pauses) |
 | n | Next track |
 | p | Previous track |
-| P | Playlists |
-| R | Radio |
+| 1–7 | Library, Playlists, Radio, Spotify, Devices, Messages, Settings |
 | → ← | Seek ±5s (Shift-→ / Shift-← for ±30s) |
 | + / - | Volume in 1 % steps; `m` mutes (fades out and in over half a second) |
 | e / z | Repeat (off, all, one) / shuffle |
-| r | Reload the list in front |
+| Ctrl-r | Reload the list in front (rescan the library or devices, re-read stations or playlists) |
 | j k, g G, Ctrl-d Ctrl-u | Move in the list |
 | h l | Left / right: column, level, back / into (never plays) |
-| Enter | Open / expand browse, or play a track |
-| a / A | Add the selection / everything listed to the queue |
+| l / h | Open or expand a row, go back or collapse a tree node |
+| Enter | Play the highlighted row: the queue becomes the list it belongs to, starting at that row |
+| a / A | Add the selection / everything listed to the queue (in an open playlist, `A` adds every row) |
 | d / C | Remove from the queue / clear it |
 | x / Shift-↑ / Shift-↓ / X | Mark rows (library, queue, playlist view); `a`, `L` and `d` act on the marks; X or Esc drops them |
 | L | Add the selection to a saved playlist, or to a new one (`+ New playlist…`) |
-| / | Search the library |
-| Space / o | Expand or collapse a tree node |
+| / | Search the library; filter the rows of a page (Enter keeps the filter, Esc clears it) |
 | ] | Open / close the queue |
 | F | Add a music folder to the library (scan it) |
-| U | Rescan the remembered folders |
-| M | Messages: recent history; unread warnings and errors are counted |
-| J | Jump the library to the playing track |
-| Tab | Next column when three-column browse is active; library ↔ queue while the queue is open (only `]` opens it; in the wide layout `]` focuses the panel's queue) |
-| Shift-Tab | Previous column (or queue focus when the drawer is open) |
-| Alt-↑ / Alt-↓ | Move the highlighted queue row up / down (queue focused) |
+| N / R / c / d | New / rename or edit / copy / delete, in Playlists and Radio |
+| 6 | Messages: recent history; unread warnings and errors are counted |
+| J | Jump the library, the queue or an open playlist to the playing track |
+| Tab / Shift-Tab | Move between the sidebar, the main area and the queue (in the wide layout, the queue is the panel) |
+| Alt-↑ / Alt-↓ | Move the highlighted queue row or playlist row up / down |
 | Alt-← / Alt-→ | Pan a long title |
 | v / i | Stage: full-screen now playing (cover, details, signal path); again to return to Browse |
-| , | Devices |
-| S | Settings, in sections: display, audio, playback (fades and crossfade), library (music folders), general (update check); saved to `config.toml` |
+| 5 | Devices |
+| 7 | Settings, in sections listed under it in the sidebar: display, audio, playback (fades and crossfade), library (music folders), general (update check), Spotify; saved to `config.toml` |
 | ? / q | Help / quit TUI (`s` stops playback) |
 
 Some terminals do not send Alt-arrows (for example macOS Terminal until you
@@ -253,7 +251,7 @@ misbehaves. That log is not `session.toml` (the saved queue).
 ## Configuration
 
 Znicz writes this file with the defaults below on first start, unless a file is already there.
-Edit it by hand or in the TUI (`S`, Settings). Settings writes the same file in place and keeps your comments.
+Edit it by hand or in the TUI (`7`, Settings). Settings writes the same file in place and keeps your comments.
 
 | Platform | Path |
 |----------|------|
@@ -264,7 +262,7 @@ Edit it by hand or in the TUI (`S`, Settings). Settings writes the same file in 
 Default file (`znicz/src/default-config.toml`):
 
 ```toml
-# Znicz settings. Edit here or in the TUI (S).
+# Znicz settings. Edit here or in the TUI (7).
 # Reference: https://github.com/eugene-chekan/znicz#configuration
 
 [audio]
@@ -367,7 +365,7 @@ use one, or the glyphs show as boxes or `?`.
 4. **Check it.** In bash or zsh, `printf '\U000F057E\n'`. In PowerShell,
    `[char]::ConvertFromUtf32(0xF057E)`. U+F057E is the volume-high glyph (󰕾). A speaker means
    the font works; boxes or `?` mean it does not.
-5. **Turn it on.** Open Settings (`S`), set Icons to `nerd`, or write `icons = "nerd"` under `[tui]`.
+5. **Turn it on.** Open Settings (`7`), set Icons to `nerd`, or write `icons = "nerd"` under `[tui]`.
 
 ## MCP (Cursor)
 

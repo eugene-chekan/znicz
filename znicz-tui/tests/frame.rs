@@ -350,13 +350,13 @@ fn a_long_title_in_the_panel_is_cut_at_the_panel_edge() {
 }
 
 #[test]
-fn tab_away_from_the_panel_queue_in_wide_reconciles_queue_open() {
+fn tab_away_from_the_panel_queue_in_wide_goes_to_the_sidebar() {
     let mut app = library_app();
     draw(&mut app, 120, 40);
     press(&mut app, crossterm::event::KeyCode::Char(']'));
     press(&mut app, crossterm::event::KeyCode::Tab);
     let buf = draw(&mut app, 120, 40);
-    assert_eq!(app.focus, Focus::Library);
+    assert_eq!(app.focus, Focus::Sidebar);
     assert!(!app.queue_open);
     assert!(
         column_of(&buf, 1, "Artists").is_some_and(|x| (20..80).contains(&x)),
@@ -365,7 +365,7 @@ fn tab_away_from_the_panel_queue_in_wide_reconciles_queue_open() {
 }
 
 #[test]
-fn tab_in_wide_leaves_the_library_alone_until_the_queue_is_open() {
+fn tab_in_wide_moves_focus_to_the_panel_queue() {
     let mut app = library_app();
     app.tui.library_layout = znicz_tui::LibraryLayout::Tree;
     draw(&mut app, 120, 40);
@@ -373,20 +373,23 @@ fn tab_in_wide_leaves_the_library_alone_until_the_queue_is_open() {
     draw(&mut app, 120, 40);
     assert_eq!(
         app.focus,
-        Focus::Library,
-        "Tab does not reach the closed queue"
+        Focus::Queue,
+        "Tab from main reaches the panel's queue"
     );
-    assert!(!app.queue_open);
+    assert!(app.queue_open);
 
-    press(&mut app, crossterm::event::KeyCode::Char(']'));
-    assert_eq!(app.focus, Focus::Queue);
+    press(&mut app, crossterm::event::KeyCode::Tab);
+    draw(&mut app, 120, 40);
+    assert_eq!(app.focus, Focus::Sidebar);
+    assert!(
+        !app.queue_open,
+        "leaving the panel's queue closes it in wide"
+    );
+
     press(&mut app, crossterm::event::KeyCode::Tab);
     draw(&mut app, 120, 40);
     assert_eq!(app.focus, Focus::Library);
-    assert!(
-        !app.queue_open,
-        "Tab away from the panel queue clears queue_open"
-    );
+    assert!(!app.queue_open);
 }
 
 #[test]
@@ -704,7 +707,6 @@ fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
         (Modal::Help, "Keys"),
         (Modal::DefaultDevice, "Default output device"),
         (Modal::Update, "Update"),
-        (Modal::SpotifyDevices, "Spotify Connect"),
     ];
     for (modal, title) in modals {
         let mut app = library_app();
@@ -717,6 +719,7 @@ fn every_popup_draws_inside_the_main_area_with_its_title_in_the_top_edge() {
                 stage: false,
                 queue_open: app.queue_open,
                 cover_rows: 0,
+                sidebar_overlay: false,
             },
         )
         .main;
@@ -813,7 +816,7 @@ fn the_panel_cover_stays_drawn_beside_a_page() {
         full,
         "the cover is drawn before a page"
     );
-    press(&mut app, crossterm::event::KeyCode::Char('R'));
+    press(&mut app, crossterm::event::KeyCode::Char('3'));
     let buf = draw_state(&mut app, &state, 120, 40);
     assert_eq!(app.page, znicz_tui::app::Page::Radio);
     assert_eq!(
