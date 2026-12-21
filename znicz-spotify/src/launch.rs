@@ -6,6 +6,9 @@
 //! and `-p` to pair: Soloist waits for a Spotify app on the same network to
 //! pick it, stores the login in the data folder, and exits 0.
 //!
+//! Soloist takes the key only as `-k`, so other local users can see it in the
+//! process list while it runs. The log and the data folder are owner-only.
+//!
 //! Exit code 10 means the build expired (Spotify builds last 90 days).
 //!
 //! The service talks to a [`Launcher`] so its tests can stand in a fake Soloist.
@@ -17,7 +20,7 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 use crate::error::{Result, SpotifyError};
-use crate::paths::{Paths, ensure_dir};
+use crate::paths::{Paths, ensure_dir, ensure_private_dir};
 
 /// Soloist's exit code for an expired build.
 const EXPIRED_CODE: i32 = 10;
@@ -66,11 +69,12 @@ pub(crate) struct Soloist;
 impl Soloist {
     fn command(request: &LaunchRequest) -> Result<Command> {
         let paths = &request.paths;
-        ensure_dir(&paths.data_dir())?;
+        // The data folder holds the Spotify login once paired.
+        ensure_private_dir(&paths.data_dir())?;
         ensure_dir(&paths.cache_dir())?;
         ensure_dir(&paths.cache_root)?;
         let log_path = paths.log_file();
-        let log = fs::File::create(&log_path)
+        let log = open_private(&log_path)
             .map_err(|e| SpotifyError::io(log_path.display().to_string(), e))?;
         let log_err = log
             .try_clone()
@@ -123,6 +127,23 @@ impl Launcher for Soloist {
         let host = fs::read_to_string(request.paths.addr_file()).unwrap_or_default();
         ws_addr_from(&port, &host)
     }
+}
+
+/// Create or truncate `path`, readable only by its owner where the system
+/// allows. An existing file keeps its mode on open, so it is tightened too.
+fn open_private(path: &std::path::Path) -> std::io::Result<fs::File> {
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        options.mode(0o600);
+        let file = options.open(path)?;
+        file.set_permissions(fs::Permissions::from_mode(0o600))?;
+        Ok(file)
+    }
+    #[cfg(not(unix))]
+    options.open(path)
 }
 
 /// The address from the contents of `ws.port` and `ws.addr`. `ws.addr` may
@@ -288,6 +309,27 @@ mod tests {
         }
         let log = fs::read_to_string(request.paths.log_file()).unwrap();
         assert!(log.contains("-w\n127.0.0.1:0"), "{log}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_log_and_the_data_folder_are_owner_only() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let binary = script(dir.path(), "exit 3");
+        let request = request(dir.path(), binary);
+        // A log and a data folder left open by an older version are tightened.
+        ensure_dir(&request.paths.cache_root).unwrap();
+        fs::write(request.paths.log_file(), "old\n").unwrap();
+        fs::set_permissions(request.paths.log_file(), fs::Permissions::from_mode(0o644)).unwrap();
+        ensure_dir(&request.paths.data_dir()).unwrap();
+        fs::set_permissions(request.paths.data_dir(), fs::Permissions::from_mode(0o755)).unwrap();
+
+        let mut run = Soloist.run(&request).expect("spawn");
+        wait_exit(run.as_mut());
+        let mode = |path: PathBuf| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(request.paths.log_file()), 0o600);
+        assert_eq!(mode(request.paths.data_dir()), 0o700);
     }
 
     #[cfg(unix)]

@@ -69,16 +69,23 @@ The shared types (`SpotifyOp`, `SpotifyReply`, `SpotifyState`, `SpotifyStatus`,
 | What | Where (Linux; macOS and Windows use their data and cache folders) |
 | --- | --- |
 | Znicz's copy of the binary | `~/.local/share/znicz/soloist/bin/soloist` |
-| The pairing (this computer's Soloist login) | `~/.local/share/znicz/soloist/data/` |
+| The pairing (this computer's Soloist login) | `~/.local/share/znicz/soloist/data/` (owner-only) |
 | The API key | `~/.local/share/znicz/soloist/api_key` (owner-only), or `$SOLOIST_API_KEY` |
 | Soloist's cache | `~/.cache/znicz/soloist/` |
-| Soloist's log | `~/.cache/znicz/soloist.log` |
+| Soloist's log | `~/.cache/znicz/soloist.log` (owner-only) |
 
 `[spotify] soloist_path` points at a Soloist binary of your own. Otherwise Znicz
 uses its own copy, then `soloist` on `PATH`. `ZNICZ_SOLOIST_HOME` moves the data
 part and `ZNICZ_SOLOIST_CACHE` the cache part (for tests and odd setups).
 
 The key is not kept in `config.toml`.
+
+Soloist takes its key only as a command-line flag (`-k`); it reads no
+environment variable or key file for it. So while Soloist runs, other user
+accounts on the same computer can see the key in the process list (`ps`,
+`/proc/<pid>/cmdline`). On a computer you share, mount `/proc` with
+`hidepid=2` (Linux) to hide other users' processes, or use a key you can
+regenerate on the developer dashboard.
 
 ## Configuration
 
