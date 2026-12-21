@@ -179,7 +179,7 @@ mod tests {
         assert!(
             spotify
                 .description
-                .starts_with("Control Spotify from znicz: log in"),
+                .starts_with("Spotify in znicz: Znicz runs Spotify Soloist"),
             "the description is read without its YAML quotes: {}",
             spotify.description
         );

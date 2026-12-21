@@ -5,7 +5,6 @@
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::style::Style;
-use znicz_core::SpotifyLogin;
 
 use crate::app::{App, Focus, Page};
 use crate::settings::Tab;
@@ -16,7 +15,6 @@ use crate::views::chrome;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SidebarEntry {
     Library,
-    Spotify,
     Playlists,
     Radio,
     Devices,
@@ -27,7 +25,7 @@ pub enum SidebarEntry {
 }
 
 /// The entries in display order, each with its label and its count when one is known.
-/// The divider row between Spotify and Devices is not an entry.
+/// The divider row between Radio and Devices is not an entry.
 pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)> {
     let tracks = app.library.track_total();
     let alerts = app
@@ -50,7 +48,6 @@ pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)>
             "Radio".into(),
             Some(app.stations.len().to_string()),
         ),
-        (SidebarEntry::Spotify, "Spotify".into(), None),
         (SidebarEntry::Devices, "Devices".into(), None),
         (SidebarEntry::Messages, "Messages".into(), alerts),
         (SidebarEntry::Settings, "Settings".into(), None),
@@ -65,17 +62,9 @@ pub fn sidebar_entries(app: &App) -> Vec<(SidebarEntry, String, Option<String>)>
     entries
 }
 
-/// The entry that shows as the current place: Spotify in Spotify mode (Devices while the
-/// Connect devices page shows in it), otherwise the entry of the open page (Library when
+/// The entry that shows as the current place: the entry of the open page (Library when
 /// no page is open).
 pub(crate) fn current_entry(app: &App) -> SidebarEntry {
-    if app.in_spotify_mode() {
-        return if app.spotify_devices_page() {
-            SidebarEntry::Devices
-        } else {
-            SidebarEntry::Spotify
-        };
-    }
     match app.page {
         Page::Library => SidebarEntry::Library,
         Page::Playlists => SidebarEntry::Playlists,
@@ -88,28 +77,21 @@ pub(crate) fn current_entry(app: &App) -> SidebarEntry {
 
 /// The highlight of a row: the cursor's row gets the solid bar while the sidebar has
 /// focus. The current entry, and the Settings section that is shown, get the idle bar.
-fn row_style(app: &App, entry: SidebarEntry, current: SidebarEntry, dim: bool) -> Style {
+fn row_style(app: &App, entry: SidebarEntry, current: SidebarEntry) -> Style {
     if app.focus == Focus::Sidebar && entry == app.sidebar_cursor {
         return chrome::selection_style(true);
     }
     match entry {
         SidebarEntry::Section(tab) if tab == app.settings_tab => chrome::selection_style(false),
         _ if entry == current => chrome::selection_style(false),
-        _ if dim => theme::dim(),
         _ => Style::default(),
     }
-}
-
-/// Spotify without a login has nothing to play, so its row is dim.
-pub(crate) fn spotify_logged_in(app: &App) -> bool {
-    app.spotify_state.login == SpotifyLogin::LoggedIn
 }
 
 /// Draws the entries into `area`, one row each, with a blank row above Library and a
 /// divider above Devices. Each drawn row is recorded in `app.hits.sidebar`.
 pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
     let current = current_entry(app);
-    let logged_in = spotify_logged_in(app);
     let mut y = area.y.saturating_add(1);
     for (entry, label, count) in sidebar_entries(app) {
         if entry == SidebarEntry::Devices {
@@ -141,8 +123,7 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App) {
             height: 1,
         };
         let selected = entry == current;
-        let dim = entry == SidebarEntry::Spotify && !logged_in;
-        let style = row_style(app, entry, current, dim);
+        let style = row_style(app, entry, current);
         // A section is indented two columns more than the entries above it.
         let indent = if matches!(entry, SidebarEntry::Section(_)) {
             2
@@ -176,102 +157,18 @@ mod tests {
         App::with_library(player, None)
     }
 
-    fn logged_in(app: &mut App) {
-        app.spotify_state.login = SpotifyLogin::LoggedIn;
-    }
-
-    #[test]
-    fn the_current_entry_is_library_unless_spotify_mode_is_on() {
-        let mut app = app();
-        assert_eq!(current_entry(&app), SidebarEntry::Library);
-        logged_in(&mut app);
-        app.toggle_spotify_mode();
-        assert_eq!(current_entry(&app), SidebarEntry::Spotify);
-    }
-
-    #[test]
-    fn the_sidebar_highlights_spotify_while_the_mode_is_on() {
-        let mut app = app();
-        logged_in(&mut app);
-        app.toggle_spotify_mode();
-        let mut terminal =
-            ratatui::Terminal::new(ratatui::backend::TestBackend::new(80, 24)).unwrap();
-        let state = app.player.state();
-        terminal
-            .draw(|frame| crate::views::render(frame, &mut app, &state))
-            .unwrap();
-        let bg_of = |entry: SidebarEntry| {
-            let (row, _) = app
-                .hits
-                .sidebar
-                .iter()
-                .find(|(_, e)| *e == entry)
-                .expect("the entry is drawn");
-            terminal.backend().buffer()[(row.x + 1, row.y)].bg
-        };
-        let idle = theme::selected_idle()
-            .bg
-            .expect("the highlight has a background");
-        assert_eq!(Some(bg_of(SidebarEntry::Spotify)), Some(idle));
-        assert_ne!(bg_of(SidebarEntry::Library), idle);
-    }
-
     #[test]
     fn the_six_sections_are_listed_under_settings_while_settings_is_the_page() {
         let mut app = app();
-        assert_eq!(sidebar_entries(&app).len(), 7);
+        assert_eq!(sidebar_entries(&app).len(), 6);
         app.page = crate::app::Page::Settings;
         let sections: Vec<SidebarEntry> = sidebar_entries(&app)
             .into_iter()
             .map(|(entry, _, _)| entry)
-            .skip(7)
+            .skip(6)
             .collect();
         let expected: Vec<SidebarEntry> = Tab::ALL.into_iter().map(SidebarEntry::Section).collect();
         assert_eq!(sections, expected);
-    }
-
-    #[test]
-    fn the_sections_are_not_listed_while_spotify_mode_is_on() {
-        let mut app = app();
-        logged_in(&mut app);
-        app.toggle_spotify_mode();
-        app.page = crate::app::Page::Settings;
-        assert!(app.in_spotify_mode());
-        let listed = sidebar_entries(&app)
-            .iter()
-            .any(|(entry, _, _)| matches!(entry, SidebarEntry::Section(_)));
-        assert!(!listed);
-    }
-
-    #[test]
-    fn a_spotify_click_in_the_mode_keeps_the_mode_and_shows_the_browser() {
-        let mut app = app();
-        logged_in(&mut app);
-        app.open_sidebar_entry(SidebarEntry::Spotify);
-        assert!(app.in_spotify_mode());
-        app.open_sidebar_entry(SidebarEntry::Devices);
-        assert_eq!(app.shown_page(), crate::app::Page::Devices);
-        app.open_sidebar_entry(SidebarEntry::Spotify);
-        assert!(app.in_spotify_mode(), "the mode is kept (D35)");
-        assert_eq!(app.shown_page(), crate::app::Page::Library);
-    }
-
-    #[test]
-    fn a_spotify_click_without_a_login_opens_settings_on_the_spotify_tab() {
-        let mut app = app();
-        app.open_sidebar_entry(SidebarEntry::Spotify);
-        assert_eq!(app.page, crate::app::Page::Settings);
-        assert_eq!(app.settings_tab, Tab::Spotify);
-        assert!(!app.in_spotify_mode());
-    }
-
-    #[test]
-    fn a_library_click_leaves_spotify_mode() {
-        let mut app = app();
-        logged_in(&mut app);
-        app.open_sidebar_entry(SidebarEntry::Spotify);
-        app.open_sidebar_entry(SidebarEntry::Library);
-        assert!(!app.in_spotify_mode());
     }
 
     /// Help opened from the Settings page: the stack is the page, then Help.
@@ -405,7 +302,7 @@ mod tests {
     fn a_section_click_drops_an_open_value_prompt() {
         let mut app = app();
         // Playback's Crossfade is the slider: Audio's rows are a chooser and a switch.
-        press(&mut app, crossterm::event::KeyCode::Char('7'));
+        press(&mut app, crossterm::event::KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, crossterm::event::KeyCode::Char('G'));
         press(&mut app, crossterm::event::KeyCode::Enter);
@@ -439,44 +336,13 @@ mod tests {
     #[test]
     fn opening_settings_from_the_sidebar_shows_the_section_last_used() {
         let mut app = app();
-        press(&mut app, crossterm::event::KeyCode::Char('7'));
+        press(&mut app, crossterm::event::KeyCode::Char('6'));
         app.open_section(Tab::Audio);
         press(&mut app, crossterm::event::KeyCode::Char('2'));
         draw_app(&mut app);
         click_entry(&mut app, SidebarEntry::Settings);
         assert_eq!(app.page, Page::Settings);
         assert_eq!(app.settings_tab, Tab::Audio);
-    }
-
-    #[test]
-    fn a_page_click_in_spotify_mode_leaves_spotify_mode() {
-        let mut app = app();
-        logged_in(&mut app);
-        draw_app(&mut app);
-        click_entry(&mut app, SidebarEntry::Spotify);
-        assert!(app.in_spotify_mode());
-        draw_app(&mut app);
-        click_entry(&mut app, SidebarEntry::Radio);
-        assert!(!app.in_spotify_mode());
-        assert_eq!(app.page, Page::Radio);
-    }
-
-    #[test]
-    fn leaving_spotify_mode_returns_the_highlight_to_the_page_that_was_open() {
-        let mut app = app();
-        logged_in(&mut app);
-        app.open_page(Page::Radio);
-        draw_app(&mut app);
-        click_entry(&mut app, SidebarEntry::Spotify);
-        assert_eq!(app.page, Page::Radio, "the click keeps the page");
-        let terminal = draw_app(&mut app);
-        assert!(highlighted(&app, &terminal, SidebarEntry::Spotify));
-        assert!(!highlighted(&app, &terminal, SidebarEntry::Radio));
-        app.toggle_spotify_mode();
-        assert!(!app.in_spotify_mode());
-        assert_eq!(app.page, Page::Radio);
-        let terminal = draw_app(&mut app);
-        assert!(highlighted(&app, &terminal, SidebarEntry::Radio));
     }
 
     #[test]

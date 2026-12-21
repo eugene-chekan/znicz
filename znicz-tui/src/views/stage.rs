@@ -57,10 +57,10 @@ pub fn render(frame: &mut Frame, area: Rect, app: &mut App, model: &StageModel) 
 /// The Stage's model for the app's settings and the player's state.
 pub(crate) fn model_for(app: &App, state: &PlayerState) -> StageModel {
     let shown = app.shown_tui();
-    if app.in_spotify_mode() {
+    if app.spotify_in_front() {
         let mut model = StageModel::from_spotify(
             &app.spotify_state,
-            crate::spotify_mode::now_unix_ms(),
+            crate::app::now_unix_ms(),
             app.spotify_mute_restore.is_some(),
         );
         if shown.cover_protocol == CoverProtocol::Off {
@@ -983,12 +983,12 @@ pub(crate) mod tests {
         assert_eq!(stage_rows(&state, 100, 24, false), GOLDEN_NOTHING_PLAYING);
     }
 
-    /// Draws the Stage in Spotify mode. Covers are off, so nothing is fetched.
+    /// Draws the Stage with Spotify in front. Covers are off, so nothing is fetched.
     fn spotify_stage_rows(state: znicz_core::SpotifyState, width: u16, height: u16) -> Vec<String> {
         let mut app = crate::app::test_app();
         app.tui.show_cover = false;
         app.tui.cover_protocol = CoverProtocol::Off;
-        app.spotify_mode = true;
+        app.spotify_front = true;
         app.spotify_state = state;
         let mut terminal =
             ratatui::Terminal::new(ratatui::backend::TestBackend::new(width, height)).unwrap();
@@ -1017,37 +1017,23 @@ pub(crate) mod tests {
 
     /// A paused track, so the rows do not depend on the clock.
     fn paused_spotify() -> znicz_core::SpotifyState {
-        use znicz_core::{
-            SpotifyDevice, SpotifyLogin, SpotifyPlayback, SpotifyRepeat, SpotifyTrack,
-        };
+        use znicz_core::{SpotifyPlayback, SpotifyStatus, SpotifyTrack};
         znicz_core::SpotifyState {
-            login: SpotifyLogin::LoggedIn,
+            status: SpotifyStatus::Ready,
+            device_name: "Kitchen".into(),
             playback: Some(SpotifyPlayback {
                 item: Some(SpotifyTrack {
                     uri: "spotify:track:1".into(),
                     title: "So What".into(),
                     artists: vec!["Miles Davis".into()],
                     album: "Kind of Blue".into(),
-                    album_uri: "spotify:album:1".into(),
-                    year: Some(1959),
-                    track_number: Some(1),
                     duration_ms: 562_000,
                     image_url: None,
                 }),
-                unsupported: false,
                 is_playing: false,
                 progress_ms: 83_000,
                 read_at_ms: 0,
-                repeat: SpotifyRepeat::Off,
-                shuffle: false,
-                device: Some(SpotifyDevice {
-                    id: "d1".into(),
-                    name: "Kitchen".into(),
-                    kind: "Speaker".into(),
-                    is_active: true,
-                    volume_percent: Some(60),
-                }),
-                context_uri: None,
+                volume_percent: Some(60),
             }),
             ..Default::default()
         }
@@ -1058,16 +1044,16 @@ pub(crate) mod tests {
         "                                                                                                    ",
         "          So What                                                                                   ",
         "          Miles Davis                                                                               ",
-        "          Kind of Blue · 1959 · track 1                                                             ",
+        "          Kind of Blue                                                                              ",
         "                                                                                                    ",
         "          ❚❚━━━━━━━━━─────────────────────────────────────────────────── 1:23 / 9:22                ",
         "          ◢ ██████▁▁▁▁  60%                                                                         ",
         "                                                                                                    ",
         "          Signal                                                                                    ",
         "            source  spotify                                                                         ",
-        "            device  Kitchen (Speaker)                                                               ",
-        "            path    Spotify Connect                                                                 ",
-        "                    decoded and played by the Spotify app on that device; Znicz does not …          ",
+        "            device  Kitchen                                                                         ",
+        "            path    Spotify Soloist                                                                 ",
+        "                    decoded and played by Spotify Soloist on this computer; Znicz does no…          ",
         "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",
@@ -1084,16 +1070,16 @@ pub(crate) mod tests {
         "                                                ",
         " So What                                        ",
         " Miles Davis                                    ",
-        " Kind of Blue · 1959 · track 1                  ",
+        " Kind of Blue                                   ",
         "                                                ",
         " ❚❚━━━━╾─────────────────────────── 1:23 / 9:22 ",
         " ◢ ██████▁▁▁▁  60%                              ",
         "                                                ",
         " Signal                                         ",
         "   source  spotify                              ",
-        "   device  Kitchen (Speaker)                    ",
-        "   path    Spotify Connect                      ",
-        "           decoded and played by the Spotify a… ",
+        "   device  Kitchen                              ",
+        "   path    Spotify Soloist                      ",
+        "           decoded and played by Spotify Soloi… ",
         "                                                ",
         "                                                ",
         "                                                ",
@@ -1110,7 +1096,7 @@ pub(crate) mod tests {
         "                                                                                                    ",
         "          Nothing playing on Spotify                                                                ",
         "                                                                                                    ",
-        "          / search · O znicz                                                                        ",
+        "          play from a Spotify app                                                                   ",
         "                                                                                                    ",
         "                                                                                                    ",
         "                                                                                                    ",

@@ -1,4 +1,4 @@
-# Znicz settings. Edit here or in the TUI (7).
+# Znicz settings. Edit here or in the TUI (6).
 # Reference: https://github.com/eugene-chekan/znicz#configuration
 
 [audio]
@@ -37,13 +37,12 @@ icons = "unicode"          # unicode | emoji | nerd (needs a Nerd Font: see READ
 search = true              # look radio covers up by artist / title (Deezer, iTunes, MusicBrainz)
 
 [spotify]
-# Control the Spotify app from Znicz. Needs your own Spotify developer app: register
-# a free one at https://developer.spotify.com/dashboard, add the redirect URI below,
-# then set client_id. Playback control needs a Premium account. Log in: znicz spotify login.
-# client_id = "0123456789abcdef0123456789abcdef"  # the app's client ID (32 hex characters)
-# redirect_port = 8898       # login listener on 127.0.0.1; redirect URI http://127.0.0.1:8898/callback
-# device = "Kitchen speaker" # preferred Spotify device, used when none is active; unset = none
-# open_browser = "auto"      # auto | always | never: open the login page in a browser
+# Znicz runs Spotify Soloist, Spotify's own player, as a device you pick in any Spotify
+# app. It needs a Soloist API key from your own developer account
+# (https://developer.spotify.com/dashboard, Soloist API Key page) and Premium.
+# Set it up in Settings → Spotify, or: znicz spotify key, then znicz spotify install.
+# device_name = "Znicz"      # how Znicz shows up in Spotify's device list
+# soloist_path = ""          # a Soloist binary of your own; unset = Znicz's copy, then PATH
 
 [updates]
 check = true               # ask GitHub for a new release once a day

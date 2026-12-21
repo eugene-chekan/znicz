@@ -186,7 +186,7 @@ fn the_tab_row_at_48_columns_keeps_the_current_tab_drawn() {
 
 #[test]
 fn every_context_opens_on_a_tab_that_exists() {
-    for context in [Context::Sidebar, Context::Prompt, Context::SpotifyDevices] {
+    for context in [Context::Sidebar, Context::Prompt, Context::Devices] {
         assert!(
             !tab_sections(help_tab_of(context)).is_empty(),
             "{context:?}"

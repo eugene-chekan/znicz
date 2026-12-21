@@ -1,192 +1,150 @@
 == Library
 title: Library
-hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
+hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 5 messages | Char('5') | KeyModifiers(0x0)
 more: ? more
 tab: Library
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == LibraryTree
 title: Library
-hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); l expand | Char('l') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 6 messages | Char('6') | KeyModifiers(0x0)
+hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); l expand | Char('l') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); F add folder | Char('F') | KeyModifiers(0x0); 5 messages | Char('5') | KeyModifiers(0x0)
 more: ? more
 tab: Library
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Search
 title: Library
 hints: Enter search | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: none
 tab: Library
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == FolderPrompt
 title: none
 hints: Tab complete | Tab | KeyModifiers(0x0); Enter scan | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: none
 tab: Library
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Queue
 title: Queue
 hints: Enter play | Enter | KeyModifiers(0x0); d remove | Char('d') | KeyModifiers(0x0); J jump | Char('J') | KeyModifiers(0x0); C clear | Char('C') | KeyModifiers(0x0); ] close | Char(']') | KeyModifiers(0x0)
 more: ? more
 tab: Queue
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Devices
 title: Devices
 hints: Enter select | Enter | KeyModifiers(0x0); Ctrl-r rescan | Char('r') | KeyModifiers(CONTROL); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 tab: Devices
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Settings
 title: Settings
 hints: Enter change | Enter | KeyModifiers(0x0); h/l choose | Char('h') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 tab: Settings
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Sidebar
 title: none
 hints: Enter open | Enter | KeyModifiers(0x0); j/k move | Char('j') | KeyModifiers(0x0); Esc back | Esc | KeyModifiers(0x0)
 more: ? more
 tab: Everywhere
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == SettingsPrompt
 title: Settings
 hints: Enter save | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: none
 tab: Settings
-filter "o": 48
-filter "": 63
-== SettingsLogin
-title: Settings
-hints: c copy URL | Char('c') | KeyModifiers(0x0); Enter paste | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
-more: ? more
-tab: Settings
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Stage
 title: Stage
 hints: Space pause | Char(' ') | KeyModifiers(0x0); n next | Char('n') | KeyModifiers(0x0); v browse | Char('v') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0)
 more: ? more
 tab: Stage
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Playlists
 title: Playlists
 hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); N new | Char('N') | KeyModifiers(0x0); R edit | Char('R') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 tab: Playlists
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == PlaylistView
 title: Playlist view
 hints: Enter play | Enter | KeyModifiers(0x0); J jump | Char('J') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Alt-↑↓ move | Down | KeyModifiers(ALT); Esc back | Esc | KeyModifiers(0x0)
 more: ? more
 tab: Playlists
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == PlaylistPicker
 title: none
 hints: Enter add | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: none
 tab: Playlists
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Radio
 title: Radio
 hints: Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); N new | Char('N') | KeyModifiers(0x0); R edit | Char('R') | KeyModifiers(0x0); d delete | Char('d') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 tab: Radio
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Messages
 title: Messages
 hints: C clear | Char('C') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: ? more
 tab: Messages
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Update
 title: none
 hints: Esc close | Esc | KeyModifiers(0x0)
 more: none
 tab: Everywhere
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Prompt
 title: none
 hints: Enter save | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
 more: none
 tab: Everywhere
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == StationPrompt
 title: none
 hints: Enter save | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0); Tab next field | Tab | KeyModifiers(0x0)
 more: none
 tab: Everywhere
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == Help
 title: Help
 hints: / filter | Char('/') | KeyModifiers(0x0); Esc close | Esc | KeyModifiers(0x0)
 more: none
 tab: Everywhere
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == HelpFilter
 title: none
 hints: Enter keep | Enter | KeyModifiers(0x0); Esc clear | Esc | KeyModifiers(0x0)
 more: none
 tab: Everywhere
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == PageFilter
 title: none
 hints: Enter keep | Enter | KeyModifiers(0x0); Esc clear | Esc | KeyModifiers(0x0)
 more: none
 tab: Everywhere
-filter "o": 48
-filter "": 63
-== SpotifyBrowse
-title: Spotify
-hints: Space pause | Char(' ') | KeyModifiers(0x0); / search | Char('/') | KeyModifiers(0x0); Enter play | Enter | KeyModifiers(0x0); a add | Char('a') | KeyModifiers(0x0); ] queue | Char(']') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
-more: ? more
-tab: Spotify
-filter "o": 48
-filter "": 63
-== SpotifySearch
-title: Spotify
-hints: Enter search | Enter | KeyModifiers(0x0); Esc cancel | Esc | KeyModifiers(0x0)
-more: none
-tab: Spotify
-filter "o": 48
-filter "": 63
-== SpotifyStage
-title: Spotify
-hints: Space pause | Char(' ') | KeyModifiers(0x0); n next | Char('n') | KeyModifiers(0x0); v browse | Char('v') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
-more: ? more
-tab: Spotify
-filter "o": 48
-filter "": 63
-== SpotifyQueue
-title: Spotify
-hints: ] close | Char(']') | KeyModifiers(0x0); O znicz | Char('O') | KeyModifiers(0x0)
-more: ? more
-tab: Spotify
-filter "o": 48
-filter "": 63
-== SpotifyDevices
-title: Spotify
-hints: Enter select | Enter | KeyModifiers(0x0); Esc back | Esc | KeyModifiers(0x0)
-more: ? more
-tab: Devices
-filter "o": 48
-filter "": 63
+filter "o": 38
+filter "": 53
 == tab Everywhere
 help: Navigation
   PgDn / PgUp | page down / up
@@ -200,7 +158,7 @@ help: Navigation
 help: Switching
   Tab | next area: sidebar, main, queue
   Shift-Tab | previous area
-  1–7 | go to a sidebar entry
+  1–6 | go to a sidebar entry
 help: Shared
   / | search or filter the list
   Enter | play the highlighted row
@@ -246,15 +204,6 @@ help: Queue
 help: Playlists
   l | open the playlist's rows
 == tab Radio
-== tab Spotify
-help: Spotify
-  l | open the highlighted item
-  h / Esc | back one browser level
-  / | search Spotify
-  a | add the track to Spotify's queue
-  s | stop: refused, Space pauses
-  A / L / F / J | not in Spotify mode: a toast
-  O | leave Spotify mode
 == tab Devices
 help: Devices
   Enter | use this output device
@@ -265,9 +214,6 @@ help: Settings
   Enter on a slider | type a value
   h / l | choose
   d | remove folder
-  Login: c | copy the login URL
-  Login: Enter | paste the redirect address
-  Login: Esc | cancel the login
 == tab Stage
 help: Stage
   Esc | back to browse
@@ -280,7 +226,7 @@ help: Stage
   Everywhere | Ctrl-d / Ctrl-u | half page down / up
   Everywhere | g / G | first / last row
   Everywhere | Shift-Tab | previous area
-  Everywhere | 1–7 | go to a sidebar entry
+  Everywhere | 1–6 | go to a sidebar entry
   Everywhere | / | search or filter the list
   Everywhere | Enter | play the highlighted row
   Everywhere | a | add to the queue
@@ -305,18 +251,8 @@ help: Stage
   Library | F | add a music folder
   Queue | d / Del | remove marked rows, or the selected
   Playlists | l | open the playlist's rows
-  Spotify | l | open the highlighted item
-  Spotify | h / Esc | back one browser level
-  Spotify | / | search Spotify
-  Spotify | a | add the track to Spotify's queue
-  Spotify | s | stop: refused, Space pauses
-  Spotify | A / L / F / J | not in Spotify mode: a toast
-  Spotify | O | leave Spotify mode
   Devices | Enter | use this output device
   Settings | Enter on a slider | type a value
   Settings | h / l | choose
   Settings | d | remove folder
-  Settings | Login: c | copy the login URL
-  Settings | Login: Enter | paste the redirect address
-  Settings | Login: Esc | cancel the login
   Stage | Esc | back to browse

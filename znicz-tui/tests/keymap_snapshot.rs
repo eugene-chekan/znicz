@@ -12,8 +12,8 @@ use znicz_tui::keys::{
 
 const FIXTURE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/keys_table.txt");
 
-/// All 27 contexts, in declaration order.
-const ALL_CONTEXTS: [Context; 27] = [
+/// All 21 contexts, in declaration order.
+const ALL_CONTEXTS: [Context; 21] = [
     Context::Library,
     Context::LibraryTree,
     Context::Search,
@@ -23,7 +23,6 @@ const ALL_CONTEXTS: [Context; 27] = [
     Context::Settings,
     Context::Sidebar,
     Context::SettingsPrompt,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -36,11 +35,6 @@ const ALL_CONTEXTS: [Context; 27] = [
     Context::Help,
     Context::HelpFilter,
     Context::PageFilter,
-    Context::SpotifyBrowse,
-    Context::SpotifySearch,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
 
 fn dump() -> String {

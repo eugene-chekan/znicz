@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.26.0 - 2026-12-21
+
+Spotify is now a connection through **Spotify Soloist**, Spotify's own headless
+Spotify Connect player, in place of the Web API integration.
+
+- The player runs Soloist as a child process. This computer shows up as a device
+  (default name `Znicz`) in every Spotify app; pick it there, and Spotify plays
+  through Znicz's machine.
+- Znicz downloads Soloist on demand from Spotify (Linux x86_64, arm64 and arm32,
+  Apple Silicon Macs, Windows x86_64). Builds stop working after 90 days;
+  installing again fetches the latest one.
+- You set your own Soloist API key (`spak_…`) from your Spotify developer
+  account. It is kept in an owner-only file, never in `config.toml`. Pairing
+  needs Premium.
+- Now Playing (the bar, the wide panel and Stage) shows the Spotify track,
+  cover, position and volume while Spotify is in front. Then `Space`, `n` / `p`,
+  the seek arrows, `+` / `-` and `m` act on Spotify; every other key keeps its
+  meaning.
+- Settings → Spotify has four rows: Soloist (install or update), API key (typed
+  as dots), Device name and Status (pair, or pair again after a question).
+- `znicz spotify` is `status`, `install`, `key` (from stdin, `--clear` to
+  remove) and `pair`.
+- MCP keeps `spotify_status` and the `znicz://spotify/now-playing` resource.
+  Every other Spotify tool is gone.
+- The pause rule stays: Spotify starting pauses Znicz, and Znicz starting pauses
+  Spotify.
+- Removed: the Spotify login, browse and search, Spotify mode (`O`), the Spotify
+  sidebar entry, the Connect devices page and the Spotify queue. The digits are
+  now `1` Library, `2` Playlists, `3` Radio, `4` Devices, `5` Messages and `6`
+  Settings.
+- The old `[spotify]` keys (`client_id`, `redirect_port`, `device`,
+  `open_browser`) are ignored with a warning, and `spotify_token.json` is no
+  longer read. The new keys are `device_name` and `soloist_path`.
+
 ## 0.25.0 - 2026-12-17
 
 - The digits open the sidebar's entries from any area: `1` Library, `2` Playlists,

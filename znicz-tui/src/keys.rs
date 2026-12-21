@@ -30,8 +30,6 @@ pub enum Context {
     Sidebar,
     /// Settings with a slider's typed value open: keys type, Enter saves.
     SettingsPrompt,
-    /// Settings with the Spotify login panel open: `c`, Enter and Esc are the panel's.
-    SettingsLogin,
     Stage,
     Playlists,
     /// The rows of one saved playlist, open on the Playlists page (`l`).
@@ -48,16 +46,6 @@ pub enum Context {
     HelpFilter,
     /// A page's `/` filter prompt, taking keys: text, Enter keeps, Esc clears.
     PageFilter,
-    /// Spotify mode, the browser column.
-    SpotifyBrowse,
-    /// Spotify mode, the search prompt.
-    SpotifySearch,
-    /// Spotify mode, the Stage.
-    SpotifyStage,
-    /// Spotify mode, the queue drawer.
-    SpotifyQueue,
-    /// Spotify mode, the Connect device list.
-    SpotifyDevices,
 }
 
 /// One clickable footer hint: what it says and the key a click sends.
@@ -69,8 +57,8 @@ pub struct Hint {
 
 /// Opens the Messages list; the footer appends the unread count.
 pub const MESSAGES_OPEN: Hint = Hint {
-    label: "6 messages",
-    key: KeyEvent::new(KeyCode::Char('6'), KeyModifiers::NONE),
+    label: "5 messages",
+    key: KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE),
 };
 
 /// Drawn at the right end of the footer in every context where `?` opens help.
@@ -112,7 +100,7 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         Context::FolderPrompt => None,
         Context::Queue => Some("Queue"),
         Context::Devices => Some("Devices"),
-        Context::Settings | Context::SettingsPrompt | Context::SettingsLogin => Some("Settings"),
+        Context::Settings | Context::SettingsPrompt => Some("Settings"),
         Context::Sidebar => None,
         Context::Stage => Some("Stage"),
         Context::Playlists => Some("Playlists"),
@@ -120,11 +108,6 @@ pub fn context_title(context: Context) -> Option<&'static str> {
         Context::Radio => Some("Radio"),
         Context::Messages => Some("Messages"),
         Context::Help => Some("Help"),
-        Context::SpotifyBrowse
-        | Context::SpotifySearch
-        | Context::SpotifyStage
-        | Context::SpotifyQueue
-        | Context::SpotifyDevices => Some("Spotify"),
         Context::Update
         | Context::Prompt
         | Context::StationPrompt
@@ -143,7 +126,6 @@ pub enum HelpTab {
     Queue,
     Playlists,
     Radio,
-    Spotify,
     Devices,
     Messages,
     Settings,
@@ -157,7 +139,6 @@ pub const HELP_TABS: &[HelpTab] = &[
     HelpTab::Queue,
     HelpTab::Playlists,
     HelpTab::Radio,
-    HelpTab::Spotify,
     HelpTab::Devices,
     HelpTab::Messages,
     HelpTab::Settings,
@@ -165,8 +146,7 @@ pub const HELP_TABS: &[HelpTab] = &[
 ];
 
 /// The tab `?` opens on. The sidebar, Help itself and the text prompts have no
-/// tab of their own, so they open on Everywhere. The Connect devices page is
-/// the Devices tab.
+/// tab of their own, so they open on Everywhere.
 pub fn help_tab_of(context: Context) -> HelpTab {
     match context {
         Context::Library | Context::LibraryTree | Context::Search | Context::FolderPrompt => {
@@ -175,14 +155,10 @@ pub fn help_tab_of(context: Context) -> HelpTab {
         Context::Queue => HelpTab::Queue,
         Context::Playlists | Context::PlaylistView | Context::PlaylistPicker => HelpTab::Playlists,
         Context::Radio => HelpTab::Radio,
-        Context::Devices | Context::SpotifyDevices => HelpTab::Devices,
+        Context::Devices => HelpTab::Devices,
         Context::Messages => HelpTab::Messages,
-        Context::Settings | Context::SettingsPrompt | Context::SettingsLogin => HelpTab::Settings,
+        Context::Settings | Context::SettingsPrompt => HelpTab::Settings,
         Context::Stage => HelpTab::Stage,
-        Context::SpotifyBrowse
-        | Context::SpotifySearch
-        | Context::SpotifyStage
-        | Context::SpotifyQueue => HelpTab::Spotify,
         Context::Sidebar
         | Context::Update
         | Context::Prompt
@@ -201,7 +177,6 @@ pub fn tab_title(tab: HelpTab) -> &'static str {
         HelpTab::Queue => "Queue",
         HelpTab::Playlists => "Playlists",
         HelpTab::Radio => "Radio",
-        HelpTab::Spotify => "Spotify",
         HelpTab::Devices => "Devices",
         HelpTab::Messages => "Messages",
         HelpTab::Settings => "Settings",
@@ -234,7 +209,6 @@ pub fn tab_sections(tab: HelpTab) -> Vec<Section> {
             section("Playlists", Group::Area("Playlists")),
             section("Playlist view", Group::Area("Playlist view")),
         ],
-        HelpTab::Spotify => vec![section("Spotify", Group::Area("Spotify"))],
         other => {
             let title = tab_title(other);
             vec![section(title, Group::Area(title))]
@@ -330,7 +304,7 @@ mod tests {
         }
     }
 
-    const ALL_CONTEXTS: [Context; 27] = [
+    const ALL_CONTEXTS: [Context; 21] = [
         Context::Library,
         Context::LibraryTree,
         Context::Search,
@@ -340,7 +314,6 @@ mod tests {
         Context::Settings,
         Context::Sidebar,
         Context::SettingsPrompt,
-        Context::SettingsLogin,
         Context::Stage,
         Context::Playlists,
         Context::PlaylistView,
@@ -353,11 +326,6 @@ mod tests {
         Context::Help,
         Context::HelpFilter,
         Context::PageFilter,
-        Context::SpotifyBrowse,
-        Context::SpotifySearch,
-        Context::SpotifyStage,
-        Context::SpotifyQueue,
-        Context::SpotifyDevices,
     ];
 
     /// Columns a hint row needs: labels plus ` · ` between them.
@@ -391,8 +359,7 @@ mod tests {
                 | Context::Help
                 | Context::HelpFilter
                 | Context::PageFilter
-                | Context::PlaylistPicker
-                | Context::SpotifySearch => {
+                | Context::PlaylistPicker => {
                     assert_eq!(more_hint(context), None, "{context:?}")
                 }
                 _ => assert_eq!(more_hint(context), Some(MORE), "{context:?}"),
@@ -415,7 +382,7 @@ mod tests {
                 "a add",
                 "] queue",
                 "F add folder",
-                "6 messages"
+                "5 messages"
             ]
         );
     }
@@ -489,7 +456,7 @@ mod tests {
             ["Navigation", "Switching", "Shared", "Playback"]
         );
         assert_eq!(HELP_TABS[0], HelpTab::Everywhere);
-        assert_eq!(HELP_TABS.len(), 10);
+        assert_eq!(HELP_TABS.len(), 9);
     }
 
     #[test]
@@ -579,7 +546,7 @@ mod tests {
                     documented.iter().any(|b| {
                         b.keys.split(" / ").any(|k| k == token)
                             // The digit row documents each digit that a hint sends.
-                            || (digit && b.keys == "1–7")
+                            || (digit && b.keys == "1–6")
                     }),
                     "{context:?}: hint {:?} has no binding on its tabs",
                     hint.label
@@ -598,7 +565,7 @@ mod tests {
         assert!(
             everywhere()
                 .iter()
-                .any(|b| b.keys == "1–7" && b.action.contains("sidebar entry"))
+                .any(|b| b.keys == "1–6" && b.action.contains("sidebar entry"))
         );
         assert!(has("p", "previous"));
         assert!(has("e", "repeat"));
@@ -622,55 +589,5 @@ mod tests {
                 .iter()
                 .any(|b| b.keys == "Tab" && b.action.contains("next area"))
         );
-    }
-
-    #[test]
-    fn spotify_table_lists_the_mode_keys() {
-        // Keys every Spotify context shares with Everywhere (Enter, Ctrl-r, /, a) are
-        // listed once, on Everywhere; the Spotify tab lists the rest.
-        let mode_keys = [
-            "O",
-            "v",
-            "i",
-            "Esc",
-            "h",
-            "l",
-            "Enter",
-            "Ctrl-r",
-            "/",
-            "a",
-            "]",
-            "Space",
-            "n",
-            "p",
-            "←",
-            "→",
-            "Shift-←",
-            "Shift-→",
-            "+",
-            "-",
-            "m",
-            "e",
-            "z",
-            "s",
-            "A",
-            "L",
-            "F",
-            "J",
-            "PgDn",
-            "PgUp",
-        ];
-        let documented: Vec<String> = tab_sections(HelpTab::Spotify)
-            .into_iter()
-            .chain(tab_sections(HelpTab::Everywhere))
-            .flat_map(|s| s.bindings)
-            .flat_map(|b| b.keys.split(" / ").map(str::to_owned).collect::<Vec<_>>())
-            .collect();
-        for key in mode_keys {
-            assert!(
-                documented.iter().any(|k| k == key),
-                "no Spotify help for {key:?}"
-            );
-        }
     }
 }

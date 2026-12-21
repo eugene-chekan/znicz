@@ -121,7 +121,7 @@ fn esc_on_the_sidebar_returns_focus_to_the_main_area() {
 #[test]
 fn settings_sections_are_moved_to_by_the_sidebar_not_by_digits() {
     let mut app = new_app();
-    press_char(&mut app, '7'); // opens Settings
+    press_char(&mut app, '6'); // opens Settings
     press(&mut app, KeyCode::BackTab); // the cursor starts on the shown section
     assert_eq!(app.settings_tab, Tab::Display);
     for _ in 0..3 {
@@ -135,7 +135,7 @@ fn settings_sections_are_moved_to_by_the_sidebar_not_by_digits() {
 #[test]
 fn digits_do_not_switch_settings_sections_any_more() {
     let mut app = new_app();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     press_char(&mut app, '3');
     assert_eq!(
         app.page,
@@ -148,23 +148,11 @@ fn digits_do_not_switch_settings_sections_any_more() {
 #[test]
 fn up_on_the_first_settings_row_does_nothing() {
     let mut app = new_app();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     press(&mut app, KeyCode::Up);
     assert_eq!(app.page, Page::Settings);
     assert_eq!(app.focus, Focus::Library);
     assert_eq!(app.settings_tab, Tab::Display);
-}
-
-#[test]
-fn spotify_is_not_entered_by_the_cursor_only() {
-    // The cursor can rest on Spotify; Enter, `l` or `4` are what enter the mode.
-    let mut app = new_app();
-    press(&mut app, KeyCode::BackTab);
-    for _ in 0..3 {
-        press_char(&mut app, 'j'); // Playlists, Radio, then Spotify
-    }
-    assert_eq!(app.page, Page::Radio, "landing on Spotify opens nothing");
-    assert_eq!(app.focus, Focus::Sidebar);
 }
 
 #[test]
@@ -188,7 +176,7 @@ fn g_and_capital_g_move_the_sidebar_cursor_to_the_ends() {
 #[test]
 fn page_keys_on_the_sidebar_leave_the_settings_cursor_alone() {
     let mut app = new_app();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     press(&mut app, KeyCode::Down);
     press(&mut app, KeyCode::Down);
     assert_eq!(app.settings_cursor, 2);
@@ -276,13 +264,13 @@ fn tab_does_not_cycle_library_columns() {
 
 #[test]
 fn digits_open_their_sidebar_entries() {
-    // 1 Library, 2 Playlists, 3 Radio, 5 Devices, 6 Messages, 7 Settings
+    // 1 Library, 2 Playlists, 3 Radio, 4 Devices, 5 Messages, 6 Settings
     for (digit, page) in [
         ('2', Page::Playlists),
         ('3', Page::Radio),
-        ('5', Page::Devices),
-        ('6', Page::Messages),
-        ('7', Page::Settings),
+        ('4', Page::Devices),
+        ('5', Page::Messages),
+        ('6', Page::Settings),
         ('1', Page::Library),
     ] {
         let mut app = new_app();
@@ -307,18 +295,18 @@ fn a_digit_for_the_open_page_keeps_it_open() {
 #[test]
 fn seven_opens_settings_on_the_section_last_used() {
     let mut app = new_app();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     press(&mut app, KeyCode::BackTab); // the sidebar cursor starts on the shown section
     for _ in 0..3 {
         press_char(&mut app, 'j');
     }
     press(&mut app, KeyCode::Tab); // into the rows
-    press_char(&mut app, '7'); // Settings is open: nothing changes
+    press_char(&mut app, '6'); // Settings is open: nothing changes
     assert_eq!(app.settings_tab, Tab::Library);
     assert_eq!(app.page, Page::Settings);
     press(&mut app, KeyCode::Esc); // Esc on a page returns to the Library
     assert_eq!(app.page, Page::Library);
-    press_char(&mut app, '7'); // closed: it reopens on the last section
+    press_char(&mut app, '6'); // closed: it reopens on the last section
     assert_eq!(app.settings_tab, Tab::Library);
     assert_eq!(app.page, Page::Settings);
 }
@@ -338,7 +326,7 @@ fn a_focused_sidebar_below_70_columns_is_an_overlay_over_main() {
     let mut app = app_drawn_at(60, 20);
     press(&mut app, KeyCode::BackTab);
     let buf = redraw(&mut app, 60, 20);
-    assert_eq!(app.hits.sidebar.len(), 7, "the overlay draws its entries");
+    assert_eq!(app.hits.sidebar.len(), 6, "the overlay draws its entries");
     assert!(
         app.hits.sidebar.iter().all(|(rect, _)| rect.right() <= 20),
         "the overlay is SIDEBAR_WIDTH wide"
@@ -361,7 +349,7 @@ fn the_overlay_goes_when_focus_leaves_the_sidebar() {
     let mut app = app_drawn_at(60, 20);
     press(&mut app, KeyCode::BackTab);
     redraw(&mut app, 60, 20);
-    assert_eq!(app.hits.sidebar.len(), 7);
+    assert_eq!(app.hits.sidebar.len(), 6);
     press(&mut app, KeyCode::Esc);
     redraw(&mut app, 60, 20);
     assert_eq!(app.focus, Focus::Library);
@@ -378,7 +366,7 @@ fn resizing_below_70_with_the_sidebar_focused_keeps_the_focus() {
     assert_eq!(app.focus, Focus::Sidebar);
     redraw(&mut app, 60, 20);
     assert_eq!(app.focus, Focus::Sidebar);
-    assert_eq!(app.hits.sidebar.len(), 7, "the overlay shows at 60 columns");
+    assert_eq!(app.hits.sidebar.len(), 6, "the overlay shows at 60 columns");
 }
 
 #[test]
@@ -396,7 +384,7 @@ fn at_48_by_14_a_focused_sidebar_overlays_main_inside_the_frame() {
     press(&mut app, KeyCode::BackTab);
     let buf = redraw(&mut app, 48, 14);
     assert_eq!(app.focus, Focus::Sidebar);
-    assert_eq!(app.hits.sidebar.len(), 7, "the overlay is drawn");
+    assert_eq!(app.hits.sidebar.len(), 6, "the overlay is drawn");
     assert!(
         app.hits
             .sidebar
@@ -472,7 +460,7 @@ fn at_80_columns_the_drawer_sits_beside_the_sidebar_column() {
     app.queue_open = true;
     app.focus = Focus::Sidebar;
     redraw(&mut app, 80, 24);
-    assert_eq!(app.hits.sidebar.len(), 7);
+    assert_eq!(app.hits.sidebar.len(), 6);
     let main = app.hits.library_pane.expect("main is drawn");
     assert!(
         main.x >= 20,
@@ -534,7 +522,7 @@ fn esc_from_the_sidebar_closes_a_sheet_drawer_at_80x24() {
 #[test]
 fn a_section_clicked_in_the_overlay_sidebar_closes_a_sheet_drawer_below_70_columns() {
     let mut app = new_app();
-    press_char(&mut app, '7'); // Settings, so its sections are sidebar entries
+    press_char(&mut app, '6'); // Settings, so its sections are sidebar entries
     redraw(&mut app, 60, 20);
     press_char(&mut app, ']');
     press(&mut app, KeyCode::BackTab);

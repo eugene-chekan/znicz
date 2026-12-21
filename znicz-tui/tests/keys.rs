@@ -159,13 +159,13 @@ fn backtab_moves_focus_to_the_sidebar_from_the_main_area() {
 
 #[test]
 fn digits_open_their_sidebar_entries() {
-    // 1 Library, 2 Playlists, 3 Radio, 5 Devices, 6 Messages, 7 Settings
+    // 1 Library, 2 Playlists, 3 Radio, 4 Devices, 5 Messages, 6 Settings
     for (digit, page) in [
         ('2', Page::Playlists),
         ('3', Page::Radio),
-        ('5', Page::Devices),
-        ('6', Page::Messages),
-        ('7', Page::Settings),
+        ('4', Page::Devices),
+        ('5', Page::Messages),
+        ('6', Page::Settings),
         ('1', Page::Library),
     ] {
         let mut app = new_app();
@@ -180,11 +180,11 @@ fn digits_open_their_sidebar_entries() {
 }
 
 #[test]
-fn five_opens_the_devices_page_and_esc_returns_to_the_library() {
+fn four_opens_the_devices_page_and_esc_returns_to_the_library() {
     let mut app = new_app();
     assert_eq!(app.modal, Modal::None);
 
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     assert_eq!(app.page, Page::Devices);
 
     press(&mut app, KeyCode::Esc);
@@ -237,7 +237,7 @@ fn esc_closes_search_then_devices_then_the_drawer() {
     assert!(!app.library.is_typing());
 
     // Devices page: 5 then Esc
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     assert_eq!(app.page, Page::Devices);
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
@@ -1358,7 +1358,7 @@ fn space_pauses_instead_of_expanding_the_hidden_tree_under_a_modal() {
     app.tui.library_layout = znicz_tui::LibraryLayout::Tree;
     press_char(&mut app, 'k');
     assert_eq!(app.library.tree_rows().len(), 2, "two artists, collapsed");
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     assert_eq!(app.page, Page::Devices);
     press_char(&mut app, ' ');
     assert_eq!(
@@ -1381,9 +1381,9 @@ fn ctrl_c_quits_while_typing_a_help_filter() {
 #[test]
 fn six_opens_the_messages_page_and_esc_closes_it() {
     let mut app = new_app();
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     assert_eq!(app.page, Page::Messages);
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     assert_eq!(app.page, Page::Messages, "a digit never closes its page");
     press(&mut app, KeyCode::Esc);
     assert_eq!(app.modal, Modal::None);
@@ -1395,7 +1395,7 @@ fn opening_messages_marks_alerts_read() {
     let mut app = new_app();
     app.toasts.warn("stream dropped");
     assert!(app.toasts.unread_alerts().is_some());
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     assert_eq!(app.toasts.unread_alerts(), None);
 }
 
@@ -1404,7 +1404,7 @@ fn capital_c_clears_the_message_history() {
     let mut app = new_app();
     app.toasts.info("one");
     app.toasts.info("two");
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     press_char(&mut app, 'C');
     assert_eq!(app.toasts.history_len(), 0);
     assert_eq!(app.page, Page::Messages);
@@ -1416,7 +1416,7 @@ fn j_and_k_move_through_messages() {
     for i in 0..3 {
         app.toasts.info(format!("m{i}"));
     }
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     press_char(&mut app, 'j');
     press_char(&mut app, 'j');
     assert_eq!(app.message_cursor.selected(3), Some(2));
@@ -1425,7 +1425,7 @@ fn j_and_k_move_through_messages() {
 #[test]
 fn library_and_queue_keys_stay_out_of_the_messages_list() {
     let mut app = app_with_library_rows();
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     // `/` filters the Messages page now (Task 8), so it is not among the keys here.
     for c in ['a', 'J'] {
         press_char(&mut app, c);
@@ -1440,7 +1440,7 @@ fn library_and_queue_keys_stay_out_of_the_messages_list() {
 fn alt_arrow_pans_a_message_and_moving_resets_it() {
     let mut app = new_app();
     app.toasts.info("a very long message");
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     app.on_key(KeyEvent::new(KeyCode::Right, KeyModifiers::ALT));
     assert_eq!(app.message_h_offset, 1);
     press_char(&mut app, 'j');
@@ -1450,7 +1450,7 @@ fn alt_arrow_pans_a_message_and_moving_resets_it() {
 #[test]
 fn closing_help_returns_to_the_modal_it_replaced() {
     let mut app = new_app();
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     press_char(&mut app, '?');
     assert_eq!(app.modal, Modal::Help);
     press(&mut app, KeyCode::Esc);
@@ -1501,9 +1501,9 @@ fn jumping_to_a_file_outside_the_library_says_so() {
 #[test]
 fn another_modal_replacing_messages_ends_the_viewing() {
     let mut app = new_app();
-    press_char(&mut app, '6');
-    assert_eq!(app.page, Page::Messages);
     press_char(&mut app, '5');
+    assert_eq!(app.page, Page::Messages);
+    press_char(&mut app, '4');
     assert_eq!(app.page, Page::Devices);
 
     app.toasts.error("x");
@@ -1512,7 +1512,7 @@ fn another_modal_replacing_messages_ends_the_viewing() {
 
 #[test]
 fn tab_and_bracket_work_behind_a_page() {
-    for page_key in ['6', '2', '3', '5'] {
+    for page_key in ['5', '2', '3', '4'] {
         let mut app = new_app();
         press_char(&mut app, page_key);
         let page = app.page;

@@ -19,7 +19,6 @@ use znicz_core::{
     saved_path, skipped_notice, write_path,
 };
 use znicz_library::{Library, Track};
-use znicz_spotify::browser::OpenBrowser;
 
 use crate::config_file::{ConfigFile, ConfigProblem};
 use crate::cover::CoverCache;
@@ -49,15 +48,13 @@ mod playlist_picker;
 mod playlist_view;
 mod settings_ui;
 mod sidebar_keys;
-mod spotify_browse_ui;
-mod spotify_mode;
-mod spotify_ui;
-use crate::spotify_browse::SpotifyBrowser;
+mod spotify;
 use crate::spotify_worker::{SpotifyAsk, SpotifyWorker};
 use crate::update::{Release, Updates};
 use crate::views;
 pub use pages::Page;
-pub(crate) use spotify_ui::{LoginPanel, SpotifyConfirm, SpotifyPaste};
+pub(crate) use spotify::SpotifyConfirm;
+pub(crate) use spotify::now_unix_ms;
 
 /// GitHub Windows runners expose WASAPI, but enumerating devices from tests
 /// crashes the process. Production (no `CI`) still lists devices at start.
@@ -189,9 +186,6 @@ pub enum Focus {
     /// The sidebar's entries, moved with `j`/`k`.
     Sidebar,
 }
-
-/// An action that takes a string from the app: the clipboard writer or the browser opener.
-pub(crate) type TextAction = Box<dyn Fn(&str) -> std::io::Result<()> + Send>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Modal {
@@ -409,8 +403,6 @@ pub struct App {
     pub config_file: Option<ConfigFile>,
     /// Why the config file was not used (it is broken or unreadable), reported at start.
     pub config_problem: Option<ConfigProblem>,
-    /// The notice that a broken config file now parses was shown this run.
-    pub(crate) config_fixed_told: bool,
     /// The Settings tab shown. Its rows are rebuilt when the page opens (folders come from the library status).
     pub settings_tab: Tab,
     pub(crate) settings_rows: Vec<Row>,
@@ -446,67 +438,26 @@ pub struct App {
     folder_prompt_from_settings: bool,
     /// `[spotify]` as the TUI has it. The player's copy is sent with `Configure`.
     pub(crate) spotify: SpotifyConfig,
-    /// `[spotify] open_browser`; the TUI reads it, the player does not.
-    pub(crate) open_browser: OpenBrowser,
     /// The status host: the main connection, which answers at once.
     pub(crate) spotify_main: Option<Arc<dyn SpotifyHost>>,
-    /// The browse lane: a second connection, for Settings' slow calls and the
-    /// browser's lists. Never on the UI thread.
+    /// The settings lane: a second connection, for Settings' requests (an
+    /// install takes a while). Never on the UI thread.
     pub(crate) spotify_worker: Option<SpotifyWorker<SpotifyAsk>>,
-    /// The transport lane: a third connection, so Pause is answered while a
-    /// browse call is still blocked.
+    /// The transport lane: a third connection, so Pause is answered while an
+    /// install is still running.
     pub(crate) spotify_transport: Option<SpotifyWorker<SpotifyAsk>>,
-    /// The last status poll.
+    /// The last status read.
     pub(crate) spotify_state: SpotifyState,
-    /// A device list has arrived for the current client ID. The list itself is `spotify_state.devices`.
-    pub(crate) spotify_devices_known: bool,
     /// The player does not answer Spotify requests; polling has stopped.
     pub(crate) spotify_unavailable: Option<String>,
-    /// When the status was last polled.
+    /// When the status was last read.
     pub(crate) spotify_polled_at: Option<Instant>,
-    /// Spotify mode: `O` made the keys, the footer and the status poll Spotify's.
-    pub(crate) spotify_mode: bool,
-    /// The page open when the mode was entered: leaving the mode with `O` returns to it.
-    pub(crate) spotify_return_page: Page,
-    /// The percent `m` took the device to 0 from; `m` again restores it. None when nothing is muted.
+    /// Soloist is in front: Now Playing shows it and the transport keys steer it.
+    pub(crate) spotify_front: bool,
+    /// The percent `m` took Soloist to 0 from; `m` again restores it.
     pub(crate) spotify_mute_restore: Option<u8>,
-    /// Spotify's queue for the drawer: the playing track and the ones after it.
-    pub(crate) spotify_queue: Option<(
-        Option<znicz_core::SpotifyTrack>,
-        Vec<znicz_core::SpotifyTrack>,
-    )>,
-    /// Why the last queue read failed, shown in the drawer in place of the rows.
-    /// Cleared by the next successful read.
-    pub(crate) spotify_queue_error: Option<String>,
-    /// A `Queue` request is with the worker; its reply clears this.
-    pub(crate) spotify_queue_requested: bool,
-    /// When the last `Queue` request was sent, for the 3 s refresh while the drawer is open.
-    pub(crate) spotify_queue_asked_at: Option<Instant>,
-    /// The browser's levels, cursors and request ids. Reset when the mode ends.
-    pub(crate) spotify_browser: SpotifyBrowser,
-    /// The search prompt, while it is open.
-    pub(crate) spotify_search: Option<LineEdit>,
-    /// The login panel, while a login runs.
-    pub(crate) spotify_login: Option<LoginPanel>,
-    /// A question in the Settings strip that waits for Enter.
+    /// A question over Settings that waits for Enter.
     pub(crate) spotify_confirm: Option<SpotifyConfirm>,
-    /// The player refused the file's client ID as another one and keeps its
-    /// own. Set by that refusal; cleared by any successful `Configure`.
-    pub(crate) spotify_player_differs: bool,
-    /// A `BeginLogin` is with the worker; its reply (or error) clears this.
-    pub(crate) spotify_login_requested: bool,
-    /// A `Devices` request is with the worker; its reply (or error) clears this.
-    pub(crate) spotify_devices_requested: bool,
-    /// The cursor of the Spotify Connect device list (`5` in Spotify mode).
-    pub(crate) spotify_devices_cursor: Cursor,
-    /// The first browser row on screen. Kept by the drawing, so the window scrolls with the cursor.
-    pub(crate) spotify_row_offset: usize,
-    /// The client ID when the pending `Devices` request was sent.
-    pub(crate) spotify_devices_client_id: String,
-    /// Writes the clipboard sequence to the terminal. Tests replace it.
-    pub(crate) clipboard: TextAction,
-    /// Opens the login page in a browser. Tests replace it.
-    pub(crate) browser: TextAction,
     pub covers: CoverCache,
     pub picker: Option<ratatui_image::picker::Picker>,
     pub(crate) cover_image: Option<ratatui_image::protocol::StatefulProtocol>,
@@ -763,7 +714,7 @@ impl App {
         app
     }
 
-    /// Start the browse lane's worker. Spotify requests that can be slow run
+    /// Start the settings lane's worker. Spotify requests that can be slow run
     /// there, never on the UI thread.
     pub fn with_spotify_worker(mut self, host: Arc<dyn SpotifyHost>) -> std::io::Result<Self> {
         self.spotify_worker = Some(SpotifyWorker::spawn(host)?);
@@ -802,7 +753,6 @@ impl App {
         self.default_device = values.default_device;
         self.fades = values.fades;
         self.spotify = values.spotify;
-        self.open_browser = values.open_browser;
         self
     }
 
@@ -863,7 +813,6 @@ impl App {
             tui: TuiConfig::default(),
             config_file: None,
             config_problem: None,
-            config_fixed_told: false,
             settings_tab: Tab::Display,
             settings_rows: Vec::new(),
             settings_cursor: 0,
@@ -882,33 +831,15 @@ impl App {
             settings_prompt: None,
             folder_prompt_from_settings: false,
             spotify: SpotifyConfig::default(),
-            open_browser: OpenBrowser::default(),
             spotify_main: None,
             spotify_worker: None,
             spotify_transport: None,
             spotify_state: SpotifyState::default(),
-            spotify_devices_known: false,
             spotify_unavailable: None,
             spotify_polled_at: None,
-            spotify_mode: false,
-            spotify_return_page: Page::Library,
+            spotify_front: false,
             spotify_mute_restore: None,
-            spotify_queue: None,
-            spotify_queue_error: None,
-            spotify_queue_requested: false,
-            spotify_queue_asked_at: None,
-            spotify_browser: SpotifyBrowser::new(),
-            spotify_search: None,
-            spotify_login: None,
             spotify_confirm: None,
-            spotify_player_differs: false,
-            spotify_login_requested: false,
-            spotify_devices_requested: false,
-            spotify_devices_cursor: Cursor::new(),
-            spotify_row_offset: 0,
-            spotify_devices_client_id: String::new(),
-            clipboard: Box::new(crate::osc52::copy),
-            browser: Box::new(znicz_spotify::browser::open),
             covers: CoverCache::new(),
             picker: Some(ratatui_image::picker::Picker::halfblocks()),
             cover_image: None,
@@ -1159,24 +1090,16 @@ impl App {
     }
 
     /// The page the keys and clicks reach. Stage covers the main area, so a page open
-    /// under it is hidden and takes nothing until Stage closes. In Spotify mode the main
-    /// area is Spotify's browser, which is `Library` here, except on the Devices page: that
-    /// page shows Spotify Connect's devices (D35). Any other page is hidden under the mode.
+    /// under it is hidden and takes nothing until Stage closes.
     pub(crate) fn shown_page(&self) -> Page {
         if self.view == View::Stage {
             Page::Library
-        } else if self.in_spotify_mode() {
-            if self.page == Page::Devices {
-                Page::Devices
-            } else {
-                Page::Library
-            }
         } else {
             self.page
         }
     }
 
-    /// A page takes the main area again (Stage or Spotify mode has closed): it takes the
+    /// A page takes the main area again (Stage has closed): it takes the
     /// focus, and the queue and the narrow drawer close, as `open_page` leaves them.
     /// Settings' rows are rebuilt, since the library's folders may have changed while
     /// the page was covered (the poll only refreshes them while the page is shown).
@@ -1207,10 +1130,10 @@ impl App {
             self.poll_manual_check();
             self.poll_install();
             self.poll_spotify();
-            self.request_more_rows();
             self.toasts.tick();
 
             let state = self.player.state();
+            self.update_spotify_front(&state);
             if repaint {
                 repaint = false;
                 // Clear and redraw as one update, so the terminal never shows
@@ -1335,16 +1258,9 @@ impl App {
             Modal::Update => {
                 self.update_scroll = self.update_scroll.saturating_add_signed(delta);
             }
-            // The open Spotify drawer is read-only: the wheel moves nothing.
-            Modal::None if self.spotify_drawer_blocks_moves() => {}
             Modal::None if self.queue_takes_moves() => {
                 let len = self.player.state().queue.len();
                 self.queue_cursor.step(delta, len);
-            }
-            Modal::None if self.in_spotify_browser() => self.spotify_browser.step(delta),
-            Modal::None if self.spotify_devices_page() => {
-                let len = self.spotify_state.devices.len();
-                self.spotify_devices_cursor.step(delta, len);
             }
             Modal::None if self.shown_page() == Page::Settings => self.settings_move(delta),
             Modal::None if self.shown_page() == Page::Radio => {
@@ -1433,9 +1349,6 @@ impl App {
                 self.playlist_prompt = None;
             } else if self.radio_prompt.is_some() {
                 self.radio_prompt = None;
-            } else if self.spotify_login.is_some() {
-                // The panel's X cancels the login; the page stays open.
-                self.close_login_panel();
             } else if self.settings_confirm.is_some() {
                 self.settings_confirm = None;
             } else if self.spotify_confirm.is_some() {
@@ -1503,7 +1416,7 @@ impl App {
         // A page takes the clicks in the main area: its rows. The queue is reachable from
         // every page, and a narrow drawer draws over the page's rows, so a click on the
         // drawer's rows is the queue's, and a click on its blank part does nothing.
-        if self.shown_page() != Page::Library && !self.in_spotify_mode() {
+        if self.shown_page() != Page::Library {
             let on_queue_row = self
                 .hits
                 .queue
@@ -1523,26 +1436,6 @@ impl App {
                 }
                 return;
             }
-        }
-
-        // The Connect devices page's rows select and take focus, as the browser's do.
-        if self.spotify_devices_page()
-            && self.modal == Modal::None
-            && !self.drawer_over_main()
-            && let Some(index) = self.hits.page_list.and_then(|hit| hit.row_at(column, row))
-        {
-            let len = self.spotify_state.devices.len();
-            self.spotify_devices_cursor.set(index, len);
-            self.focus = Focus::Library;
-            return;
-        }
-
-        // The browser's rows select and take focus, as a library click does; Enter or
-        // `l` plays or opens. The wide panel's queue does not block them.
-        if self.spotify_browser_clickable() && self.spotify_row_clicked(column, row) {
-            self.focus = Focus::Library;
-            self.mirror_wide_focus();
-            return;
         }
 
         // The queue's rows: the drawer's, or the panel's in the wide shape.
@@ -1579,11 +1472,10 @@ impl App {
 
     /// A digit opens its sidebar entry and gives the main area focus. A digit never
     /// closes: the page already shown, with nothing over it, is kept as it is (D9).
-    /// Stage, Spotify mode and a popup do not count as shown, so the digit opens over them.
+    /// Stage and a popup do not count as shown, so the digit opens over them.
     fn open_digit(&mut self, entry: SidebarEntry) {
         let shown = self.view == View::Browse
             && self.modal == Modal::None
-            && !self.in_spotify_mode()
             && views::sidebar::current_entry(self) == entry;
         if !shown {
             self.open_sidebar_entry(entry);
@@ -1595,31 +1487,8 @@ impl App {
     pub(crate) fn open_sidebar_entry(&mut self, entry: SidebarEntry) {
         match entry {
             SidebarEntry::Library => self.open_page(Page::Library),
-            SidebarEntry::Spotify => {
-                // Spotify mode covers the page without closing it, so the page is back
-                // when the mode is left. The entry returns to the browser; the mode stays (D35).
-                self.close_popups();
-                self.drop_settings_prompts();
-                if self.in_spotify_mode() {
-                    self.close_page();
-                } else if views::sidebar::spotify_logged_in(self) {
-                    self.toggle_spotify_mode();
-                } else {
-                    self.settings_tab = Tab::Spotify;
-                    self.open_page(Page::Settings);
-                }
-            }
             SidebarEntry::Playlists => self.open_page(Page::Playlists),
             SidebarEntry::Radio => self.open_page(Page::Radio),
-            // In Spotify mode the Devices page lists Spotify Connect's devices, and the mode stays (D35).
-            SidebarEntry::Devices if self.in_spotify_mode() => {
-                self.close_popups();
-                self.drop_settings_prompts();
-                self.close_queue();
-                self.view = View::Browse;
-                self.page = Page::Devices;
-                self.show_connect_devices();
-            }
             SidebarEntry::Devices => self.open_page(Page::Devices),
             SidebarEntry::Messages => self.open_page(Page::Messages),
             SidebarEntry::Settings => self.open_page(Page::Settings),
@@ -1734,12 +1603,6 @@ impl App {
             return;
         }
 
-        // The Spotify search prompt is typed text too: it takes every key.
-        if self.in_spotify_mode() && self.spotify_search.is_some() {
-            self.on_spotify_search_key(key);
-            return;
-        }
-
         if key.modifiers.contains(KeyModifiers::CONTROL) {
             self.on_control_key(key);
             return;
@@ -1752,43 +1615,18 @@ impl App {
         }
 
         // The sidebar takes its keys (`j`, `k`, Enter, `l`, Esc) before any page or
-        // Spotify key. The keys it does not take fall through to the global map.
+        // transport key. The keys it does not take fall through to the global map.
         if self.focus == Focus::Sidebar && self.modal == Modal::None && self.on_sidebar_key(key) {
             return;
         }
 
-        // In Spotify mode's browser the browser takes its keys. Of the rest, only
-        // the global keys (`q`, `7`, `2`, ...) keep their meaning; Znicz's playback
-        // and library keys stay out until the transport keys take their Spotify meanings.
-        if self.in_spotify_browser()
-            && self.focus == Focus::Library
-            && self.spotify_browser_key(key)
-        {
-            return;
-        }
-        // The Connect devices page owns its keys in Spotify mode: its rows move and
-        // transfer; the keys that are not its own are swallowed below.
-        if self.spotify_devices_page()
+        // While Soloist is in front, the transport keys (Space, `n`, `p`, the seek
+        // arrows, volume and `m`) steer it. Every other key keeps its Znicz meaning:
+        // Enter on a track plays it in Znicz, and the player pauses Soloist.
+        if self.spotify_in_front()
             && self.modal == Modal::None
-            && self.focus == Focus::Library
-            && self.on_spotify_devices_key(key)
-        {
-            return;
-        }
-        // Spotify's transport keys take Space, the arrows, `m` and the rest before the
-        // Znicz keys see them, in the browser and in the Stage alike.
-        if self.in_spotify_mode()
-            && self.modal == Modal::None
-            && let Some(action) = self.spotify_action(key)
+            && let Some(action) = keymap::action_for(self.context(), key)
             && self.spotify_transport_key(action)
-        {
-            return;
-        }
-        // In Spotify mode, with or without the browser, no other key reaches the
-        // Znicz queue or engine: the Spotify queue drawer is read-only.
-        if self.in_spotify_mode()
-            && self.modal == Modal::None
-            && !crate::spotify_mode::keeps_global(key)
         {
             return;
         }
@@ -1889,29 +1727,6 @@ impl App {
         // Esc on the sidebar gives focus back to the main area.
         if self.focus == Focus::Sidebar {
             self.focus_main();
-            return;
-        }
-        // Esc on the Connect devices page goes back to the Spotify browser, the mode kept (D35).
-        if self.spotify_devices_page() && self.focus == Focus::Library {
-            self.close_page();
-            return;
-        }
-        // The login panel's Esc: a paste prompt closes back to the panel,
-        // otherwise the login is cancelled. Settings stays open.
-        if self.settings_page_open() && self.spotify_login.is_some() {
-            self.esc_spotify_panel();
-            return;
-        }
-        // In Spotify mode's browser, Esc closes the search prompt, then the queue
-        // drawer, else goes back one level. At the top level it does nothing.
-        if self.spotify_mode && self.modal == Modal::None && self.view == View::Browse {
-            if self.spotify_search.is_some() {
-                self.spotify_search = None;
-            } else if self.queue_open {
-                self.close_queue();
-            } else {
-                self.spotify_browser.back();
-            }
             return;
         }
         // A kept filter goes first: Esc clears it, and the next Esc does what it does today.
@@ -2119,14 +1934,13 @@ impl App {
 
     /// Control keys: Quit, the paging keys, and Ctrl-r, which reloads the page shown.
     /// Each reload is the one its page's list takes; the context already limits Ctrl-r
-    /// to the library, Devices, Radio and the Spotify browser.
+    /// to the library, Devices, Radio and Playlists.
     fn on_control_key(&mut self, key: KeyEvent) {
         match keymap::action_for(self.context(), key) {
             Some(Action::Quit) => self.should_quit = true,
             Some(Action::HalfPageDown) => self.page(HALF_PAGE),
             Some(Action::HalfPageUp) => self.page(-HALF_PAGE),
             Some(Action::RescanLibrary) => self.rescan_folders(),
-            Some(Action::ReloadList) => self.spotify_reload(),
             Some(Action::RescanDevices) => self.reload_devices(),
             Some(Action::RadioReload) => self.reload_stations(),
             Some(Action::ReloadPlaylists) => self.reload_playlists_page(),
@@ -2150,25 +1964,13 @@ impl App {
             Action::Quit => self.should_quit = true,
             Action::OpenHelp => self.open_help(),
             Action::ToggleStage => self.toggle_stage(),
-            // Digits open their sidebar entries. `4` enters Spotify mode only when it is off.
+            // Digits open their sidebar entries.
             Action::OpenLibrary => self.open_digit(SidebarEntry::Library),
             Action::OpenPlaylists => self.open_digit(SidebarEntry::Playlists),
             Action::OpenRadio => self.open_digit(SidebarEntry::Radio),
-            Action::OpenSpotify if !self.in_spotify_mode() => {
-                self.open_digit(SidebarEntry::Spotify)
-            }
-            // In the mode `4` returns from the Connect devices page; on the browser it does nothing.
-            Action::OpenSpotify => {
-                if self.spotify_devices_page() {
-                    self.close_page();
-                }
-            }
             Action::OpenDevices => self.open_digit(SidebarEntry::Devices),
             Action::OpenMessages => self.open_digit(SidebarEntry::Messages),
             Action::OpenSettings => self.open_digit(SidebarEntry::Settings),
-            Action::ToggleSpotifyMode | Action::SpotifyLeave if self.modal == Modal::None => {
-                self.toggle_spotify_mode();
-            }
 
             // `]` opens or closes the queue on any page; a popup takes the key first.
             Action::ToggleQueue if self.modal.blocks_list_focus() => {}
@@ -2231,10 +2033,7 @@ impl App {
         if self.view == View::Stage {
             return;
         }
-        // Spotify's queue is read-only and reached with `]`, not by Tab (D13). Focused
-        // there anyway, it still sits in the cycle's place: Tab from it goes to the sidebar.
-        let queue_is_a_stop = !self.in_spotify_mode()
-            && (self.frame_shape == Some(layout::FrameShape::Wide) || self.queue_open);
+        let queue_is_a_stop = self.frame_shape == Some(layout::FrameShape::Wide) || self.queue_open;
         // A full-width sheet drawer covers main, so main is not a stop while it is open (D13).
         let main_is_a_stop = !self.sheet_covers_main();
         let order = [Focus::Sidebar, Focus::Library, Focus::Queue];
@@ -2255,10 +2054,6 @@ impl App {
         let mut next = step(here);
         while !is_stop(order[next]) {
             next = step(next);
-        }
-        // Spotify's queue is not a stop, so leaving it closes its drawer: the browser is back.
-        if self.in_spotify_mode() && self.focus == Focus::Queue {
-            self.queue_open = false;
         }
         match order[next] {
             Focus::Sidebar => self.focus_sidebar(),
@@ -2369,18 +2164,6 @@ impl App {
             Modal::Help if self.help.editing => Context::HelpFilter,
             Modal::Help => Context::Help,
             Modal::DefaultDevice => Context::Devices,
-            Modal::None
-                if self.settings_page_open()
-                    && self
-                        .spotify_login
-                        .as_ref()
-                        .is_some_and(|p| p.paste.is_some()) =>
-            {
-                Context::SettingsPrompt
-            }
-            Modal::None if self.settings_page_open() && self.spotify_login.is_some() => {
-                Context::SettingsLogin
-            }
             Modal::None if self.settings_page_open() && self.settings_prompt.is_some() => {
                 Context::SettingsPrompt
             }
@@ -2388,20 +2171,11 @@ impl App {
                 Context::Sidebar
             }
             // The queue's keys hold on any page, as they do on the library.
-            Modal::None if self.focus == Focus::Queue && self.queue_open && !self.spotify_mode => {
-                Context::Queue
-            }
+            Modal::None if self.focus == Focus::Queue && self.queue_open => Context::Queue,
             Modal::None if self.settings_page_open() => Context::Settings,
             Modal::PlaylistPicker if self.picker_naming() => Context::Prompt,
             Modal::PlaylistPicker => Context::PlaylistPicker,
             Modal::Update => Context::Update,
-            Modal::None if self.spotify_mode && self.view == View::Stage => Context::SpotifyStage,
-            Modal::None if self.spotify_mode && self.spotify_search.is_some() => {
-                Context::SpotifySearch
-            }
-            Modal::None if self.spotify_mode && self.queue_open => Context::SpotifyQueue,
-            Modal::None if self.spotify_devices_page() => Context::SpotifyDevices,
-            Modal::None if self.spotify_mode => Context::SpotifyBrowse,
             Modal::None if self.shown_page() == Page::Playlists && self.playlist_view.is_some() => {
                 Context::PlaylistView
             }
@@ -3098,12 +2872,6 @@ impl App {
 
     // --- list movement, applied to whichever list has focus ---
 
-    /// With the Spotify queue drawer open in Spotify mode, no list moves: the
-    /// drawer is read-only and the Znicz lists sit behind it.
-    fn spotify_drawer_blocks_moves(&self) -> bool {
-        self.spotify_mode && self.modal == Modal::None && self.queue_open
-    }
-
     /// The queue takes the cursor keys and the wheel while it has focus and is shown,
     /// on any page as on the library.
     fn queue_takes_moves(&self) -> bool {
@@ -3133,9 +2901,6 @@ impl App {
     }
 
     fn step(&mut self, delta: isize) {
-        if self.spotify_drawer_blocks_moves() {
-            return;
-        }
         if self.queue_takes_moves() {
             let len = self.player.state().queue.len();
             self.queue_cursor.step(delta, len);
@@ -3162,17 +2927,12 @@ impl App {
         {
             self.queue_cursor.step(delta, len);
             self.queue_h_offset = 0;
-        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
-            self.spotify_browser.step(delta);
         } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.step(delta, self.library_strip());
         }
     }
 
     fn page(&mut self, delta: isize) {
-        if self.spotify_drawer_blocks_moves() {
-            return;
-        }
         if self.queue_takes_moves() {
             let len = self.player.state().queue.len();
             self.queue_cursor.page(delta, len);
@@ -3199,17 +2959,12 @@ impl App {
         {
             self.queue_cursor.page(delta, len);
             self.queue_h_offset = 0;
-        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
-            self.spotify_browser.step(delta);
         } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.page(delta, self.library_strip());
         }
     }
 
     fn go_first(&mut self) {
-        if self.spotify_drawer_blocks_moves() {
-            return;
-        }
         if self.settings_page_open() {
             self.set_settings_cursor(0);
             return;
@@ -3229,17 +2984,12 @@ impl App {
         {
             self.queue_cursor.first();
             self.queue_h_offset = 0;
-        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
-            self.spotify_browser.first();
         } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.first(self.library_strip());
         }
     }
 
     fn go_last(&mut self) {
-        if self.spotify_drawer_blocks_moves() {
-            return;
-        }
         if self.settings_page_open() {
             self.set_settings_cursor(self.settings_row_count().saturating_sub(1));
             return;
@@ -3260,8 +3010,6 @@ impl App {
         {
             self.queue_cursor.last(len);
             self.queue_h_offset = 0;
-        } else if self.shown_page() == Page::Library && self.in_spotify_browser() {
-            self.spotify_browser.last();
         } else if self.shown_page() == Page::Library && self.view == View::Browse {
             self.library.last(self.library_strip());
         }

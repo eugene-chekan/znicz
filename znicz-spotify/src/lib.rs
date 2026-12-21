@@ -1,21 +1,20 @@
-//! Spotify control through the Web API: login (OAuth PKCE), browse and
-//! playback calls, and a polling service the player process hosts.
+//! Spotify through Spotify Soloist, Spotify's own headless Spotify Connect
+//! player. The player process runs Soloist as a child; a Spotify app picks it
+//! as a device, and Soloist reports what it plays over a local WebSocket.
 //!
-//! Spotify plays the audio; Znicz only sends commands and reads state.
+//! Spotify decodes and plays the audio; Znicz downloads Soloist, keeps the
+//! user's API key, starts and stops it, shows what it plays and sends it the
+//! transport keys.
 
-mod api;
-mod auth;
-pub mod browser;
-mod client;
 mod error;
-mod http;
-mod listener;
-mod model;
-mod pkce;
-mod redirect;
+mod events;
+pub mod install;
+pub mod key;
+mod launch;
+pub mod paths;
 mod service;
-mod token;
+mod ws;
 
 pub use error::{Result, SpotifyError};
+pub use paths::Paths;
 pub use service::{ServiceOptions, SpotifyService};
-pub use token::default_token_path;

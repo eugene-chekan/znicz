@@ -18,11 +18,9 @@ pub enum Action {
     OpenLibrary,
     OpenPlaylists,
     OpenRadio,
-    OpenSpotify,
     OpenDevices,
     OpenMessages,
     OpenSettings,
-    ToggleSpotifyMode,
     ToggleQueue,
     FocusNext,
     FocusPrevious,
@@ -41,7 +39,6 @@ pub enum Action {
     Mute,
     CycleRepeat,
     ToggleShuffle,
-    ReloadList,
     /// Ctrl-r on Playlists and in an open playlist: the saved list and the open rows.
     ReloadPlaylists,
     PanTitleLeft,
@@ -117,22 +114,8 @@ pub enum Action {
     SettingsPrevious,
     SettingsNext,
     SettingsRemoveFolder,
-    LoginCopy,
-    LoginPaste,
-    LoginCancel,
     // Sidebar
     SidebarOpen,
-    // Spotify
-    SpotifyActivate,
-    SpotifyOpen,
-    SpotifyBack,
-    SpotifySearch,
-    SpotifyQueueAdd,
-    SpotifyQueueToggle,
-    LibraryOnlyRefused,
-    SpotifyLeave,
-    SpotifyPageDown,
-    SpotifyPageUp,
 }
 
 /// Where a help row is drawn: a section of a help tab.
@@ -211,7 +194,6 @@ const PLAYLISTS_G: Group = Group::Area("Playlists");
 const DEVICES_G: Group = Group::Area("Devices");
 const SETTINGS_G: Group = Group::Area("Settings");
 const STAGE_G: Group = Group::Area("Stage");
-const SPOTIFY_G: Group = Group::Area("Spotify");
 
 /// Every context where keys are actions (the rest take typed text).
 pub const KEY_CONTEXTS: &[Context] = &[
@@ -221,7 +203,6 @@ pub const KEY_CONTEXTS: &[Context] = &[
     Context::Devices,
     Context::Settings,
     Context::Sidebar,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -230,10 +211,6 @@ pub const KEY_CONTEXTS: &[Context] = &[
     Context::Messages,
     Context::Update,
     Context::Help,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
 
 /// Contexts where a prompt or filter takes typed keys; only its control keys are entries.
@@ -245,7 +222,6 @@ pub const TEXT_CONTEXTS: &[Context] = &[
     Context::SettingsPrompt,
     Context::HelpFilter,
     Context::PageFilter,
-    Context::SpotifySearch,
 ];
 
 /// Ctrl-c quits here: every key context, and the Settings value prompt, whose
@@ -257,7 +233,6 @@ const CTRL_C_CONTEXTS: &[Context] = &[
     Context::Devices,
     Context::Settings,
     Context::Sidebar,
-    Context::SettingsLogin,
     Context::SettingsPrompt,
     Context::PageFilter,
     Context::Stage,
@@ -268,32 +243,15 @@ const CTRL_C_CONTEXTS: &[Context] = &[
     Context::Messages,
     Context::Update,
     Context::Help,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
 
 // Context sets. Each one lists where a key acts today, so an entry never
 // claims a context whose handler ignores the key.
 const LIB: &[Context] = &[Context::Library, Context::LibraryTree];
 const TREE: &[Context] = &[Context::LibraryTree];
-const SPACE_HINT: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Stage,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-];
-const STAGE_BOTH: &[Context] = &[Context::Stage, Context::SpotifyStage];
-const SPOTIFY_NO_DEVICES: &[Context] = &[
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-];
+const SPACE_HINT: &[Context] = &[Context::Library, Context::LibraryTree, Context::Stage];
 /// Where the global keys act: every key context whose handler passes an
-/// unlisted key on. Help, Update and the playlist picker return early. The
-/// Settings login panel passes them on too: `?` opens help there today.
+/// unlisted key on. Help, Update and the playlist picker return early.
 const GLOBAL: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -301,76 +259,32 @@ const GLOBAL: &[Context] = &[
     Context::Devices,
     Context::Settings,
     Context::Sidebar,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
-/// Shift Left/Right seek here, Settings included. The Spotify device list does
-/// nothing with them.
+/// Plain and Shift Left/Right seek here, Settings included: its rows change with
+/// `h` and `l` only.
 const GLOBAL_ARROWS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
 ];
-/// Alt Left/Right pan the titles here. Spotify takes no Alt arrows, so it is left out.
+/// Alt Left/Right pan the titles here.
 const PAN_ARROWS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
-    Context::Messages,
-];
-/// Global playback keys (`p`, the volume keys, `m`, `z`) without the Spotify device
-/// list, which takes none of them.
-const GLOBAL_NO_SPOTIFY_DEVICES: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Queue,
-    Context::Devices,
-    Context::Settings,
-    Context::Sidebar,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
-    Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-];
-/// Global keys without the Spotify contexts (Spotify has its own `5`, `s`, `]`).
-const NO_SPOTIFY: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Queue,
-    Context::Devices,
-    Context::Settings,
-    Context::Sidebar,
-    Context::SettingsLogin,
     Context::Stage,
     Context::Playlists,
     Context::PlaylistView,
@@ -378,7 +292,7 @@ const NO_SPOTIFY: &[Context] = &[
     Context::Messages,
 ];
 /// Where Tab and Shift-Tab move focus between the sidebar and the main area. Stage has
-/// no sidebar, and Spotify's stage, queue and device list take no Tab.
+/// no sidebar.
 const TAB_FOCUS: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -390,65 +304,8 @@ const TAB_FOCUS: &[Context] = &[
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
-/// Plain Left/Right seek here, Settings included: its rows change with `h` and
-/// `l` only. The Spotify device list takes neither.
-const PLAIN_ARROW_SEEK: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Queue,
-    Context::Devices,
-    Context::Settings,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
-    Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-];
-/// Where `e` cycles repeat: every context that takes the playback keys, the playlist
-/// and radio lists included. The Spotify device list takes no `e`.
-const REPEAT_CONTEXTS: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Queue,
-    Context::Devices,
-    Context::Settings,
-    Context::Sidebar,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
-    Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyStage,
-    Context::SpotifyQueue,
-];
-/// Global keys without the Spotify browser, queue and devices (`]` is Spotify's queue there).
-/// Spotify's transport takes `]` in its stage, and its device list takes every key.
-const NO_BROWSE_QUEUE: &[Context] = &[
-    Context::Library,
-    Context::LibraryTree,
-    Context::Queue,
-    Context::Devices,
-    Context::Settings,
-    Context::Sidebar,
-    Context::SettingsLogin,
-    Context::Stage,
-    Context::Playlists,
-    Context::PlaylistView,
-    Context::Radio,
-    Context::Messages,
-];
-/// Dispatch-only: `Space` plays or pauses where its hint is not shown. The login
-/// panel passes it on, so it reaches the playback keys.
+/// Dispatch-only: `Space` plays or pauses where its hint is not shown.
 const SPACE_DISPATCH: &[Context] = &[
     Context::Settings,
     Context::Sidebar,
@@ -458,7 +315,6 @@ const SPACE_DISPATCH: &[Context] = &[
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SettingsLogin,
 ];
 /// Dispatch-only: `n` skips where its hint is not shown. Every list page takes it, the
 /// playlist and radio lists included, since their new and edit keys are `N` and `R`.
@@ -469,15 +325,13 @@ const NEXT_DISPATCH: &[Context] = &[
     Context::Devices,
     Context::Settings,
     Context::Sidebar,
-    Context::SettingsLogin,
     Context::Messages,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
 ];
 /// `j`, `k`, `g`, `G`, Up and Down: the list panes, the sidebar, help (which scrolls
-/// with them), Spotify's browser, and Settings. The Spotify device list has its own
-/// `j`, `k`, Up and Down entries.
+/// with them), and Settings.
 const NAV_HELP: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
@@ -490,9 +344,7 @@ const NAV_HELP: &[Context] = &[
     Context::Devices,
     Context::Messages,
     Context::Settings,
-    Context::SettingsLogin,
     Context::Help,
-    Context::SpotifyBrowse,
 ];
 /// Alt-↑ and Alt-↓ move the cursor where the queue and the playlist view do not take them.
 const STEP_ALT: &[Context] = &[
@@ -503,7 +355,6 @@ const STEP_ALT: &[Context] = &[
     Context::Devices,
     Context::Messages,
     Context::Settings,
-    Context::SettingsLogin,
 ];
 /// Shift-↑ and Shift-↓ move the cursor where marking does not take them (marking takes
 /// them in the library and the queue, and the playlist view takes them).
@@ -513,17 +364,14 @@ const STEP_SHIFT: &[Context] = &[
     Context::Devices,
     Context::Messages,
     Context::Settings,
-    Context::SettingsLogin,
 ];
-/// PgUp and PgDn page the lists, Settings, the login panel, help and the Update
-/// modal's scroll. Spotify's browser pages on its own.
+/// PgUp and PgDn page the lists, Settings, help and the Update modal's scroll.
 const NAV_PAGE: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsLogin,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
@@ -539,40 +387,32 @@ const TOGGLE_STAGE_DISPATCH: &[Context] = &[
     Context::Devices,
     Context::Settings,
     Context::Sidebar,
-    Context::SettingsLogin,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyBrowse,
-    Context::SpotifyQueue,
-    Context::SpotifyDevices,
 ];
 /// `h` and `l` move between columns and levels in the library, the queue and Messages.
-/// The playlist and radio lists have their own `l` and `h`; Spotify's browser takes
-/// them for its own, and its queue and device list do nothing with them.
+/// The playlist and radio lists have their own `l` and `h`.
 const NAV_LIST: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Messages,
 ];
-/// Ctrl-d and Ctrl-u page the lists, Settings (its cursor), the Spotify browser,
-/// and help, which scrolls half a page. The Spotify queue drawer blocks paging, and
-/// the Spotify device list would page the library behind its popup, so it is left out.
+/// Ctrl-d and Ctrl-u page the lists, Settings (its cursor), and help, which scrolls
+/// half a page.
 const NAV_CTRL: &[Context] = &[
     Context::Library,
     Context::LibraryTree,
     Context::Queue,
     Context::Devices,
     Context::Settings,
-    Context::SettingsLogin,
     Context::SettingsPrompt,
     Context::Playlists,
     Context::PlaylistView,
     Context::Radio,
     Context::Messages,
-    Context::SpotifyBrowse,
     Context::Help,
 ];
 
@@ -590,19 +430,17 @@ pub const TABLE: &[Entry] = &[
     ent(SPACE_DISPATCH, ch(' '), Action::PlayPause, None, None),
     ent(NEXT_DISPATCH, ch('n'), Action::NextTrack, None, None),
     ent(TOGGLE_STAGE_DISPATCH, ch('v'), Action::ToggleStage, None, None),
-    // Digits open their sidebar entries in every context. `1` carries the help row for all seven.
+    // Digits open their sidebar entries in every context. `1` carries the help row for all six.
     ent(GLOBAL, ch('2'), Action::OpenPlaylists, None, None),
     ent(GLOBAL, ch('3'), Action::OpenRadio, None, None),
-    ent(GLOBAL, ch('4'), Action::OpenSpotify, None, None),
-    ent(GLOBAL, ch('5'), Action::OpenDevices, None, None),
-    ent(GLOBAL, ch('6'), Action::OpenMessages, None, None),
-    ent(GLOBAL, ch('7'), Action::OpenSettings, None, None),
+    ent(GLOBAL, ch('4'), Action::OpenDevices, None, None),
+    ent(GLOBAL, ch('5'), Action::OpenMessages, None, None),
+    ent(GLOBAL, ch('6'), Action::OpenSettings, None, None),
     ent(GLOBAL, ch('i'), Action::ToggleStage, None, None),
-    ent(&[Context::Library, Context::LibraryTree, Context::Queue, Context::Stage], ch('O'), Action::ToggleSpotifyMode, None, None),
-    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('='), Action::VolumeUp, None, None),
-    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('-'), Action::VolumeDown, None, None),
-    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('_'), Action::VolumeDown, None, None),
-    ent(PLAIN_ARROW_SEEK, key(KeyCode::Left), Action::SeekBackward5, None, None),
+    ent(GLOBAL, ch('='), Action::VolumeUp, None, None),
+    ent(GLOBAL, ch('-'), Action::VolumeDown, None, None),
+    ent(GLOBAL, ch('_'), Action::VolumeDown, None, None),
+    ent(GLOBAL_ARROWS, key(KeyCode::Left), Action::SeekBackward5, None, None),
     ent(GLOBAL_ARROWS, with(KeyCode::Left, KeyModifiers::SHIFT), Action::SeekBackward30, None, None),
     ent(PAN_ARROWS, with(KeyCode::Right, KeyModifiers::ALT), Action::PanTitleRight, None, None),
     ent(NAV_HELP, ch('G'), Action::Last, None, None),
@@ -619,8 +457,6 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Queue], with(KeyCode::Down, KeyModifiers::ALT), Action::MoveRowDown, None, None),
     // Esc: `on_esc` decides what it does; these say where Esc is taken.
     ent(&[Context::Queue], key(KeyCode::Esc), Action::Back, None, None),
-    ent(&[Context::SpotifyBrowse], key(KeyCode::Esc), Action::SpotifyBack, None, None),
-    ent(&[Context::SpotifyStage, Context::SpotifyQueue], key(KeyCode::Esc), Action::Back, None, None),
     ent(CTRL_C_CONTEXTS, with(KeyCode::Char('c'), KeyModifiers::CONTROL), Action::Quit, None, None),
     ent(NAV_CTRL, with(KeyCode::Char('u'), KeyModifiers::CONTROL), Action::HalfPageUp, None, None),
     // Playback and Library
@@ -631,9 +467,9 @@ pub const TABLE: &[Entry] = &[
     ent(TREE, ch('l'), Action::ColumnRight, Some("l expand"), None),
     // Same key and action as the Playback `]` row; split so this hint sits in its own footer place.
     ent(LIB, ch(']'), Action::ToggleQueue, Some("] queue"), None),
-    ent(NO_SPOTIFY, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
-    ent(STAGE_BOTH, ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),
-    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
+    ent(GLOBAL, ch('s'), Action::Stop, None, row(PLAYBACK_G, "s", "stop")),
+    ent(&[Context::Stage], ch('n'), Action::NextTrack, Some("n next"), row(PLAYBACK_G, "n", "next track")),
+    ent(GLOBAL, ch('p'), Action::PreviousTrack, None, row(PLAYBACK_G, "p", "previous track")),
     ent(LIB, ch('A'), Action::AddAllToQueue, None, row(SHARED_G, "A", "add everything listed")),
     ent(LIB, ch('x'), Action::Mark, None, row(SHARED_G, "x", "mark / unmark the row")),
     ent(LIB, with(KeyCode::Up, KeyModifiers::SHIFT), Action::ExtendMarkUp, None, row(SHARED_G, "Shift-↑ / Shift-↓", "mark while moving")),
@@ -645,24 +481,24 @@ pub const TABLE: &[Entry] = &[
     ent(LIB, ch('F'), Action::AddFolder, Some("F add folder"), row(LIBRARY_G, "F", "add a music folder")),
     ent(LIB, with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanLibrary, None, row(SHARED_G, "Ctrl-r", "reload or rescan the list")),
     ent(LIB, key(KeyCode::Esc), Action::Back, None, row(SHARED_G, "Esc", "back: close a page, or drop marks")),
-    ent(PLAIN_ARROW_SEEK, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
+    ent(GLOBAL_ARROWS, key(KeyCode::Right), Action::SeekForward5, None, row(PLAYBACK_G, "→ / ←", "seek 5s")),
     ent(GLOBAL_ARROWS, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, row(PLAYBACK_G, "Shift-→ / Shift-←", "seek 30s")),
-    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
-    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
-    ent(REPEAT_CONTEXTS, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
-    ent(GLOBAL_NO_SPOTIFY_DEVICES, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
-    ent(NO_BROWSE_QUEUE, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
+    ent(GLOBAL, ch('+'), Action::VolumeUp, None, row(PLAYBACK_G, "+ / -", "volume up / down")),
+    ent(GLOBAL, ch('m'), Action::Mute, None, row(PLAYBACK_G, "m", "mute")),
+    ent(GLOBAL, ch('e'), Action::CycleRepeat, None, row(PLAYBACK_G, "e", "repeat: off, all, one")),
+    ent(GLOBAL, ch('z'), Action::ToggleShuffle, None, row(PLAYBACK_G, "z", "shuffle")),
+    ent(GLOBAL, ch(']'), Action::ToggleQueue, None, row(PLAYBACK_G, "]", "open / close queue")),
     ent(TAB_FOCUS, key(KeyCode::Tab), Action::FocusNext, None, row(SWITCH_G, "Tab", "next area: sidebar, main, queue")),
     ent(TAB_FOCUS, with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::FocusPrevious, None, row(SWITCH_G, "Shift-Tab", "previous area")),
     // Some terminals send BackTab without the Shift flag.
     ent(TAB_FOCUS, key(KeyCode::BackTab), Action::FocusPrevious, None, None),
     ent(PAN_ARROWS, with(KeyCode::Left, KeyModifiers::ALT), Action::PanTitleLeft, None, row(PLAYBACK_G, "Alt-← / Alt-→", "pan titles")),
-    ent(STAGE_BOTH, ch('v'), Action::ToggleStage, Some("v browse"), row(PLAYBACK_G, "v / i", "now playing (stage)")),
+    ent(&[Context::Stage], ch('v'), Action::ToggleStage, Some("v browse"), row(PLAYBACK_G, "v / i", "now playing (stage)")),
     // Same key and action as the Playback `]` row; split so this hint sits after `v`.
     ent(&[Context::Stage], ch(']'), Action::ToggleQueue, Some("] queue"), None),
     ent(&[Context::Stage], key(KeyCode::Esc), Action::Back, None, row(STAGE_G, "Esc", "back to browse")),
-    ent(GLOBAL, ch('1'), Action::OpenLibrary, None, row(SWITCH_G, "1–7", "go to a sidebar entry")),
-    ent(LIB, ch('6'), Action::OpenMessages, Some("6 messages"), None),
+    ent(GLOBAL, ch('1'), Action::OpenLibrary, None, row(SWITCH_G, "1–6", "go to a sidebar entry")),
+    ent(LIB, ch('5'), Action::OpenMessages, Some("5 messages"), None),
     ent(GLOBAL, ch('?'), Action::OpenHelp, None, row(PLAYBACK_G, "?", "this help")),
     ent(GLOBAL, ch('q'), Action::Quit, None, row(PLAYBACK_G, "q", "quit TUI")),
     // Queue
@@ -686,11 +522,8 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Devices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), row(DEVICES_G, "Enter", "use this output device")),
     ent(&[Context::Devices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::RescanDevices, Some("Ctrl-r rescan"), None),
     ent(&[Context::Devices], key(KeyCode::Esc), Action::Close, Some("Esc close"), None),
-    ent(&[Context::SpotifyDevices], key(KeyCode::Enter), Action::UseDevice, Some("Enter select"), None),
-    ent(&[Context::SpotifyDevices], key(KeyCode::Esc), Action::Back, Some("Esc back"), None),
-    ent(&[Context::SpotifyDevices], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, None),
     // The sidebar: Enter and `l` open the entry and focus the main area; `j`/`k` move the
-    // cursor and open each entry as it lands (Spotify's entry waits for Enter, `l` or `4`).
+    // cursor and open each entry as it lands.
     ent(&[Context::Sidebar], key(KeyCode::Enter), Action::SidebarOpen, Some("Enter open"), row(NAV_G, "Enter / l", "open the sidebar entry")),
     ent(&[Context::Sidebar], ch('l'), Action::SidebarOpen, None, None),
     ent(&[Context::Sidebar], ch('j'), Action::MoveDown, Some("j/k move"), None),
@@ -710,9 +543,6 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::Settings], ch('h'), Action::SettingsPrevious, Some("h/l choose"), row(SETTINGS_G, "h / l", "choose")),
     ent(&[Context::Settings], ch('l'), Action::SettingsNext, None, None),
     ent(&[Context::Settings], ch('d'), Action::SettingsRemoveFolder, None, row(SETTINGS_G, "d", "remove folder")),
-    ent(&[Context::SettingsLogin], ch('c'), Action::LoginCopy, Some("c copy URL"), row(SETTINGS_G, "Login: c", "copy the login URL")),
-    ent(&[Context::SettingsLogin], key(KeyCode::Enter), Action::LoginPaste, Some("Enter paste"), row(SETTINGS_G, "Login: Enter", "paste the redirect address")),
-    ent(&[Context::SettingsLogin], key(KeyCode::Esc), Action::LoginCancel, Some("Esc cancel"), row(SETTINGS_G, "Login: Esc", "cancel the login")),
     ent(&[Context::Settings], key(KeyCode::Esc), Action::Close, Some("Esc close"), None),
     // Playlists
     ent(&[Context::Playlists], key(KeyCode::Enter), Action::PlaylistPlay, Some("Enter play"), None),
@@ -786,9 +616,8 @@ pub const TABLE: &[Entry] = &[
     ent(&[Context::HelpFilter], key(KeyCode::Esc), Action::ClearFilter, Some("Esc clear"), None),
     ent(&[Context::PageFilter], key(KeyCode::Enter), Action::KeepFilter, Some("Enter keep"), None),
     ent(&[Context::PageFilter], key(KeyCode::Esc), Action::ClearFilter, Some("Esc clear"), None),
-    ent(&[Context::SpotifySearch], key(KeyCode::Enter), Action::Confirm, Some("Enter search"), None),
     ent(&[Context::Search], key(KeyCode::Esc), Action::SearchCancel, Some("Esc cancel"), None),
-    ent(&[Context::FolderPrompt, Context::PlaylistPicker, Context::Prompt, Context::StationPrompt, Context::SettingsPrompt, Context::SpotifySearch], key(KeyCode::Esc), Action::Cancel, Some("Esc cancel"), None),
+    ent(&[Context::FolderPrompt, Context::PlaylistPicker, Context::Prompt, Context::StationPrompt, Context::SettingsPrompt], key(KeyCode::Esc), Action::Cancel, Some("Esc cancel"), None),
     ent(&[Context::StationPrompt], key(KeyCode::Tab), Action::NextField, Some("Tab next field"), None),
     // Dispatch-only: Down and Up cycle the station form's fields too.
     ent(&[Context::StationPrompt], key(KeyCode::Down), Action::NextField, None, None),
@@ -796,45 +625,11 @@ pub const TABLE: &[Entry] = &[
     // Some terminals send BackTab without the Shift flag; others with it.
     ent(&[Context::StationPrompt], key(KeyCode::BackTab), Action::PreviousField, None, None),
     ent(&[Context::StationPrompt], with(KeyCode::BackTab, KeyModifiers::SHIFT), Action::PreviousField, None, None),
-    // Spotify
-    ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, None, None),
-    ent(&[Context::SpotifyBrowse], ch('l'), Action::SpotifyOpen, None, row(SPOTIFY_G, "l", "open the highlighted item")),
-    ent(&[Context::SpotifyBrowse], ch('h'), Action::SpotifyBack, None, row(SPOTIFY_G, "h / Esc", "back one browser level")),
-    ent(&[Context::SpotifyBrowse], with(KeyCode::Char('r'), KeyModifiers::CONTROL), Action::ReloadList, None, None),
-    ent(&[Context::SpotifyBrowse], ch('/'), Action::SpotifySearch, Some("/ search"), row(SPOTIFY_G, "/", "search Spotify")),
     // Same key and action as the `Enter` help row above; split so this hint sits after `/`.
-    ent(&[Context::SpotifyBrowse], key(KeyCode::Enter), Action::SpotifyActivate, Some("Enter play"), None),
-    ent(&[Context::SpotifyBrowse], ch('a'), Action::SpotifyQueueAdd, Some("a add"), row(SPOTIFY_G, "a", "add the track to Spotify's queue")),
-    ent(&[Context::SpotifyBrowse], ch(']'), Action::SpotifyQueueToggle, Some("] queue"), None),
     // Dispatch-only: the stage and the queue drawer add the highlighted track too.
-    ent(&[Context::SpotifyStage, Context::SpotifyQueue], ch('a'), Action::SpotifyQueueAdd, None, None),
-    ent(&[Context::SpotifyBrowse], key(KeyCode::PageDown), Action::SpotifyPageDown, None, None),
     // Dispatch-only: PgUp pages up; its help row is the PgDn one above.
-    ent(&[Context::SpotifyBrowse], key(KeyCode::PageUp), Action::SpotifyPageUp, None, None),
-    ent(SPOTIFY_NO_DEVICES, key(KeyCode::Char(' ')), Action::PlayPause, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('n'), Action::NextTrack, None, None),
-    ent(SPOTIFY_NO_DEVICES, key(KeyCode::Right), Action::SeekForward5, None, None),
-    ent(SPOTIFY_NO_DEVICES, with(KeyCode::Right, KeyModifiers::SHIFT), Action::SeekForward30, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('+'), Action::VolumeUp, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('m'), Action::Mute, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('e'), Action::CycleRepeat, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('z'), Action::ToggleShuffle, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('s'), Action::Stop, None, row(SPOTIFY_G, "s", "stop: refused, Space pauses")),
     // Stands for `A / L / F / J`; only A carries the help row, and the others are dispatch-only.
-    ent(SPOTIFY_NO_DEVICES, ch('A'), Action::LibraryOnlyRefused, None, row(SPOTIFY_G, "A / L / F / J", "not in Spotify mode: a toast")),
-    ent(SPOTIFY_NO_DEVICES, ch('L'), Action::LibraryOnlyRefused, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('F'), Action::LibraryOnlyRefused, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('J'), Action::LibraryOnlyRefused, None, None),
-    ent(&[Context::SpotifyStage], ch(']'), Action::SpotifyQueueToggle, None, None),
-    ent(&[Context::SpotifyQueue], ch(']'), Action::SpotifyQueueToggle, Some("] close"), None),
-    ent(&[Context::SpotifyBrowse, Context::SpotifyStage], ch('v'), Action::ToggleStage, None, None),
-    ent(SPOTIFY_NO_DEVICES, ch('O'), Action::SpotifyLeave, Some("O znicz"), row(SPOTIFY_G, "O", "leave Spotify mode")),
     // Dispatch-only: the Connect devices page's own moves and its `O`; their help rows are the `j / ↓` and `k / ↑` ones below.
-    ent(&[Context::SpotifyDevices], ch('j'), Action::MoveDown, None, None),
-    ent(&[Context::SpotifyDevices], ch('k'), Action::MoveUp, None, None),
-    ent(&[Context::SpotifyDevices], key(KeyCode::Down), Action::MoveDown, None, None),
-    ent(&[Context::SpotifyDevices], key(KeyCode::Up), Action::MoveUp, None, None),
-    ent(&[Context::SpotifyDevices], ch('O'), Action::SpotifyLeave, None, None),
     // Navigation, shared by the list panes
     ent(NAV_HELP, ch('j'), Action::MoveDown, None, row(NAV_G, "j / ↓", "down")),
     ent(NAV_HELP, ch('k'), Action::MoveUp, None, row(NAV_G, "k / ↑", "up")),
@@ -1070,7 +865,7 @@ mod tests {
         );
         // The playlist picker ignores everything but its own keys.
         assert_eq!(
-            action_for(Context::PlaylistPicker, press(KeyCode::Char('7'))),
+            action_for(Context::PlaylistPicker, press(KeyCode::Char('6'))),
             None
         );
         // Update's modal takes no global keys.
@@ -1555,22 +1350,6 @@ mod tests {
     }
 
     #[test]
-    fn login_c_copies_the_url() {
-        assert_eq!(
-            action_for(Context::SettingsLogin, press(KeyCode::Char('c'))),
-            Some(Action::LoginCopy)
-        );
-        assert_eq!(
-            action_for(Context::SettingsLogin, press(KeyCode::Enter)),
-            Some(Action::LoginPaste)
-        );
-        assert_eq!(
-            action_for(Context::SettingsLogin, press(KeyCode::Esc)),
-            Some(Action::LoginCancel)
-        );
-    }
-
-    #[test]
     fn settings_prompt_types_action_letters_as_text() {
         assert_eq!(
             action_for(Context::SettingsPrompt, press(KeyCode::Char('d'))),
@@ -1689,7 +1468,7 @@ mod tests {
         );
         // Digits open their sidebar entries from the sidebar too.
         assert_eq!(
-            action_for(Context::Sidebar, press(KeyCode::Char('6'))),
+            action_for(Context::Sidebar, press(KeyCode::Char('5'))),
             Some(Action::OpenMessages)
         );
     }
@@ -1698,388 +1477,28 @@ mod tests {
         KeyEvent::new(KeyCode::Char(c), KeyModifiers::CONTROL)
     }
 
-    const SPOTIFY_PLAYING: [Context; 3] = [
-        Context::SpotifyBrowse,
-        Context::SpotifyStage,
-        Context::SpotifyQueue,
-    ];
-
     #[test]
-    fn spotify_browse_keys() {
-        let c = Context::SpotifyBrowse;
-        assert_eq!(
-            action_for(c, press(KeyCode::Enter)),
-            Some(Action::SpotifyActivate)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('l'))),
-            Some(Action::SpotifyOpen)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('h'))),
-            Some(Action::SpotifyBack)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('a'))),
-            Some(Action::SpotifyQueueAdd)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('s'))),
-            Some(Action::Stop),
-            "s is Stop, refused by the transport"
-        );
-        assert_eq!(
-            action_for(c, shift(KeyCode::Char('A'))),
-            Some(Action::LibraryOnlyRefused)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('O'))),
-            Some(Action::SpotifyLeave)
-        );
-    }
-
-    #[test]
-    fn spotify_transport_keys_are_the_shared_ones() {
-        assert_eq!(
-            action_for(Context::SpotifyBrowse, press(KeyCode::Char(' '))),
-            Some(Action::PlayPause)
-        );
-        assert_eq!(
-            action_for(Context::SpotifyBrowse, press(KeyCode::Char('m'))),
-            Some(Action::Mute)
-        );
-    }
-
-    #[test]
-    fn spotify_search_takes_text() {
-        assert_eq!(
-            action_for(Context::SpotifySearch, press(KeyCode::Char('s'))),
-            None
-        );
-        assert_eq!(
-            action_for(Context::SpotifySearch, press(KeyCode::Enter)),
-            Some(Action::Confirm)
-        );
-    }
-
-    #[test]
-    fn spotify_space_and_arrows_are_spotifys_and_alt_arrows_are_not() {
-        let c = Context::SpotifyBrowse;
-        assert_eq!(
-            action_for(c, press(KeyCode::Char(' '))),
-            Some(Action::PlayPause)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Right)),
-            Some(Action::SeekForward5)
-        );
-        assert_eq!(
-            action_for(c, shift(KeyCode::Left)),
-            Some(Action::SeekBackward30)
-        );
-        assert_eq!(action_for(c, alt(KeyCode::Right)), None);
-        assert_eq!(
-            action_for(c, press(KeyCode::Down)),
-            Some(Action::MoveDown),
-            "navigation is the browser's"
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Enter)),
-            Some(Action::SpotifyActivate),
-            "Enter is the browser's"
-        );
-    }
-
-    #[test]
-    fn spotify_library_only_keys_are_named_and_digits_leave_the_mode() {
-        assert_eq!(
-            action_for(Context::SpotifyBrowse, press(KeyCode::Char('A'))),
-            Some(Action::LibraryOnlyRefused)
-        );
-        assert_eq!(
-            action_for(Context::SpotifyBrowse, press(KeyCode::Char('2'))),
-            Some(Action::OpenPlaylists),
-            "2 opens the playlists page, leaving the mode"
-        );
-    }
-
-    #[test]
-    fn spotify_letter_and_symbol_keys_map_to_their_actions() {
-        let c = Context::SpotifyBrowse;
-        assert_eq!(
-            action_for(c, ctrl('d')),
-            Some(Action::HalfPageDown),
-            "Ctrl is the browser's paging"
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('+'))),
-            Some(Action::VolumeUp)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('='))),
-            Some(Action::VolumeUp)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('_'))),
-            Some(Action::VolumeDown)
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('e'))),
-            Some(Action::CycleRepeat)
-        );
-        assert_eq!(
-            action_for(c, ctrl('r')),
-            Some(Action::ReloadList),
-            "Spotify's list reloads with Ctrl-r"
-        );
-        assert_eq!(action_for(c, press(KeyCode::Char('r'))), None);
-        assert_eq!(
-            action_for(c, press(KeyCode::Char(']'))),
-            Some(Action::SpotifyQueueToggle)
-        );
-        assert_eq!(action_for(c, press(KeyCode::Char('s'))), Some(Action::Stop));
-    }
-
-    #[test]
-    fn spotify_browser_moves_and_pages_with_the_list_keys() {
-        let c = Context::SpotifyBrowse;
-        for (code, action) in [
-            (KeyCode::Char('j'), Action::MoveDown),
-            (KeyCode::Down, Action::MoveDown),
-            (KeyCode::Char('k'), Action::MoveUp),
-            (KeyCode::Up, Action::MoveUp),
-            (KeyCode::Char('g'), Action::First),
-            (KeyCode::Home, Action::First),
-            (KeyCode::Char('G'), Action::Last),
-            (KeyCode::End, Action::Last),
-            (KeyCode::PageDown, Action::SpotifyPageDown),
-            (KeyCode::PageUp, Action::SpotifyPageUp),
-            (KeyCode::Char('l'), Action::SpotifyOpen),
-            (KeyCode::Char('/'), Action::SpotifySearch),
-        ] {
-            assert_eq!(action_for(c, press(code)), Some(action), "{code:?}");
+    fn ctrl_r_reloads_each_list_and_plain_r_does_nothing() {
+        let reloads = [
+            (Context::Library, Action::RescanLibrary),
+            (Context::LibraryTree, Action::RescanLibrary),
+            (Context::Devices, Action::RescanDevices),
+            (Context::Radio, Action::RadioReload),
+            (Context::Playlists, Action::ReloadPlaylists),
+            (Context::PlaylistView, Action::ReloadPlaylists),
+        ];
+        for (c, action) in reloads {
+            assert_eq!(action_for(c, ctrl('r')), Some(action), "Ctrl-r in {c:?}");
+            assert_eq!(action_for(c, press(KeyCode::Char('r'))), None, "r in {c:?}");
         }
-        assert_eq!(
-            action_for(c, press(KeyCode::Tab)),
-            Some(Action::FocusNext),
-            "Tab moves focus to the sidebar"
-        );
-        assert_eq!(
-            action_for(c, press(KeyCode::BackTab)),
-            Some(Action::FocusPrevious)
-        );
-    }
-
-    #[test]
-    fn spotify_stage_and_queue_add_the_track_and_toggle_the_drawer() {
-        for c in [Context::SpotifyStage, Context::SpotifyQueue] {
-            assert_eq!(
-                action_for(c, press(KeyCode::Char('a'))),
-                Some(Action::SpotifyQueueAdd),
-                "{c:?}"
-            );
-        }
-        assert_eq!(
-            action_for(Context::SpotifyStage, press(KeyCode::Char(']'))),
-            Some(Action::SpotifyQueueToggle)
-        );
-        assert_eq!(
-            action_for(Context::SpotifyQueue, press(KeyCode::Char(']'))),
-            Some(Action::SpotifyQueueToggle)
-        );
-    }
-
-    #[test]
-    fn spotify_library_only_keys_refuse_in_every_playing_context() {
-        for c in SPOTIFY_PLAYING {
-            for letter in ['A', 'L', 'F', 'J'] {
-                assert_eq!(
-                    action_for(c, press(KeyCode::Char(letter))),
-                    Some(Action::LibraryOnlyRefused),
-                    "{c:?} {letter}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn spotify_transport_keys_act_in_browse_stage_and_queue_but_not_the_devices_list() {
-        for c in SPOTIFY_PLAYING {
-            assert_eq!(
-                action_for(c, press(KeyCode::Char('n'))),
-                Some(Action::NextTrack),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, press(KeyCode::Char('p'))),
-                Some(Action::PreviousTrack),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, press(KeyCode::Char('z'))),
-                Some(Action::ToggleShuffle),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, press(KeyCode::Char('m'))),
-                Some(Action::Mute),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, press(KeyCode::Char(','))),
-                None,
-                "{c:?}: , does nothing"
-            );
-            assert_eq!(
-                action_for(c, press(KeyCode::Left)),
-                Some(Action::SeekBackward5),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, press(KeyCode::Right)),
-                Some(Action::SeekForward5),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, shift(KeyCode::Left)),
-                Some(Action::SeekBackward30),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, shift(KeyCode::Right)),
-                Some(Action::SeekForward30),
-                "{c:?}"
-            );
-        }
-        let devices = Context::SpotifyDevices;
-        for code in [
-            KeyCode::Char(' '),
-            KeyCode::Char('n'),
-            KeyCode::Char('p'),
-            KeyCode::Char('+'),
-            KeyCode::Char('='),
-            KeyCode::Char('-'),
-            KeyCode::Char('_'),
-            KeyCode::Char('m'),
-            KeyCode::Char('e'),
-            KeyCode::Char('z'),
-            KeyCode::Char('s'),
-            KeyCode::Char('a'),
-            KeyCode::Char('A'),
-            KeyCode::Char('L'),
-            KeyCode::Char(']'),
-            KeyCode::Char(','),
-            KeyCode::Char('r'),
-            KeyCode::Char('/'),
-            KeyCode::Char('g'),
-            KeyCode::Char('G'),
-            KeyCode::Char('h'),
-            KeyCode::Char('l'),
-            KeyCode::Left,
-            KeyCode::Right,
-            KeyCode::PageDown,
-            KeyCode::PageUp,
-        ] {
-            assert_eq!(
-                action_for(devices, press(code)),
-                None,
-                "{code:?} in the device list"
-            );
-        }
-        assert_eq!(action_for(devices, shift(KeyCode::Right)), None);
-        assert_eq!(action_for(devices, shift(KeyCode::Left)), None);
-    }
-
-    #[test]
-    fn spotify_devices_page_moves_picks_and_closes_with_its_own_keys() {
-        let c = Context::SpotifyDevices;
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('j'))),
-            Some(Action::MoveDown)
-        );
-        assert_eq!(action_for(c, press(KeyCode::Down)), Some(Action::MoveDown));
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('k'))),
-            Some(Action::MoveUp)
-        );
-        assert_eq!(action_for(c, press(KeyCode::Up)), Some(Action::MoveUp));
-        assert_eq!(
-            action_for(c, press(KeyCode::Enter)),
-            Some(Action::UseDevice)
-        );
-        assert_eq!(action_for(c, press(KeyCode::Char(','))), None);
-        assert_eq!(action_for(c, press(KeyCode::Esc)), Some(Action::Back));
-        assert_eq!(
-            action_for(c, press(KeyCode::Char('O'))),
-            Some(Action::SpotifyLeave),
-            "O leaves the mode from the Connect devices page"
-        );
-    }
-
-    #[test]
-    fn the_devices_list_does_not_page_the_library_behind_it() {
-        assert_eq!(action_for(Context::SpotifyDevices, ctrl('d')), None);
-        assert_eq!(action_for(Context::SpotifyDevices, ctrl('u')), None);
-    }
-
-    #[test]
-    fn spotify_alt_arrows_are_inert() {
-        for c in SPOTIFY_PLAYING {
-            assert_eq!(action_for(c, alt(KeyCode::Left)), None, "{c:?} Alt-Left");
-            assert_eq!(action_for(c, alt(KeyCode::Right)), None, "{c:?} Alt-Right");
-        }
-    }
-
-    #[test]
-    fn spotify_stage_takes_no_tab_keys() {
-        assert_eq!(action_for(Context::SpotifyStage, press(KeyCode::Tab)), None);
-        assert_eq!(
-            action_for(Context::SpotifyStage, shift(KeyCode::BackTab)),
-            None
-        );
-    }
-
-    /// The queue and the Connect devices page are the main area in Spotify mode, so
-    /// Tab moves between them and the sidebar, and Shift-Tab the other way (D13).
-    #[test]
-    fn spotify_queue_and_devices_page_take_the_area_keys_only() {
-        for c in [Context::SpotifyQueue, Context::SpotifyDevices] {
-            assert_eq!(
-                action_for(c, press(KeyCode::Tab)),
-                Some(Action::FocusNext),
-                "{c:?}"
-            );
-            assert_eq!(
-                action_for(c, shift(KeyCode::BackTab)),
-                Some(Action::FocusPrevious),
-                "{c:?}"
-            );
-        }
+        assert_eq!(action_for(Context::Stage, ctrl('r')), None);
+        assert_eq!(action_for(Context::Queue, ctrl('r')), None);
     }
 
     #[test]
     fn comma_does_nothing_in_any_context() {
         for &c in KEY_CONTEXTS {
             assert_eq!(action_for(c, press(KeyCode::Char(','))), None, "{c:?}");
-        }
-    }
-
-    #[test]
-    fn s_is_stop_in_every_spotify_context_that_plays() {
-        for c in SPOTIFY_PLAYING {
-            assert_eq!(
-                action_for(c, press(KeyCode::Char('s'))),
-                Some(Action::Stop),
-                "{c:?}"
-            );
-        }
-    }
-
-    #[test]
-    fn spotify_stage_and_queue_do_nothing_on_r_or_slash() {
-        for c in [Context::SpotifyStage, Context::SpotifyQueue] {
-            assert_eq!(action_for(c, press(KeyCode::Char('r'))), None, "{c:?}");
-            assert_eq!(action_for(c, press(KeyCode::Char('/'))), None, "{c:?}");
         }
     }
 
@@ -2236,25 +1655,6 @@ mod tests {
             action_for(Context::LibraryTree, press(KeyCode::Char(' '))),
             Some(Action::PlayPause)
         );
-    }
-
-    #[test]
-    fn ctrl_r_reloads_each_list_and_plain_r_does_nothing() {
-        let reloads = [
-            (Context::Library, Action::RescanLibrary),
-            (Context::LibraryTree, Action::RescanLibrary),
-            (Context::Devices, Action::RescanDevices),
-            (Context::Radio, Action::RadioReload),
-            (Context::SpotifyBrowse, Action::ReloadList),
-            (Context::Playlists, Action::ReloadPlaylists),
-            (Context::PlaylistView, Action::ReloadPlaylists),
-        ];
-        for (c, action) in reloads {
-            assert_eq!(action_for(c, ctrl('r')), Some(action), "Ctrl-r in {c:?}");
-            assert_eq!(action_for(c, press(KeyCode::Char('r'))), None, "r in {c:?}");
-        }
-        assert_eq!(action_for(Context::Stage, ctrl('r')), None);
-        assert_eq!(action_for(Context::Queue, ctrl('r')), None);
     }
 
     #[test]

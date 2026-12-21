@@ -76,12 +76,9 @@ pub(crate) fn underlying_in(
 }
 
 impl App {
-    /// The list the open page shows, if it has one that `/` can filter. Spotify's
-    /// pages and the Stage show none.
+    /// The list the open page shows, if it has one that `/` can filter. The Stage
+    /// shows none.
     pub(crate) fn list_scope(&self) -> Option<FilterScope> {
-        if self.in_spotify_mode() {
-            return None;
-        }
         match self.shown_page() {
             Page::Playlists if self.playlist_view.is_some() => Some(FilterScope::PlaylistView),
             Page::Playlists => Some(FilterScope::Playlists),
@@ -272,9 +269,6 @@ impl App {
         let Some(scope) = self.list_scope() else {
             return;
         };
-        if self.spotify_login.is_some() {
-            return;
-        }
         match self.page_filter.as_mut() {
             Some(filter) if filter.scope == scope => filter.editing = true,
             _ => {
@@ -456,7 +450,7 @@ mod tests {
         press(&mut app, KeyCode::Char('/'));
         typed(&mut app, "alpha");
         press(&mut app, KeyCode::Enter);
-        press(&mut app, KeyCode::Char('6'));
+        press(&mut app, KeyCode::Char('5'));
         assert!(app.page_filter.is_none());
     }
 

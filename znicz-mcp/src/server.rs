@@ -15,9 +15,9 @@ use serde::{Deserialize, Serialize};
 
 use znicz_core::{
     AudioOutput, Command, Document, IpcClient, LibraryHost, LibraryOp, LoadResult, PlaybackStatus,
-    PlayerState, ScanSummary, SpotifyHost, SpotifyOp, SpotifyReply, SpotifyState, append_to_saved,
-    apply_to_player, copy_saved, list_saved, load_path, remove_saved, rename_saved, sanitize_stem,
-    saved_path, wait_for_library, write_path,
+    PlayerState, ScanSummary, SpotifyHost, SpotifyState, append_to_saved, apply_to_player,
+    copy_saved, list_saved, load_path, remove_saved, rename_saved, sanitize_stem, saved_path,
+    wait_for_library, write_path,
 };
 use znicz_library::{Library, Track};
 
@@ -31,10 +31,6 @@ type SharedLibrary = Option<Arc<Mutex<Library>>>;
 #[derive(Clone)]
 pub struct ZniczMcpServer {
     player: IpcClient,
-    /// A second, independent connection for the Spotify ops that can be slow:
-    /// a call can take about 40 s, and it must not hold up the player tools on
-    /// `player`. Status reads use `player`, since they answer at once.
-    spotify: IpcClient,
     skills: SkillRegistry,
     library: SharedLibrary,
     playlists_dir: PathBuf,
@@ -44,30 +40,15 @@ pub struct ZniczMcpServer {
 
 impl ZniczMcpServer {
     /// Server without a music library. Library tools report that it is off.
-    pub fn new(player: IpcClient, spotify: IpcClient, skills_dirs: Vec<PathBuf>) -> Self {
-        Self::build(player, spotify, skills_dirs, None)
+    pub fn new(player: IpcClient, skills_dirs: Vec<PathBuf>) -> Self {
+        Self::build(player, skills_dirs, None)
     }
 
-    pub fn with_library(
-        player: IpcClient,
-        spotify: IpcClient,
-        skills_dirs: Vec<PathBuf>,
-        library: Library,
-    ) -> Self {
-        Self::build(
-            player,
-            spotify,
-            skills_dirs,
-            Some(Arc::new(Mutex::new(library))),
-        )
+    pub fn with_library(player: IpcClient, skills_dirs: Vec<PathBuf>, library: Library) -> Self {
+        Self::build(player, skills_dirs, Some(Arc::new(Mutex::new(library))))
     }
 
-    fn build(
-        player: IpcClient,
-        spotify: IpcClient,
-        skills_dirs: Vec<PathBuf>,
-        library: SharedLibrary,
-    ) -> Self {
+    fn build(player: IpcClient, skills_dirs: Vec<PathBuf>, library: SharedLibrary) -> Self {
         let bundled = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("skills");
         let mut dirs = vec![bundled];
         dirs.extend(skills_dirs);
@@ -75,7 +56,6 @@ impl ZniczMcpServer {
 
         Self {
             player,
-            spotify,
             skills,
             library,
             playlists_dir: znicz_library::default_playlists_dir()
@@ -146,39 +126,19 @@ impl ZniczMcpServer {
             .map_err(|e| McpError::internal_error(e.to_string(), None))?
     }
 
-    /// One Spotify op on the Spotify connection, on a blocking thread: a
-    /// Spotify call can take about 40 s, and the server must keep answering.
-    async fn spotify_apply(&self, op: SpotifyOp) -> Result<SpotifyReply, McpError> {
-        let spotify = self.spotify.clone();
-        tokio::task::spawn_blocking(move || SpotifyHost::apply(&spotify, op))
+    /// The Spotify snapshot, read on a blocking thread.
+    async fn spotify_status_state(&self) -> Result<SpotifyState, McpError> {
+        let player = self.player.clone();
+        tokio::task::spawn_blocking(move || SpotifyHost::try_state(&player))
             .await
             .map_err(|e| McpError::internal_error(e.to_string(), None))?
             .map_err(spotify_json::error_of)
     }
 
-    /// The Spotify snapshot. It sends `Touch` first, so the player polls fast
-    /// for the next minute, as it does after any Spotify call. Both go over
-    /// the main connection, so a slow Spotify call on `spotify` does not delay them.
-    async fn spotify_status_state(&self) -> Result<SpotifyState, McpError> {
-        let player = self.player.clone();
-        tokio::task::spawn_blocking(move || {
-            SpotifyHost::apply(&player, SpotifyOp::Touch)?;
-            SpotifyHost::try_state(&player)
-        })
-        .await
-        .map_err(|e| McpError::internal_error(e.to_string(), None))?
-        .map_err(spotify_json::error_of)
-    }
-
-    /// The now-playing resource: the player's Spotify snapshot as JSON. It
-    /// reads without `Touch`, so reading it does not speed up the player's
-    /// polling. Progress is as the player last read it.
+    /// The now-playing resource: the player's Spotify snapshot as JSON.
+    /// Progress is as Soloist last reported it.
     async fn spotify_now_playing_text(&self) -> Result<String, McpError> {
-        let player = self.player.clone();
-        let snapshot = tokio::task::spawn_blocking(move || SpotifyHost::try_state(&player))
-            .await
-            .map_err(|e| McpError::internal_error(e.to_string(), None))?
-            .map_err(spotify_json::error_of)?;
+        let snapshot = self.spotify_status_state().await?;
         serde_json::to_string_pretty(&snapshot)
             .map_err(|e| McpError::internal_error(e.to_string(), None))
     }
@@ -187,12 +147,6 @@ impl ZniczMcpServer {
         state: &SpotifyState,
     ) -> Result<rmcp::model::CallToolResult, McpError> {
         Self::json_result(&spotify_json::status_json(state, spotify_json::now_ms()))
-    }
-
-    /// Run one Spotify op and return its reply as the tool result.
-    async fn spotify_reply(&self, op: SpotifyOp) -> Result<rmcp::model::CallToolResult, McpError> {
-        let reply = self.spotify_apply(op).await?;
-        Self::json_result(&reply)
     }
 
     fn json_result(value: &impl Serialize) -> Result<rmcp::model::CallToolResult, McpError> {
@@ -988,216 +942,11 @@ impl ZniczMcpServer {
     }
 
     #[tool(
-        description = "Spotify status: configured, login, account, Premium, device, what is playing and the last error. Call this first"
+        description = "Spotify status: whether Spotify Soloist is set up and running, the device name it shows in Spotify apps, and the track it plays. Spotify is played from a Spotify app that picks this device"
     )]
     async fn spotify_status(&self) -> Result<rmcp::model::CallToolResult, McpError> {
         let state = self.spotify_status_state().await?;
         Self::spotify_status_result(&state)
-    }
-
-    #[tool(
-        description = "Start a Spotify login. Returns authorize_url: give it to the user, who approves it in a browser"
-    )]
-    async fn spotify_login_begin(&self) -> Result<rmcp::model::CallToolResult, McpError> {
-        match self.spotify_apply(SpotifyOp::BeginLogin).await? {
-            SpotifyReply::AuthorizeUrl {
-                url,
-                redirect_uri,
-                listening,
-            } => Self::json_result(&serde_json::json!({
-                "authorize_url": url,
-                "redirect_uri": redirect_uri,
-                "listening": listening,
-                "next": "Give authorize_url to the user. If listening is true, the browser can redirect to redirect_uri and the login finishes by itself. Otherwise, or if that fails, the user pastes the address the browser lands on into spotify_login_complete.",
-            })),
-            _ => Err(spotify_json::unexpected_reply()),
-        }
-    }
-
-    #[tool(
-        description = "Finish a Spotify login with the address the browser landed on (the paste route)"
-    )]
-    async fn spotify_login_complete(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyLoginCompleteParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_apply(SpotifyOp::CompleteLogin {
-            redirect_url: params.redirect_url,
-        })
-        .await?;
-        let state = self.spotify_status_state().await?;
-        Self::spotify_status_result(&state)
-    }
-
-    #[tool(description = "Log out of Spotify and delete the stored login")]
-    async fn spotify_logout(&self) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_apply(SpotifyOp::Logout).await?;
-        let state = self.spotify_status_state().await?;
-        Self::spotify_status_result(&state)
-    }
-
-    #[tool(
-        description = "Search Spotify for tracks, albums, artists and playlists. Spotify returns at most 10 per kind; to page, search one kind at a time and use offset"
-    )]
-    async fn spotify_search(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifySearchParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(spotify_json::search_op(params)).await
-    }
-
-    #[tool(description = "The user's Spotify playlists, a page at a time")]
-    async fn spotify_playlists(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyPagedParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let (offset, limit) = spotify_json::page(params.offset, params.limit);
-        self.spotify_reply(SpotifyOp::Playlists { offset, limit })
-            .await
-    }
-
-    #[tool(description = "The user's liked songs, a page at a time")]
-    async fn spotify_liked_songs(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyPagedParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let (offset, limit) = spotify_json::page(params.offset, params.limit);
-        self.spotify_reply(SpotifyOp::LikedSongs { offset, limit })
-            .await
-    }
-
-    #[tool(description = "The albums the user has saved, a page at a time")]
-    async fn spotify_albums(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyPagedParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let (offset, limit) = spotify_json::page(params.offset, params.limit);
-        self.spotify_reply(SpotifyOp::Albums { offset, limit })
-            .await
-    }
-
-    #[tool(
-        description = "Tracks of an album, or of a playlist the user owns or collaborates on. Pass its uri. Other playlists can still be played, but their tracks cannot be listed"
-    )]
-    async fn spotify_tracks(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyUriPagedParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let (offset, limit) = spotify_json::page(params.offset, params.limit);
-        self.spotify_reply(SpotifyOp::Tracks {
-            uri: params.uri,
-            offset,
-            limit,
-        })
-        .await
-    }
-
-    #[tool(description = "An artist's albums. Pass the artist's uri")]
-    async fn spotify_artist_albums(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyUriPagedParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let (offset, limit) = spotify_json::page(params.offset, params.limit);
-        self.spotify_reply(SpotifyOp::ArtistAlbums {
-            uri: params.uri,
-            offset,
-            limit,
-        })
-        .await
-    }
-
-    #[tool(
-        description = "Play on Spotify. uri plays one track; context_uri plays an album or playlist from offset; giving neither resumes. Starting Spotify pauses Znicz's own playback"
-    )]
-    async fn spotify_play(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyPlayParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let op = spotify_json::play_op(params)?;
-        self.spotify_reply(op).await
-    }
-
-    #[tool(description = "Pause Spotify. Znicz's playback is not affected")]
-    async fn spotify_pause(&self) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::Pause).await
-    }
-
-    #[tool(description = "Next track on Spotify")]
-    async fn spotify_next(&self) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::Next).await
-    }
-
-    #[tool(description = "Previous track on Spotify")]
-    async fn spotify_previous(&self) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::Previous).await
-    }
-
-    #[tool(description = "Seek within the Spotify track, in milliseconds")]
-    async fn spotify_seek(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifySeekParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::Seek {
-            position_ms: params.position_ms,
-        })
-        .await
-    }
-
-    #[tool(description = "Spotify volume between 0.0 and 1.0, the same scale as set_volume")]
-    async fn spotify_set_volume(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyVolumeParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        let volume = spotify_json::volume(params.volume)?;
-        self.spotify_reply(SpotifyOp::SetVolume { volume }).await
-    }
-
-    #[tool(description = "Spotify repeat mode: off, track or context")]
-    async fn spotify_set_repeat(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyRepeatParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::SetRepeat {
-            mode: params.mode.into(),
-        })
-        .await
-    }
-
-    #[tool(description = "Turn Spotify shuffle on or off")]
-    async fn spotify_set_shuffle(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyShuffleParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::SetShuffle { on: params.on })
-            .await
-    }
-
-    #[tool(description = "Add a track to the Spotify queue")]
-    async fn spotify_queue_add(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyQueueAddParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::QueueAdd { uri: params.uri })
-            .await
-    }
-
-    #[tool(description = "Spotify devices the account can see, with their ids")]
-    async fn spotify_devices(&self) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::Devices).await
-    }
-
-    #[tool(
-        description = "Move Spotify playback to a device from spotify_devices. play: true starts it there. Waits up to about 5 s for the device to take over, and errors if it does not"
-    )]
-    async fn spotify_transfer(
-        &self,
-        Parameters(params): Parameters<spotify_json::SpotifyTransferParams>,
-    ) -> Result<rmcp::model::CallToolResult, McpError> {
-        self.spotify_reply(SpotifyOp::Transfer {
-            device_id: params.device_id,
-            play: params.play.unwrap_or(false),
-        })
-        .await
     }
 }
 
@@ -1234,7 +983,7 @@ impl ServerHandler for ZniczMcpServer {
             make_resource(
                 "znicz://spotify/now-playing",
                 "spotify-now-playing",
-                "Spotify login, account, playback and devices",
+                "Spotify Soloist: connection state and what it plays",
             ),
             make_resource(
                 "skill://index.json",
@@ -1489,7 +1238,10 @@ mod tests {
     use std::ops::{Deref, DerefMut};
     use std::time::Duration;
     use znicz_core::{AudioConfig, ClientRole, IpcServer, PlaybackStatus, spawn_player};
-    use znicz_core::{SpotifyAccount, SpotifyErrorKind, SpotifyLogin, SpotifyPage, ZniczError};
+    use znicz_core::{
+        SpotifyErrorKind, SpotifyOp, SpotifyPlayback, SpotifyReply, SpotifyStatus, SpotifyTrack,
+        ZniczError,
+    };
 
     /// Serialises `ZNICZ_STATIONS_PATH` writes against
     /// other tests that read env while constructing a server.
@@ -1531,46 +1283,16 @@ mod tests {
         (host, ipc, client)
     }
 
-    /// A second, independent connection to the player at `dir`, as `znicz mcp`
-    /// opens for Spotify calls.
-    fn second_client(dir: &Path) -> IpcClient {
-        IpcClient::connect(dir.join("ipc.toml"), ClientRole::Agent)
-            .expect("connect the spotify agent")
-    }
-
-    /// Records every op it gets. It refuses playback as a free account would,
-    /// and answers the account and login calls with fixed values.
+    /// Fails the state read with `state_error` when set; otherwise Soloist
+    /// plays a track on the device "Den".
     #[derive(Default)]
     struct FakeSpotify {
-        ops: Mutex<Vec<SpotifyOp>>,
-        /// How long `Next` takes, as a slow Spotify call does.
-        next_delay: Duration,
-        /// When set, `try_state` fails with this kind.
         state_error: Option<SpotifyErrorKind>,
     }
 
     impl SpotifyHost for FakeSpotify {
-        fn apply(&self, op: SpotifyOp) -> znicz_core::Result<SpotifyReply> {
-            self.ops.lock().unwrap().push(op.clone());
-            match op {
-                SpotifyOp::Play { .. } => Err(ZniczError::Spotify {
-                    kind: SpotifyErrorKind::PremiumRequired,
-                    message: "needs Spotify Premium".into(),
-                }),
-                SpotifyOp::Search { .. } => Ok(SpotifyReply::Page {
-                    page: SpotifyPage::default(),
-                }),
-                SpotifyOp::BeginLogin => Ok(SpotifyReply::AuthorizeUrl {
-                    url: "https://accounts.spotify.com/authorize?fake".into(),
-                    redirect_uri: "http://127.0.0.1:8898/callback".into(),
-                    listening: true,
-                }),
-                SpotifyOp::Next => {
-                    std::thread::sleep(self.next_delay);
-                    Ok(SpotifyReply::Done)
-                }
-                _ => Ok(SpotifyReply::Done),
-            }
+        fn apply(&self, _op: SpotifyOp) -> znicz_core::Result<SpotifyReply> {
+            Ok(SpotifyReply::Done)
         }
 
         fn state(&self) -> SpotifyState {
@@ -1581,22 +1303,33 @@ mod tests {
             if let Some(kind) = self.state_error {
                 return Err(ZniczError::Spotify {
                     kind,
-                    message: "the snapshot failed".into(),
+                    message: "the player did not answer in time".into(),
                 });
             }
             Ok(SpotifyState {
-                login: SpotifyLogin::LoggedIn,
-                account: Some(SpotifyAccount {
-                    user: "eve".into(),
-                    premium: Some(true),
+                status: SpotifyStatus::Ready,
+                key_set: true,
+                binary: Some("/bin/soloist".into()),
+                device_name: "Den".into(),
+                playback: Some(SpotifyPlayback {
+                    item: Some(SpotifyTrack {
+                        title: "So What".into(),
+                        artists: vec!["Miles Davis".into()],
+                        album: "Kind of Blue".into(),
+                        duration_ms: 545_000,
+                        ..SpotifyTrack::default()
+                    }),
+                    is_playing: false,
+                    progress_ms: 61_000,
+                    read_at_ms: 0,
+                    volume_percent: Some(50),
                 }),
-                ..SpotifyState::default()
+                last_error: None,
             })
         }
     }
 
-    /// A player that hosts `FakeSpotify`, and an MCP server with two
-    /// connections to it. The fake is returned to read what it was sent.
+    /// A player that hosts `FakeSpotify`, and an MCP server connected to it. The fake is returned to read what it was sent.
     /// The temp dir comes first: a `let` pattern drops its bindings in reverse
     /// order, so the dir is dropped last, after the server it backs.
     fn spotify_server() -> (
@@ -1633,8 +1366,7 @@ mod tests {
         )
         .expect("start ipc");
         let player_client = IpcClient::connect(&path, ClientRole::Agent).expect("connect");
-        let spotify_client = second_client(dir.path());
-        let server = ZniczMcpServer::new(player_client, spotify_client, Vec::new());
+        let server = ZniczMcpServer::new(player_client, Vec::new());
         (dir, ipc, server, fake)
     }
 
@@ -1642,75 +1374,39 @@ mod tests {
         serde_json::from_str(&result_text(result)).expect("tool result is JSON")
     }
 
-    /// A slow Spotify call on the Spotify connection must not hold up the
-    /// status read or a player read: each has its own connection.
-    #[tokio::test(flavor = "multi_thread")]
-    async fn status_and_player_reads_do_not_wait_behind_a_slow_spotify_call() {
-        let (_dir, _ipc, server, _fake) = spotify_server_with(FakeSpotify {
-            next_delay: Duration::from_secs(2),
-            ..FakeSpotify::default()
-        });
-        let slow = server.clone();
-        let next = tokio::spawn(async move { slow.spotify_next().await });
-        std::thread::sleep(Duration::from_millis(100));
-
-        let started = std::time::Instant::now();
-        let status = server.spotify_status().await.expect("status");
-        let waited = started.elapsed();
-        assert!(waited < Duration::from_secs(1), "status waited {waited:?}");
-        assert_eq!(json_of(&status)["login"], "logged_in");
-
-        let started = std::time::Instant::now();
-        server.get_player_state().expect("player state");
-        let waited = started.elapsed();
-        assert!(
-            waited < Duration::from_secs(1),
-            "player state waited {waited:?}"
-        );
-
-        next.await.expect("join").expect("next");
-    }
-
     #[tokio::test]
-    async fn spotify_status_reads_the_snapshot_and_marks_spotify_in_use() {
-        let (_dir, _ipc, server, fake) = spotify_server();
+    async fn spotify_status_names_the_state_the_device_and_the_track() {
+        let (_dir, _ipc, server, _fake) = spotify_server();
         let result = server.spotify_status().await.expect("status");
         let json = json_of(&result);
-        assert_eq!(json["configured"], true);
-        assert_eq!(json["login"], "logged_in");
-        assert_eq!(json["user"], "eve");
-        assert_eq!(json["premium"], true);
-        assert!(
-            fake.ops.lock().unwrap().contains(&SpotifyOp::Touch),
-            "a status call marks Spotify use"
-        );
+        assert_eq!(json["state"], "ready");
+        assert_eq!(json["key_set"], true);
+        assert_eq!(json["installed"], true);
+        assert_eq!(json["device_name"], "Den");
+        assert_eq!(json["playing"]["title"], "So What");
+        assert_eq!(json["playing"]["artists"][0], "Miles Davis");
+        assert_eq!(json["playing"]["is_playing"], false);
+        assert_eq!(json["playing"]["progress_ms"], 61_000);
     }
 
     #[tokio::test]
-    async fn now_playing_resource_has_the_snapshot_and_sends_no_touch() {
-        let (_dir, _ipc, server, fake) = spotify_server();
+    async fn now_playing_resource_has_the_snapshot() {
+        let (_dir, _ipc, server, _fake) = spotify_server();
         let text = server
             .spotify_now_playing_text()
             .await
             .expect("the resource reads");
         let json: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-        for key in ["login", "account", "playback", "devices", "last_error"] {
+        for key in ["status", "device_name", "playback", "last_error"] {
             assert!(json.get(key).is_some(), "missing {key}: {json}");
         }
-        assert_eq!(json["login"]["state"], "logged_in");
-        assert_eq!(json["account"]["user"], "eve");
-        assert!(
-            fake.ops.lock().unwrap().is_empty(),
-            "reading the resource marks no Spotify use: {:?}",
-            fake.ops.lock().unwrap()
-        );
+        assert_eq!(json["status"]["state"], "ready");
     }
 
     #[tokio::test]
     async fn now_playing_resource_keeps_the_kind_of_a_failed_read() {
         let fake = FakeSpotify {
-            state_error: Some(SpotifyErrorKind::RateLimited),
-            ..FakeSpotify::default()
+            state_error: Some(SpotifyErrorKind::Network),
         };
         let (_dir, _ipc, server, _fake) = spotify_server_with(fake);
         let error = server
@@ -1718,143 +1414,7 @@ mod tests {
             .await
             .expect_err("the read fails");
         let data = error.data.expect("the error carries data");
-        assert_eq!(data["kind"], "rate_limited", "{data}");
-    }
-
-    #[tokio::test]
-    async fn login_begin_hands_back_the_url_and_what_to_do_with_it() {
-        let (_dir, _ipc, server, _fake) = spotify_server();
-        let result = server.spotify_login_begin().await.expect("begin");
-        let json = json_of(&result);
-        assert_eq!(
-            json["authorize_url"],
-            "https://accounts.spotify.com/authorize?fake"
-        );
-        assert_eq!(json["redirect_uri"], "http://127.0.0.1:8898/callback");
-        assert_eq!(json["listening"], true);
-        assert!(json["next"].as_str().unwrap().contains("authorize_url"));
-    }
-
-    #[tokio::test]
-    async fn login_complete_and_logout_send_their_ops_and_return_the_status() {
-        let (_dir, _ipc, server, fake) = spotify_server();
-        let result = server
-            .spotify_login_complete(Parameters(spotify_json::SpotifyLoginCompleteParams {
-                redirect_url: "http://127.0.0.1:8898/callback?code=x&state=y".into(),
-            }))
-            .await
-            .expect("complete");
-        assert_eq!(json_of(&result)["login"], "logged_in");
-        server.spotify_logout().await.expect("logout");
-        let ops = fake.ops.lock().unwrap();
-        assert!(matches!(
-            ops.iter().find(|op| matches!(op, SpotifyOp::CompleteLogin { .. })),
-            Some(SpotifyOp::CompleteLogin { redirect_url })
-                if redirect_url.contains("code=x")
-        ));
-        assert!(ops.contains(&SpotifyOp::Logout));
-    }
-
-    #[tokio::test]
-    async fn search_sends_one_op_with_every_kind_and_at_most_ten_results() {
-        let (_dir, _ipc, server, fake) = spotify_server();
-        let result = server
-            .spotify_search(Parameters(spotify_json::SpotifySearchParams {
-                query: "blue".into(),
-                types: None,
-                limit: Some(99),
-                offset: None,
-            }))
-            .await
-            .expect("search");
-        assert_eq!(json_of(&result)["reply"], "page");
-        let ops = fake.ops.lock().unwrap();
-        assert!(
-            matches!(ops.last(), Some(SpotifyOp::Search { limit: 10, .. })),
-            "{ops:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn tracks_pass_the_uri_and_clamp_the_page() {
-        let (_dir, _ipc, server, fake) = spotify_server();
-        server
-            .spotify_tracks(Parameters(spotify_json::SpotifyUriPagedParams {
-                uri: "spotify:album:1".into(),
-                offset: None,
-                limit: Some(500),
-            }))
-            .await
-            .expect("tracks");
-        let ops = fake.ops.lock().unwrap();
-        assert!(
-            matches!(
-                ops.last(),
-                Some(SpotifyOp::Tracks { uri, limit: 50, .. }) if uri.as_str() == "spotify:album:1"
-            ),
-            "{ops:?}"
-        );
-    }
-
-    #[tokio::test]
-    async fn a_premium_refusal_comes_back_with_its_kind() {
-        let (_dir, _ipc, server, _fake) = spotify_server();
-        let err = server
-            .spotify_play(Parameters(spotify_json::SpotifyPlayParams {
-                uri: Some("spotify:track:1".into()),
-                context_uri: None,
-                offset: None,
-            }))
-            .await
-            .expect_err("a free account cannot play");
-        assert_eq!(err.message.as_ref(), "needs Spotify Premium");
-        assert_eq!(
-            err.data,
-            Some(serde_json::json!({ "kind": "premium_required" }))
-        );
-    }
-
-    #[tokio::test]
-    async fn volume_out_of_range_is_refused_before_it_is_sent() {
-        let (_dir, _ipc, server, fake) = spotify_server();
-        let err = server
-            .spotify_set_volume(Parameters(spotify_json::SpotifyVolumeParams {
-                volume: 1.5,
-            }))
-            .await
-            .expect_err("out of range");
-        assert_eq!(err.code, rmcp::model::ErrorCode::INVALID_PARAMS);
-        assert!(fake.ops.lock().unwrap().is_empty());
-    }
-
-    #[tokio::test]
-    async fn transfer_without_play_only_moves_the_device() {
-        let (_dir, _ipc, server, fake) = spotify_server();
-        server
-            .spotify_transfer(Parameters(spotify_json::SpotifyTransferParams {
-                device_id: "dev1".into(),
-                play: None,
-            }))
-            .await
-            .expect("transfer");
-        let ops = fake.ops.lock().unwrap();
-        assert!(
-            matches!(
-                ops.last(),
-                Some(SpotifyOp::Transfer { device_id, play: false })
-                    if device_id.as_str() == "dev1"
-            ),
-            "{ops:?}"
-        );
-    }
-
-    #[test]
-    fn the_server_takes_a_spotify_connection_of_its_own() {
-        let dir = tempfile::tempdir().unwrap();
-        let (_host, _ipc, client) = hosted_player(dir.path());
-        let spotify = second_client(dir.path());
-        let server = ZniczMcpServer::new(client, spotify, Vec::new());
-        assert!(server.live_state().is_ok());
+        assert_eq!(data["kind"], "network", "{data}");
     }
 
     /// A player that hosts a library service over a temp database, plus an MCP
@@ -1870,12 +1430,7 @@ mod tests {
         let host = IpcServer::start_with_library(player, &advertise, Duration::ZERO, service)
             .expect("start ipc");
         let client = IpcClient::connect(&advertise, ClientRole::Agent).expect("connect");
-        let server = ZniczMcpServer::with_library(
-            client,
-            second_client(root.path()),
-            Vec::new(),
-            Library::open(&db).unwrap(),
-        );
+        let server = ZniczMcpServer::with_library(client, Vec::new(), Library::open(&db).unwrap());
         (root, host, server)
     }
 
@@ -1938,9 +1493,8 @@ mod tests {
         let _lock = env_lock();
         let dir = tempfile::tempdir().unwrap();
         let (host, ipc, client) = hosted_player(dir.path());
-        let spotify = second_client(dir.path());
         Harness {
-            server: ZniczMcpServer::new(client, spotify, Vec::new()),
+            server: ZniczMcpServer::new(client, Vec::new()),
             host,
             _ipc: ipc,
             _dir: dir,
@@ -1952,9 +1506,8 @@ mod tests {
         let _lock = env_lock();
         let dir = tempfile::tempdir().unwrap();
         let (host, ipc, client) = hosted_player(dir.path());
-        let spotify = second_client(dir.path());
         Harness {
-            server: ZniczMcpServer::with_library(client, spotify, Vec::new(), library),
+            server: ZniczMcpServer::with_library(client, Vec::new(), library),
             host,
             _ipc: ipc,
             _dir: dir,
@@ -2667,7 +2220,7 @@ mod tests {
             std::env::set_var("ZNICZ_STATIONS_PATH", &path);
         }
         let (host, ipc, client) = hosted_player(dir.path());
-        let server = ZniczMcpServer::new(client, second_client(dir.path()), Vec::new());
+        let server = ZniczMcpServer::new(client, Vec::new());
         unsafe {
             std::env::remove_var("ZNICZ_STATIONS_PATH");
         }
