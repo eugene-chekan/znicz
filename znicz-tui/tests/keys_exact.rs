@@ -125,7 +125,7 @@ fn arrows_in_settings_seek_and_leave_the_values_alone() {
     // Settings has a switch on its first row (Display: show cover). The arrows
     // seek, as on every other page, so they never switch it; h does.
     let mut app = new_app();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     assert_eq!(app.page, Page::Settings);
     assert!(app.tui.show_cover, "show cover starts on");
 
@@ -174,7 +174,7 @@ fn settings_with_a_folder() -> (App, Arc<LibraryService>, PathBuf, tempfile::Tem
     press(&mut app, KeyCode::Esc);
     assert!(app.folder_prompt.is_none());
 
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     // The Library section, from the sidebar: Shift-Tab, three `j`, then Tab back to the rows.
     press(&mut app, KeyCode::BackTab);
     for _ in 0..3 {

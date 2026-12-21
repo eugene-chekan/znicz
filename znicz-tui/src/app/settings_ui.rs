@@ -7,21 +7,15 @@ use std::time::Duration;
 
 use crossterm::event::{KeyCode, KeyEvent};
 use ratatui_image::picker::ProtocolType;
-use znicz_core::{Command, FadeTimes, LibraryOp, SpotifyConfig, SpotifyOp};
-use znicz_spotify::browser::OpenBrowser;
+use znicz_core::{Command, FadeTimes, LibraryOp, SpotifyConfig};
 
 use super::page_filter::FilterScope;
 use super::{App, Modal, Page};
-use crate::config_file::ConfigFile;
 use crate::keymap::{self, Action};
 use crate::keys::Context;
 use crate::line_edit::LineEdit;
 use crate::settings::{self, Kind, Row, Tab};
-use crate::spotify_rows;
-use crate::spotify_worker::SpotifyAsk;
 use crate::tui_config::{CoverProtocol, TuiConfig};
-
-pub(super) mod spotify;
 
 /// How a key changes a Settings row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,7 +48,6 @@ struct SettingsSnapshot {
     protocol: Option<ProtocolType>,
     fades: FadeTimes,
     spotify: SpotifyConfig,
-    open_browser: OpenBrowser,
 }
 
 /// A slider row's typed value, being entered in the Settings strip.
@@ -93,11 +86,6 @@ impl App {
     }
 
     pub(super) fn set_settings_tab(&mut self, tab: Tab) {
-        // The login panel is the Spotify tab's: leaving the tab closes it, as
-        // closing Settings does, so it cannot take keys while hidden.
-        if tab != Tab::Spotify {
-            self.close_login_panel();
-        }
         self.settings_tab = tab;
         self.settings_rows = settings::rows(tab, &self.library_status.folders);
         self.settings_scroll = 0;
@@ -105,6 +93,12 @@ impl App {
         if tab == Tab::Spotify {
             self.on_spotify_tab_shown();
         }
+    }
+
+    /// The Spotify tab was shown: try the player again and read the status at once.
+    pub(super) fn on_spotify_tab_shown(&mut self) {
+        self.spotify_unavailable = None;
+        self.spotify_polled_at = None;
     }
 
     /// Move the Settings cursor `delta` rows, stopping at either end. While a
@@ -137,10 +131,6 @@ impl App {
             self.on_slider_prompt_key(key);
             return true;
         }
-        // The login panel owns c, Enter and Esc; other keys fall through.
-        if self.spotify_login.is_some() {
-            return self.on_spotify_panel_key(key);
-        }
         let action = keymap::action_for(Context::Settings, key);
         let Some(row) = self
             .settings_row_index()
@@ -162,8 +152,9 @@ impl App {
                 Row::DefaultDevice => self.open_default_device_picker(),
                 Row::AddFolder => self.open_folder_prompt_from_settings(),
                 Row::RescanAll => self.rescan_folders(),
-                Row::ClientId | Row::RedirectPort => self.open_text_prompt(&row),
-                Row::Account => self.spotify_account_enter(),
+                Row::Soloist | Row::ApiKey | Row::DeviceName | Row::SpotifyStatus => {
+                    self.spotify_row_enter(&row)
+                }
                 _ if settings::slider(&row).is_some() => self.open_slider_prompt(&row),
                 _ => self.change_setting(&row, Change::Activate),
             },
@@ -221,7 +212,7 @@ impl App {
         let before = self.settings_snapshot();
         self.default_device = device.map(|(id, _)| id);
         self.return_to_settings_from_devices();
-        self.save_setting(&Row::DefaultDevice, before, false);
+        self.save_setting(&Row::DefaultDevice, before);
     }
 
     /// Leave the default-device list for Settings, on the device row.
@@ -318,23 +309,12 @@ impl App {
     /// what the row needs and save it, so a step and a typed value share one path.
     /// A save that fails puts the previous values back.
     pub(super) fn change_with(&mut self, row: &Row, apply: impl FnOnce(&mut Self) -> bool) {
-        self.change_saved(row, false, apply);
-    }
-
-    /// `change_with`, with the player told whether a confirmed new client ID
-    /// may replace the current one. Only the confirmed Client ID change sends `true`.
-    pub(super) fn change_saved(
-        &mut self,
-        row: &Row,
-        replace_client_id: bool,
-        apply: impl FnOnce(&mut Self) -> bool,
-    ) {
         let before = self.settings_snapshot();
         if !apply(self) {
             return;
         }
         self.after_setting_changed(row);
-        self.save_setting(row, before, replace_client_id);
+        self.save_setting(row, before);
     }
 
     /// Enter on a slider row: a prompt holding the current value, in
@@ -371,10 +351,8 @@ impl App {
     /// Enter in the slider prompt. A value in range closes the prompt and is
     /// saved like a step; anything else keeps the prompt open with the range.
     fn submit_slider_prompt(&mut self) {
-        match self.settings_prompt.as_ref().map(|p| p.row.clone()) {
-            Some(Row::ClientId) => return self.submit_client_id_prompt(),
-            Some(Row::RedirectPort) => return self.submit_port_prompt(),
-            _ => {}
+        if let Some(Row::ApiKey | Row::DeviceName) = self.settings_prompt.as_ref().map(|p| &p.row) {
+            return self.submit_spotify_prompt();
         }
         let Some(prompt) = self.settings_prompt.as_mut() else {
             return;
@@ -425,20 +403,6 @@ impl App {
                     Change::Forward => (true, false),
                     Change::Back => (false, false),
                 };
-                if *row == Row::OpenBrowser {
-                    let new = settings::step(
-                        &spotify_rows::OPEN_BROWSERS,
-                        &self.open_browser,
-                        forward,
-                        wrap,
-                    );
-                    let changed = new != self.open_browser;
-                    self.open_browser = new;
-                    return changed;
-                }
-                if *row == Row::PlaybackDevice {
-                    return self.step_playback_device(forward, wrap);
-                }
                 if *row == Row::CoverProtocol {
                     let choices = settings::protocol_choices(self.protocol_support);
                     settings::step_protocol(&mut self.tui, &choices, forward, wrap)
@@ -465,7 +429,7 @@ impl App {
             // Actions and folder rows are run by `on_settings_key`, not changed here.
             Kind::Action | Kind::Folder => false,
             // Typed rows are set by their prompt, not by the arrows.
-            Kind::Text | Kind::Number => false,
+            Kind::Text => false,
         }
     }
 
@@ -545,9 +509,7 @@ impl App {
             return Some(Stored::Int(slot.as_millis() as i64));
         }
         Some(match row {
-            Row::ClientId | Row::RedirectPort | Row::OpenBrowser | Row::PlaybackDevice => {
-                return self.spotify_stored_value(row);
-            }
+            Row::DeviceName => Stored::Text(self.spotify.device_name.clone()),
             Row::CoverSize => Stored::Int(i64::from(self.tui.cover_size.percent())),
             Row::CoverProtocol => Stored::Str(settings::protocol_name(self.tui.cover_protocol)),
             Row::LibraryLayout => Stored::Str(settings::layout_name(self.tui.library_layout)),
@@ -562,13 +524,13 @@ impl App {
 
     /// Write a changed row to the config file. Without a usable file the change
     /// stays for this run and the user is told why.
-    fn save_setting(&mut self, row: &Row, before: SettingsSnapshot, replace_client_id: bool) {
+    fn save_setting(&mut self, row: &Row, before: SettingsSnapshot) {
         let (Some((section, key)), Some(value)) = (row.config_key(), self.stored_value(row)) else {
             return;
         };
         // A Spotify row that is not written goes back to its old value: the
-        // screen must not show a client ID or device the player does not have.
-        let restore_unsaved = spotify::restores_when_unsaved(row);
+        // screen must not show a device name the player does not have.
+        let restore_unsaved = row.tab() == Tab::Spotify;
         let Some(file) = self.config_file.clone() else {
             if restore_unsaved {
                 self.restore_settings(before);
@@ -608,15 +570,14 @@ impl App {
                 self.restore_settings(before);
                 self.toasts.error(format!("Could not save settings: {e}"));
             }
-            Ok(()) => self.after_write(&file, row, replace_client_id),
+            Ok(()) => self.after_write(row),
         }
     }
 
-    /// After a row is written: a Spotify row is read back from the file, which
-    /// now holds the change.
-    fn after_write(&mut self, file: &ConfigFile, row: &Row, replace_client_id: bool) {
+    /// After a row is written: a Spotify row goes to the player too.
+    fn after_write(&mut self, row: &Row) {
         if row.tab() == Tab::Spotify {
-            self.sync_spotify_from_file(file, row, replace_client_id);
+            self.send_spotify_config();
         }
     }
 
@@ -629,7 +590,6 @@ impl App {
             protocol: self.picker.as_ref().map(|p| p.protocol_type()),
             fades: self.fades,
             spotify: self.spotify.clone(),
-            open_browser: self.open_browser,
         }
     }
 
@@ -639,7 +599,6 @@ impl App {
         self.check_for_updates = before.update_check;
         self.default_device = before.default_device;
         self.spotify = before.spotify;
-        self.open_browser = before.open_browser;
         if let (Some(picker), Some(protocol)) = (self.picker.as_mut(), before.protocol) {
             picker.set_protocol_type(protocol);
         }
@@ -654,23 +613,12 @@ impl App {
 
     /// A removal question, a slider prompt and a Spotify question belong to the
     /// Settings page: once the page is no longer open (closed, or covered by a
-    /// popup), they go. The login panel goes too, and a
-    /// login it was showing is cancelled in the player.
+    /// popup), they go.
     pub(super) fn drop_removal_outside_settings(&mut self) {
         if !self.settings_page_open() {
             self.settings_confirm = None;
             self.settings_prompt = None;
             self.spotify_confirm = None;
-            self.close_login_panel();
-        }
-    }
-
-    /// Close the login panel, if one is open, and cancel its login in the
-    /// player. The panel is the only view of a login, so the Account row
-    /// would otherwise stay on Logging in.
-    pub(super) fn close_login_panel(&mut self) {
-        if self.spotify_login.take().is_some() {
-            self.ask_spotify(SpotifyAsk::CancelLogin, SpotifyOp::CancelLogin);
         }
     }
 }
@@ -775,7 +723,7 @@ pub(crate) mod tests {
         let mut app = settings_app(&dir);
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, crate::app::View::Stage);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         assert_eq!(app.view, crate::app::View::Browse);
         assert_eq!(app.page, Page::Settings);
     }
@@ -784,7 +732,7 @@ pub(crate) mod tests {
     fn stage_covers_the_settings_page_and_its_values_apply_once_back() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, crate::app::View::Stage);
         screen_rows(&mut app);
@@ -817,7 +765,7 @@ pub(crate) mod tests {
             kitty: false,
             sixel: true,
         });
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::CoverProtocol);
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.tui.cover_protocol, crate::CoverProtocol::Sixel);
@@ -832,7 +780,7 @@ pub(crate) mod tests {
         let mut app = settings_app(&dir);
         app.tui.cover_protocol = crate::CoverProtocol::Kitty;
         app.protocol_support = Some(crate::settings::ProtocolSupport::default());
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         let rows = screen_rows(&mut app);
         let row = rows
             .iter()
@@ -845,13 +793,13 @@ pub(crate) mod tests {
     fn seven_opens_settings_and_esc_closes() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         assert_eq!(app.page, Page::Settings);
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.modal, Modal::None);
         assert_eq!(app.page, Page::Library);
-        press(&mut app, KeyCode::Char('7'));
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
+        press(&mut app, KeyCode::Char('6'));
         assert_eq!(app.page, Page::Settings, "7 again keeps Settings open");
         assert_eq!(app.modal, Modal::None);
     }
@@ -860,7 +808,7 @@ pub(crate) mod tests {
     fn cursor_moves_within_the_tab_and_stops_at_the_ends() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         assert_eq!(app.settings_rows[app.settings_cursor], Row::ShowCover);
         press(&mut app, KeyCode::Up);
         assert_eq!(
@@ -892,7 +840,7 @@ pub(crate) mod tests {
     fn enter_on_show_cover_flips_it_and_saves() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::Enter);
         assert!(!app.tui.show_cover);
         assert_eq!(saved(&dir)["tui"]["show_cover"].as_bool(), Some(false));
@@ -902,7 +850,7 @@ pub(crate) mod tests {
     fn l_and_h_step_cover_size_and_stop_at_the_ends() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::CoverSize);
 
         app.cover_draw_key = Some(("cover".into(), 1, 1));
@@ -928,7 +876,7 @@ pub(crate) mod tests {
     fn enter_steps_and_wraps() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::CoverSize);
         for _ in 0..3 {
             press(&mut app, KeyCode::Enter);
@@ -943,7 +891,7 @@ pub(crate) mod tests {
     fn the_strip_shows_the_highlighted_rows_explanation() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         let screen = screen_rows(&mut app).join("\n");
         assert!(screen.contains("Show album art on the Stage."), "{screen}");
 
@@ -964,7 +912,7 @@ pub(crate) mod tests {
         std::fs::write(&blocker, "a file").unwrap();
         let mut app = App::with_library(test_player(), None)
             .with_config_file(ConfigFile::new(blocker.join("config.toml")));
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::Enter);
 
         assert!(app.tui.show_cover, "the old value is back");
@@ -980,7 +928,7 @@ pub(crate) mod tests {
     #[test]
     fn without_a_config_file_the_change_applies_and_toasts_once() {
         let mut app = App::with_library(test_player(), None);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::Enter);
         assert!(!app.tui.show_cover, "the change applies for this run");
         press(&mut app, KeyCode::Enter);
@@ -1004,7 +952,7 @@ pub(crate) mod tests {
                 column: 5,
                 message: "expected `]`".into(),
             });
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::Enter);
 
         assert!(!app.tui.show_cover, "the change applies for this run");
@@ -1024,7 +972,7 @@ pub(crate) mod tests {
             sections
                 .iter()
                 .flat_map(|s| s.bindings.iter())
-                .any(|b| b.keys == "1–7" && b.action == "go to a sidebar entry")
+                .any(|b| b.keys == "1–6" && b.action == "go to a sidebar entry")
         );
     }
 
@@ -1035,7 +983,7 @@ pub(crate) mod tests {
             bit_perfect: true,
             ..SettingsValues::default()
         });
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::BitPerfect);
         press(&mut app, KeyCode::Enter);
 
@@ -1050,7 +998,7 @@ pub(crate) mod tests {
     fn layout_change_applies_live() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::LibraryLayout);
         press(&mut app, KeyCode::Enter);
 
@@ -1064,7 +1012,7 @@ pub(crate) mod tests {
     fn a_cover_protocol_without_a_terminal_query_waits_for_a_restart() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::CoverProtocol);
 
         press(&mut app, KeyCode::Enter);
@@ -1087,7 +1035,7 @@ pub(crate) mod tests {
     fn a_click_selects_a_row_but_not_a_heading_and_the_wheel_moves() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         screen_rows(&mut app);
         let hit = app.hits.page_list.expect("the list is drawn");
 
@@ -1111,7 +1059,7 @@ pub(crate) mod tests {
             bit_perfect: true,
             ..SettingsValues::default()
         });
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::BitPerfect);
         press(&mut app, KeyCode::Enter);
         assert!(app.bit_perfect_changed());
@@ -1128,7 +1076,7 @@ pub(crate) mod tests {
     fn a_cover_protocol_back_at_its_start_value_drops_the_restart_hint() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::CoverProtocol);
         // Auto is the start value; five steps (auto, kitty, sixel, halfblocks, off)
         // come back to it.
@@ -1197,7 +1145,7 @@ pub(crate) mod tests {
             device("usb", "USB DAC", false),
             device("hdmi", "HDMI", true),
         ];
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
 
@@ -1238,7 +1186,7 @@ pub(crate) mod tests {
             ..SettingsValues::default()
         });
         app.devices = vec![device("usb", "USB DAC", false)];
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
         // The picker opens on the current device; System default is row 0.
@@ -1255,7 +1203,7 @@ pub(crate) mod tests {
     fn esc_in_the_default_picker_returns_to_settings() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::DefaultDevice);
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Esc);
@@ -1270,7 +1218,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let music = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &[]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::AddFolder);
 
         press(&mut app, KeyCode::Enter);
@@ -1296,7 +1244,7 @@ pub(crate) mod tests {
     fn rescan_sends_rescan_all() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::RescanAll);
         press(&mut app, KeyCode::Enter);
 
@@ -1314,7 +1262,7 @@ pub(crate) mod tests {
             .unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
         app.library = LibraryPane::new(Some(library));
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
 
@@ -1343,7 +1291,7 @@ pub(crate) mod tests {
             "/music/a", "/music/b", "/music/c", "/music/d", "/music/e", "/music/f",
         ];
         let (mut app, host) = host_app(&dir, &folders);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         screen_rows(&mut app);
@@ -1376,7 +1324,7 @@ pub(crate) mod tests {
     fn the_settings_rows_catch_up_when_stage_shows_the_page_again() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, _host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('i'));
         assert_eq!(app.view, View::Stage);
@@ -1395,7 +1343,7 @@ pub(crate) mod tests {
     fn esc_cancels_the_removal() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Esc);
@@ -1414,7 +1362,7 @@ pub(crate) mod tests {
             ..RecordingHost::default()
         });
         app.library_host = Some(refusing);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Enter);
@@ -1428,7 +1376,7 @@ pub(crate) mod tests {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
         app.library_poll_every = Duration::ZERO;
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
 
         // The removal job finishes: the writer no longer lists the folder.
@@ -1467,11 +1415,11 @@ pub(crate) mod tests {
     fn a_removal_question_does_not_survive_closing_and_reopening_settings() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Esc);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         assert!(app.settings_confirm.is_none());
         press(&mut app, KeyCode::Enter);
 
@@ -1482,7 +1430,7 @@ pub(crate) mod tests {
     fn a_removal_question_does_not_survive_a_click_on_another_row() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         let folder = app
             .settings_rows
@@ -1500,7 +1448,7 @@ pub(crate) mod tests {
     fn a_removal_question_does_not_survive_jumping_to_the_last_row() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
         press(&mut app, KeyCode::Char('G'));
@@ -1521,7 +1469,7 @@ pub(crate) mod tests {
     fn a_removal_question_without_a_count_names_no_number() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, _host) = host_app(&dir, &["/music/a"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         select(&mut app, Row::Folder(PathBuf::from("/music/a")));
         press(&mut app, KeyCode::Char('d'));
 
@@ -1541,7 +1489,7 @@ pub(crate) mod tests {
     fn tab_and_shift_tab_move_focus_not_the_section() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         assert_eq!(app.settings_tab, Tab::Display);
         press(&mut app, KeyCode::Tab);
         assert_eq!(app.focus, Focus::Sidebar);
@@ -1561,7 +1509,7 @@ pub(crate) mod tests {
     fn choosing_a_section_drops_a_pending_folder_removal() {
         let dir = tempfile::tempdir().unwrap();
         let (mut app, host) = host_app(&dir, &["/music/jazz"]);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Library);
         press(&mut app, KeyCode::Char('d'));
         assert!(app.settings_confirm.is_some());
@@ -1580,7 +1528,7 @@ pub(crate) mod tests {
     fn the_shown_section_keeps_the_cursor() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::Down);
         press(&mut app, KeyCode::Down);
         app.open_section(Tab::Display);
@@ -1591,7 +1539,7 @@ pub(crate) mod tests {
     fn up_on_the_first_row_does_nothing() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::Up);
         assert_eq!(app.settings_cursor, 0);
         assert_eq!(app.page, Page::Settings);
@@ -1603,13 +1551,13 @@ pub(crate) mod tests {
     fn esc_and_help_work_from_the_sidebar() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::BackTab);
         press(&mut app, KeyCode::Char('?'));
         assert_eq!(app.modal, Modal::Help);
 
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         press(&mut app, KeyCode::BackTab);
         press(&mut app, KeyCode::Esc);
         assert_eq!(app.modal, Modal::None);
@@ -1620,7 +1568,7 @@ pub(crate) mod tests {
     fn a_fade_change_saves_and_reaches_the_player() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('l')); // play 150 -> 200
         assert_eq!(app.fades.play, Duration::from_millis(200));
@@ -1639,7 +1587,7 @@ pub(crate) mod tests {
             fades,
             ..SettingsValues::default()
         });
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(app.fades.play, Duration::from_millis(2000), "stops at 2 s");
@@ -1658,7 +1606,7 @@ pub(crate) mod tests {
         std::fs::write(&blocker, "a file").unwrap();
         let mut app = App::with_library(test_player(), None)
             .with_config_file(ConfigFile::new(blocker.join("config.toml")));
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('l'));
         assert_eq!(
@@ -1672,10 +1620,10 @@ pub(crate) mod tests {
     fn the_last_tab_is_kept_for_the_next_opening() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Library);
         press(&mut app, KeyCode::Esc);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         assert_eq!(app.settings_tab, Tab::Library);
     }
 
@@ -1683,7 +1631,7 @@ pub(crate) mod tests {
     fn the_sections_show_in_the_sidebar() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         let screen = screen_rows(&mut app).join("\n");
         for label in [
             "Display", "Audio", "Playback", "Library", "General", "Spotify",
@@ -1696,7 +1644,7 @@ pub(crate) mod tests {
     fn the_settings_page_has_no_popup_box_across_tabs() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         let _ = screen_rows(&mut app);
         assert_eq!(app.hits.overlay, None);
         app.open_section(Tab::General);
@@ -1719,7 +1667,7 @@ pub(crate) mod tests {
     fn the_cursor_shows_on_the_rows_only_while_they_have_focus() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         let cursor_bg = theme::selected().bg.expect("the cursor has a background");
         let cursor = screen_buffer(&mut app);
         let cursor_row = |app: &App| {
@@ -1739,7 +1687,7 @@ pub(crate) mod tests {
     fn the_settings_page_draws_without_panicking_in_tiny_terminals() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         let state = app.player.state();
         for (width, height) in [(1, 1), (3, 2), (10, 3), (20, 5), (40, 10), (60, 4)] {
             let mut terminal =
@@ -1754,7 +1702,7 @@ pub(crate) mod tests {
     fn a_click_on_a_section_shows_it() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         let _ = screen_buffer(&mut app);
         let (rect, _) = app
             .hits
@@ -1770,7 +1718,7 @@ pub(crate) mod tests {
 
     /// Settings on the Playback tab with the Crossfade prompt open.
     fn open_crossfade_prompt(app: &mut App) {
-        press(app, KeyCode::Char('7'));
+        press(app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(app, KeyCode::Char('G'));
         press(app, KeyCode::Enter);
@@ -1790,7 +1738,7 @@ pub(crate) mod tests {
     fn enter_on_a_slider_opens_a_prompt_and_saves_a_typed_value() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('G')); // Crossfade, last row
         press(&mut app, KeyCode::Enter);
@@ -1812,7 +1760,7 @@ pub(crate) mod tests {
     fn a_bad_value_keeps_the_prompt_open_with_the_range() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Char('G'));
         press(&mut app, KeyCode::Enter);
@@ -1832,7 +1780,7 @@ pub(crate) mod tests {
     fn paging_keys_leave_the_row_alone_while_a_value_is_typed() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter);
         assert!(app.settings_prompt.is_some());
@@ -1845,7 +1793,7 @@ pub(crate) mod tests {
     fn esc_closes_the_prompt_without_saving_and_keeps_settings_open() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter); // Fade in, the first row
         assert!(app.settings_prompt.is_some());
@@ -1866,7 +1814,7 @@ pub(crate) mod tests {
     fn keys_type_into_the_prompt_instead_of_switching_tabs() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::Char('2'));
@@ -1902,7 +1850,7 @@ pub(crate) mod tests {
     fn a_slider_row_draws_a_bar_and_its_value() {
         let dir = tempfile::tempdir().unwrap();
         let mut app = settings_app(&dir);
-        press(&mut app, KeyCode::Char('7'));
+        press(&mut app, KeyCode::Char('6'));
         app.open_section(Tab::Playback);
         let screen = screen_rows(&mut app);
         let row = screen

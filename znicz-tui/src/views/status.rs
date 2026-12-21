@@ -117,7 +117,7 @@ fn footer_placement(
     if shows_more { placed } else { plain }
 }
 
-/// The hint as drawn: `6 messages` carries the unread-alerts count.
+/// The hint as drawn: `5 messages` carries the unread-alerts count.
 fn display_label(hint: Hint, unread: Option<usize>) -> FooterLabel {
     let mut label = FooterLabel::from(hint);
     if hint == keys::MESSAGES_OPEN {

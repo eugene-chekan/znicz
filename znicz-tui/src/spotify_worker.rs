@@ -1,39 +1,26 @@
-//! A background connection for the Spotify calls that can be slow (up to about
-//! 40 s). The UI thread sends a request and drains the replies each tick, so
-//! no frame waits on Spotify. Generic over the tag, so Part 5 can reuse it.
+//! A background connection for the Spotify requests that can take a while
+//! (installing Soloist downloads it). The UI thread sends a request and drains
+//! the replies each tick, so no frame waits on Spotify. Generic over the tag.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
-use crate::spotify_browse::BrowseList;
 use znicz_core::{Result, SpotifyHost, SpotifyOp, SpotifyReply};
 
-/// What asked for a request. Settings' rows and the browser's lists go to the
-/// browse lane; playback goes to the transport lane (`spotify_mode::lane`).
+/// What asked for a request. Settings' rows go to the settings lane; playback
+/// goes to the transport lane, so Pause never waits behind an install.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpotifyAsk {
+    /// The `[spotify]` section, after Device name was saved.
     Configure,
-    BeginLogin,
-    CompleteLogin,
-    CancelLogin,
-    Logout,
-    Devices,
-    /// Spotify mode's browse request. `request` is the browser's; a reply with an old one is dropped.
-    Browse {
-        request: u64,
-        list: BrowseList,
-        offset: u32,
+    /// A new API key, or none (`cleared`).
+    SetKey {
+        cleared: bool,
     },
-    /// The queue, for the drawer.
-    Queue,
-    /// Any transport op: play, pause, next, previous, seek, volume, repeat, shuffle.
+    Install,
+    Pair,
+    /// Any transport op: play, pause, next, previous, seek, volume.
     Transport,
-    /// A track added to Spotify's queue. Its success re-reads the drawer at once.
-    QueueAdd,
-    /// A move to a Spotify Connect device. `name` is the device's, for the toast.
-    Transfer {
-        name: String,
-    },
 }
 
 /// The answer to one request, with the tag that asked for it.
@@ -88,7 +75,7 @@ mod tests {
     use super::*;
     use znicz_core::{SpotifyState, ZniczError};
 
-    /// Records each op; `Devices` blocks until the test sends a release.
+    /// Records each op; `Install` blocks until the test sends a release.
     struct Host {
         seen: Mutex<Vec<SpotifyOp>>,
         gate: Mutex<Receiver<()>>,
@@ -98,14 +85,12 @@ mod tests {
     impl SpotifyHost for Host {
         fn apply(&self, op: SpotifyOp) -> Result<SpotifyReply> {
             self.seen.lock().unwrap().push(op.clone());
-            if op == SpotifyOp::Devices {
+            if op == SpotifyOp::Install {
                 let _ = self.entered.send(());
                 self.gate.lock().unwrap().recv().unwrap();
-                return Ok(SpotifyReply::Devices {
-                    devices: Vec::new(),
-                });
+                return Ok(SpotifyReply::Done);
             }
-            if op == SpotifyOp::Logout {
+            if op == SpotifyOp::Pair {
                 return Err(ZniczError::Player("nope".into()));
             }
             Ok(SpotifyReply::Done)
@@ -142,17 +127,17 @@ mod tests {
         let (host, release, _started) = host();
         release.send(()).unwrap();
         let worker = SpotifyWorker::spawn(host.clone()).unwrap();
-        assert!(worker.send(SpotifyAsk::Configure, SpotifyOp::Touch));
-        assert!(worker.send(SpotifyAsk::Logout, SpotifyOp::Logout));
+        assert!(worker.send(SpotifyAsk::Transport, SpotifyOp::Play));
+        assert!(worker.send(SpotifyAsk::Pair, SpotifyOp::Pair));
         let first = wait_for(&worker);
-        assert_eq!(first.tag, SpotifyAsk::Configure);
+        assert_eq!(first.tag, SpotifyAsk::Transport);
         assert!(first.result.is_ok());
         let second = wait_for(&worker);
-        assert_eq!(second.tag, SpotifyAsk::Logout);
+        assert_eq!(second.tag, SpotifyAsk::Pair);
         assert!(second.result.is_err());
         assert_eq!(
             host.seen.lock().unwrap().as_slice(),
-            [SpotifyOp::Touch, SpotifyOp::Logout]
+            [SpotifyOp::Play, SpotifyOp::Pair]
         );
     }
 
@@ -160,13 +145,13 @@ mod tests {
     fn a_slow_op_does_not_block_try_recv() {
         let (host, release, started) = host();
         let worker = SpotifyWorker::spawn(host).unwrap();
-        worker.send(SpotifyAsk::Devices, SpotifyOp::Devices);
+        worker.send(SpotifyAsk::Install, SpotifyOp::Install);
         started.recv_timeout(Duration::from_secs(5)).unwrap();
         let before = Instant::now();
         assert!(worker.try_recv().is_none());
         assert!(before.elapsed() < Duration::from_millis(50));
         release.send(()).unwrap();
-        assert_eq!(wait_for(&worker).tag, SpotifyAsk::Devices);
+        assert_eq!(wait_for(&worker).tag, SpotifyAsk::Install);
     }
 
     #[test]

@@ -1,27 +1,21 @@
 //! The pause rule between Znicz and Spotify, run by the player process.
 //!
-//! - Spotify starts (an op through Znicz that starts playback): the service's
-//!   `on_start_playback` pauses the engine, if it plays.
-//! - Znicz starts: a watcher sees the engine start playing and asks Spotify to
-//!   pause. A single worker thread makes the calls, since one can block for
-//!   ~40 s.
+//! - Spotify starts (Soloist moves into playing, from a Spotify app or a Znicz
+//!   key): the service's `on_start_playback` pauses the engine, if it plays.
+//! - Znicz starts: a watcher sees the engine start playing and asks Soloist to
+//!   pause. That only queues a message on a local WebSocket, so the watcher
+//!   makes the call itself.
 //!
 //! The two cannot loop. The first only moves the engine away from `Playing`,
-//! and the watcher acts only on a start. Spotify's own pause never goes
-//! through the first path, because `Pause` does not start playback.
-//!
-//! Pause requests go through a bounded(1) channel. While one request is queued
-//! behind a slow call, further requests coalesce into it, so no start is lost
-//! and a flapping engine cannot pile up work.
+//! and the watcher acts only on a start; a pause of Soloist is not a start.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use crossbeam_channel::{Receiver, Sender};
 use znicz_core::{Command, PlaybackStatus, PlayerHandle, SpotifyConfig};
-use znicz_spotify::{ServiceOptions, SpotifyService, default_token_path};
+use znicz_spotify::{Paths, ServiceOptions, SpotifyService};
 
 /// How often the watcher samples the engine.
 const SAMPLE: Duration = Duration::from_millis(250);
@@ -68,9 +62,8 @@ impl StartDetector {
 /// Pause the engine, but only while it plays. `Pause` on a Stopped engine
 /// sets its status to `Paused`, which would misreport a stopped player.
 ///
-/// Called from inside `SpotifyHost::apply` on the IPC thread. It takes no lock
-/// the IPC server holds, and it only queues the command: it does not wait for
-/// the engine. The Spotify Web call that follows is what takes the time.
+/// Called on the Spotify service's thread. It only queues the command: it does
+/// not wait for the engine.
 pub fn pause_engine_if_playing(player: &PlayerHandle) {
     if status(player) != PlaybackStatus::Playing {
         return;
@@ -80,41 +73,29 @@ pub fn pause_engine_if_playing(player: &PlayerHandle) {
     }
 }
 
-/// Build the player's Spotify service. `None` only when there is no data
-/// folder for the token; with no client ID the service still runs
-/// (`NotConfigured`).
+/// Build the player's Spotify service. `None` only when the system names no
+/// data folder; with no key or no Soloist the service still runs and says so.
 pub fn start_service(config: SpotifyConfig, player: &PlayerHandle) -> Option<Arc<SpotifyService>> {
-    let Some(token_path) = default_token_path() else {
-        tracing::warn!("no data folder for the Spotify token: Spotify is unavailable");
+    let Some(paths) = Paths::from_env() else {
+        tracing::warn!("no data folder for Soloist: Spotify is unavailable");
         return None;
     };
     // A clone of the player handle is cheap and owns nothing of the service,
     // so the service and the player do not keep each other alive.
     let engine = player.clone();
     let options = ServiceOptions {
-        token_path,
+        paths,
         on_start_playback: Box::new(move || pause_engine_if_playing(&engine)),
     };
     Some(Arc::new(SpotifyService::start(config, options)))
 }
 
-/// Ask the worker for one pause. If a request is already queued, it will run
-/// after the current call and see the same Spotify state, so this one is
-/// dropped without losing a pause.
-fn request_pause(tx: &Sender<()>) {
-    let _ = tx.try_send(());
-}
-
-/// Watch the engine until `stop` is set. Each start asks the worker to pause
-/// Spotify, so this loop never blocks on Spotify. The worker exits when the
-/// watcher drops its sender, which happens when the watcher's loop ends.
+/// Watch the engine until `stop` is set. Each start pauses Soloist, if it plays.
 pub fn spawn_pause_watcher(
     player: PlayerHandle,
     spotify: Arc<SpotifyService>,
     stop: Arc<AtomicBool>,
 ) -> std::io::Result<JoinHandle<()>> {
-    let (tx, rx) = crossbeam_channel::bounded::<()>(1);
-    spawn_pause_worker(player.clone(), spotify, rx)?;
     thread::Builder::new()
         .name("znicz-spotify-pause".into())
         .spawn(move || {
@@ -122,62 +103,15 @@ pub fn spawn_pause_watcher(
             while !stop.load(Ordering::SeqCst) {
                 thread::sleep(SAMPLE);
                 if detector.observe(status(&player)) {
-                    request_pause(&tx);
+                    spotify.pause_if_playing();
                 }
             }
         })
 }
 
-/// The one thread that makes Spotify pause calls, one at a time.
-fn spawn_pause_worker(
-    player: PlayerHandle,
-    spotify: Arc<SpotifyService>,
-    rx: Receiver<()>,
-) -> std::io::Result<JoinHandle<()>> {
-    thread::Builder::new()
-        .name("spotify-pause".into())
-        .spawn(move || {
-            run_pause_worker(
-                rx,
-                move || status(&player),
-                || thread::sleep(SAMPLE),
-                move || spotify.pause_if_playing(),
-            );
-        })
-}
-
-/// Handle each queued request in turn. A request can wait behind a slow call,
-/// and Spotify may have started and paused Znicz in the meantime, so a request
-/// pauses Spotify only while the engine plays.
-///
-/// `Stopped` is also the short gap between two tracks, so it is read again
-/// after one `wait` before the request is dropped. `Paused` is dropped at once.
-fn run_pause_worker(
-    rx: Receiver<()>,
-    status: impl Fn() -> PlaybackStatus,
-    wait: impl Fn(),
-    pause: impl Fn(),
-) {
-    for () in rx.iter() {
-        let playing = match status() {
-            PlaybackStatus::Playing => true,
-            PlaybackStatus::Paused => false,
-            PlaybackStatus::Stopped => {
-                wait();
-                status() == PlaybackStatus::Playing
-            }
-        };
-        if playing {
-            pause();
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::collections::VecDeque;
-    use std::sync::atomic::AtomicUsize;
     use znicz_core::PlaybackStatus::{Paused, Playing, Stopped};
 
     /// Feed `samples` after `initial` (the watcher's first sample) and collect
@@ -213,60 +147,6 @@ mod tests {
     #[test]
     fn a_pause_by_the_engine_is_not_a_start() {
         assert_eq!(observe_all(Playing, &[Playing, Paused]), [false, false]);
-    }
-
-    /// Run one queued request against a fake sequence of engine samples and
-    /// return how many Spotify pauses it made. Each `status` read pops the next
-    /// sample; the wait between samples is counted, not slept.
-    fn pauses_for(samples: &[PlaybackStatus]) -> usize {
-        let (tx, rx) = crossbeam_channel::bounded::<()>(1);
-        request_pause(&tx);
-        drop(tx);
-        let samples = std::cell::RefCell::new(samples.iter().copied().collect::<VecDeque<_>>());
-        let pauses = AtomicUsize::new(0);
-        run_pause_worker(
-            rx,
-            || {
-                samples
-                    .borrow_mut()
-                    .pop_front()
-                    .expect("a sample for each read")
-            },
-            || {},
-            || {
-                pauses.fetch_add(1, Ordering::SeqCst);
-            },
-        );
-        pauses.load(Ordering::SeqCst)
-    }
-
-    #[test]
-    fn a_queued_pause_is_skipped_at_once_when_the_engine_is_paused() {
-        assert_eq!(pauses_for(&[Paused]), 0);
-    }
-
-    #[test]
-    fn a_queued_pause_runs_at_once_while_znicz_plays() {
-        assert_eq!(pauses_for(&[Playing]), 1);
-    }
-
-    #[test]
-    fn a_queued_pause_survives_a_stopped_gap_between_tracks() {
-        // The gap reads Stopped; one sample later the next track plays.
-        assert_eq!(pauses_for(&[Stopped, Playing]), 1);
-    }
-
-    #[test]
-    fn a_queued_pause_is_skipped_once_znicz_has_stopped() {
-        assert_eq!(pauses_for(&[Stopped, Stopped]), 0);
-    }
-
-    #[test]
-    fn requests_made_while_a_pause_is_queued_coalesce() {
-        let (tx, rx) = crossbeam_channel::bounded::<()>(1);
-        request_pause(&tx);
-        request_pause(&tx);
-        assert_eq!(rx.len(), 1, "the second request joins the queued one");
     }
 
     #[test]

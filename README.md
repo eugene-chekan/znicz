@@ -19,7 +19,7 @@
 - Session restore: queue, volume, mute, repeat, and shuffle survive a restart
 - Embedded album art in the TUI (Kitty / Sixel / half-blocks). Stream covers come from the ICY image, AudioAddict, an artist / title search (Deezer, then iTunes, then MusicBrainz and the Cover Art Archive), or the station's art, else the logo
 - MCP server: tools, resources, prompts, and bundled Agent Skills (same live player as the TUI)
-- Spotify control through the Web API: browse, search, play, queue and pick Connect devices in the TUI (`O`), or with `znicz spotify` and MCP. Bring your own Development Mode app; playback needs Premium
+- Spotify as a connection: Znicz runs Spotify Soloist, Spotify's own headless player, so this computer shows up as a device in every Spotify app. Now Playing shows the Spotify track, and Space, next, seek and volume control it. Znicz downloads Soloist on demand; you bring a Soloist API key from your own Spotify developer account, and pairing needs Premium.
 
 ## Install
 
@@ -109,15 +109,23 @@ znicz mcp
 znicz player
 znicz player stop
 
-# Spotify: log in, log out, show the login and what plays
-znicz spotify login
-znicz spotify logout
+# Spotify (Soloist): set the API key, install, pair, show what plays
+znicz spotify key          # reads the key from stdin; --clear removes it
+znicz spotify install      # download Soloist, or a newer build
+znicz spotify pair         # forget the pairing and pair again
 znicz spotify status
 ```
 
 ### Spotify
 
-Spotify does not let open-source apps share one client ID, so you use your own app. Register a free app at developer.spotify.com/dashboard, add the redirect URI `http://127.0.0.1:8898/callback`, and add yourself under User Management. Set `client_id` in `[spotify]` (or in the Spotify section of Settings), then run `znicz spotify login`. Over SSH, paste the address you were sent to, or forward the port first with `ssh -L 8898:127.0.0.1:8898`. Playback control needs Spotify Premium. In the TUI, `O` switches to Spotify mode.
+Znicz plays Spotify through **Spotify Soloist**, Spotify's headless Spotify Connect player. There is no Spotify browser in Znicz: you pick what to play in a Spotify app on your phone or computer, and the audio plays here.
+
+1. Make a Soloist API key on developer.spotify.com/dashboard (the *Soloist API Key* page). It starts with `spak_`.
+2. Save it in Settings → Spotify (`6`), or with `znicz spotify key`.
+3. Install Soloist from the same section, or with `znicz spotify install`. Builds exist for Linux (x86_64, arm64, arm32), Apple Silicon Macs and Windows x86_64. A build stops working after 90 days; install again to update.
+4. Open Spotify on a device on the same network, open the devices list and pick `Znicz`. Pairing needs Premium.
+
+While Spotify plays, Now Playing (the bar, the panel and Stage) shows its track, and Space, `n` / `p`, the seek arrows and the volume keys act on Spotify. Playing a local track pauses Spotify, and Spotify starting pauses Znicz. The key is kept in an owner-only file, not in `config.toml`. Soloist takes the key on its command line, so other users of the same computer can see it in the process list.
 
 ### Music library
 
@@ -171,8 +179,8 @@ The index is a SQLite file, by default `~/.local/share/znicz/library.db`
 The library is the home screen. At 120 columns and wider, the queue sits in a
 panel on the right with the now-playing cover and text; narrower, it is a side
 drawer (`]`). A sidebar on the left (from 70 columns) opens Playlists, Radio,
-Devices, Messages and Settings with the mouse. The digits `1`–`7` open the same entries from the keyboard:
-`2` opens saved playlists, `3` opens radio stations, `5` opens Devices and `7` opens Settings.
+Devices, Messages and Settings with the mouse. The digits `1`–`6` open the same entries from the keyboard:
+`2` opens saved playlists, `3` opens radio stations, `4` opens Devices and `6` opens Settings.
 Playlists and Radio share a keymap: `N` new, `R` rename or edit, `c` copy, `d` delete.
 In Playlists, `l` opens a playlist's rows, where `d` deletes a row, `Alt-↑` / `Alt-↓` moves it,
 Enter plays from it and `a` queues it. `n` and `e` are next track and repeat everywhere.
@@ -204,11 +212,11 @@ The overlay footer shows the running version. The essentials:
 
 | Key | Action |
 |-----|--------|
-| Space | Play / pause (also in Settings) |
-| s | Stop (Spotify mode refuses it: Space pauses) |
+| Space | Play / pause (also in Settings; Spotify while it plays) |
+| s | Stop (pauses Spotify while it plays) |
 | n | Next track |
 | p | Previous track |
-| 1–7 | Library, Playlists, Radio, Spotify, Devices, Messages, Settings |
+| 1–6 | Library, Playlists, Radio, Devices, Messages, Settings |
 | → ← | Seek ±5s (Shift-→ / Shift-← for ±30s) |
 | + / - | Volume in 1 % steps; `m` mutes (fades out and in over half a second) |
 | e / z | Repeat (off, all, one) / shuffle |
@@ -225,14 +233,14 @@ The overlay footer shows the running version. The essentials:
 | ] | Open / close the queue |
 | F | Add a music folder to the library (scan it) |
 | N / R / c / d | New / rename or edit / copy / delete, in Playlists and Radio |
-| 6 | Messages: recent history; unread warnings and errors are counted |
+| 5 | Messages: recent history; unread warnings and errors are counted |
 | J | Jump the library, the queue or an open playlist to the playing track |
 | Tab / Shift-Tab | Move between the sidebar, the main area and the queue (in the wide layout, the queue is the panel) |
 | Alt-↑ / Alt-↓ | Move the highlighted queue row or playlist row up / down |
 | Alt-← / Alt-→ | Pan a long title |
 | v / i | Stage: full-screen now playing (cover, details, signal path); again to return to Browse |
-| 5 | Devices |
-| 7 | Settings, in sections listed under it in the sidebar: display, audio, playback (fades and crossfade), library (music folders), general (update check), Spotify; saved to `config.toml` |
+| 4 | Devices |
+| 6 | Settings, in sections listed under it in the sidebar: display, audio, playback (fades and crossfade), library (music folders), general (update check), Spotify (Soloist, API key, device name, pairing); saved to `config.toml` |
 | ? / q | Help / quit TUI (`s` stops playback) |
 
 Some terminals do not send Alt-arrows (for example macOS Terminal until you
@@ -251,7 +259,7 @@ misbehaves. That log is not `session.toml` (the saved queue).
 ## Configuration
 
 Znicz writes this file with the defaults below on first start, unless a file is already there.
-Edit it by hand or in the TUI (`7`, Settings). Settings writes the same file in place and keeps your comments.
+Edit it by hand or in the TUI (`6`, Settings). Settings writes the same file in place and keeps your comments.
 
 | Platform | Path |
 |----------|------|
@@ -262,7 +270,7 @@ Edit it by hand or in the TUI (`7`, Settings). Settings writes the same file in 
 Default file (`znicz/src/default-config.toml`):
 
 ```toml
-# Znicz settings. Edit here or in the TUI (7).
+# Znicz settings. Edit here or in the TUI (6).
 # Reference: https://github.com/eugene-chekan/znicz#configuration
 
 [audio]
@@ -301,13 +309,12 @@ icons = "unicode"          # unicode | emoji | nerd (needs a Nerd Font: see READ
 search = true              # look radio covers up by artist / title (Deezer, iTunes, MusicBrainz)
 
 [spotify]
-# Control the Spotify app from Znicz. Needs your own Spotify developer app: register
-# a free one at https://developer.spotify.com/dashboard, add the redirect URI below,
-# then set client_id. Playback control needs a Premium account. Log in: znicz spotify login.
-# client_id = "0123456789abcdef0123456789abcdef"  # the app's client ID (32 hex characters)
-# redirect_port = 8898       # login listener on 127.0.0.1; redirect URI http://127.0.0.1:8898/callback
-# device = "Kitchen speaker" # preferred Spotify device, used when none is active; unset = none
-# open_browser = "auto"      # auto | always | never: open the login page in a browser
+# Znicz runs Spotify Soloist, Spotify's own player, as a device you pick in any Spotify
+# app. It needs a Soloist API key from your own developer account
+# (https://developer.spotify.com/dashboard, Soloist API Key page) and Premium.
+# Set it up in Settings → Spotify, or: znicz spotify key, then znicz spotify install.
+# device_name = "Znicz"      # how Znicz shows up in Spotify's device list
+# soloist_path = ""          # a Soloist binary of your own; unset = Znicz's copy, then PATH
 
 [updates]
 check = true               # ask GitHub for a new release once a day
@@ -365,7 +372,7 @@ use one, or the glyphs show as boxes or `?`.
 4. **Check it.** In bash or zsh, `printf '\U000F057E\n'`. In PowerShell,
    `[char]::ConvertFromUtf32(0xF057E)`. U+F057E is the volume-high glyph (󰕾). A speaker means
    the font works; boxes or `?` mean it does not.
-5. **Turn it on.** Open Settings (`7`), set Icons to `nerd`, or write `icons = "nerd"` under `[tui]`.
+5. **Turn it on.** Open Settings (`6`), set Icons to `nerd`, or write `icons = "nerd"` under `[tui]`.
 
 ## MCP (Cursor)
 
@@ -403,6 +410,7 @@ bit perfect or resampled.
 |-------|------|
 | `znicz-core` | Audio engine, player state, tag reading |
 | `znicz-library` | SQLite music index: scan, search, albums, library service |
+| `znicz-spotify` | Runs Spotify Soloist for the player: install, API key, pairing, WebSocket control |
 | `znicz-tui` | Ratatui frontend |
 | `znicz-mcp` | MCP server + skills |
 | `znicz` | CLI binary |

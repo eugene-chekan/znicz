@@ -4,13 +4,10 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use znicz_core::{FadeTimes, SpotifyConfig};
-use znicz_spotify::browser::OpenBrowser;
+use znicz_core::{FadeTimes, SpotifyConfig, SpotifyState, SpotifyStatus};
 
 use crate::folder_complete;
-use crate::spotify_rows::{self, SpotifyView};
 use crate::tui_config::{CoverProtocol, CoverSize, IconSet, LibraryLayout, TuiConfig};
-use znicz_core::SpotifyLogin;
 
 /// The Settings sections, in the order the sidebar lists them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -90,11 +87,14 @@ pub enum Row {
     AddFolder,
     RescanAll,
     UpdateCheck,
-    ClientId,
-    RedirectPort,
-    OpenBrowser,
-    Account,
-    PlaybackDevice,
+    /// Spotify Soloist: installed or not. Enter installs it, or the latest build.
+    Soloist,
+    /// The Soloist API key: set or not. Enter types a new one.
+    ApiKey,
+    /// The name Soloist shows in Spotify's device list.
+    DeviceName,
+    /// Where the connection stands. Enter pairs Soloist with a Spotify account.
+    SpotifyStatus,
 }
 
 /// How a row is edited.
@@ -104,8 +104,6 @@ pub enum Kind {
     Choice,
     /// A text row, typed in a prompt.
     Text,
-    /// A number row, typed in a prompt.
-    Number,
     Slider(Slider),
     Action,
     Folder,
@@ -179,11 +177,10 @@ pub fn rows(tab: Tab, folders: &[PathBuf]) -> Vec<Row> {
         }
         Tab::General => vec![Row::UpdateCheck],
         Tab::Spotify => vec![
-            Row::ClientId,
-            Row::RedirectPort,
-            Row::OpenBrowser,
-            Row::Account,
-            Row::PlaybackDevice,
+            Row::Soloist,
+            Row::ApiKey,
+            Row::DeviceName,
+            Row::SpotifyStatus,
         ],
     }
 }
@@ -208,11 +205,7 @@ impl Row {
             | Row::Crossfade => Tab::Playback,
             Row::Folder(_) | Row::AddFolder | Row::RescanAll => Tab::Library,
             Row::UpdateCheck => Tab::General,
-            Row::ClientId
-            | Row::RedirectPort
-            | Row::OpenBrowser
-            | Row::Account
-            | Row::PlaybackDevice => Tab::Spotify,
+            Row::Soloist | Row::ApiKey | Row::DeviceName | Row::SpotifyStatus => Tab::Spotify,
         }
     }
 
@@ -230,10 +223,8 @@ impl Row {
             Row::Crossfade => Kind::Slider(CROSSFADE_SLIDER),
             Row::DefaultDevice | Row::AddFolder | Row::RescanAll => Kind::Action,
             Row::Folder(_) => Kind::Folder,
-            Row::ClientId => Kind::Text,
-            Row::RedirectPort => Kind::Number,
-            Row::OpenBrowser | Row::PlaybackDevice => Kind::Choice,
-            Row::Account => Kind::Action,
+            Row::ApiKey | Row::DeviceName => Kind::Text,
+            Row::Soloist | Row::SpotifyStatus => Kind::Action,
         }
     }
 
@@ -262,11 +253,10 @@ impl Row {
             Row::AddFolder => "+ Add a folder…".into(),
             Row::RescanAll => "Rescan all folders".into(),
             Row::UpdateCheck => "Check for updates daily".into(),
-            Row::ClientId => "Client ID".into(),
-            Row::RedirectPort => "Redirect port".into(),
-            Row::OpenBrowser => "Open browser".into(),
-            Row::Account => "Account".into(),
-            Row::PlaybackDevice => "Playback device".into(),
+            Row::Soloist => "Soloist".into(),
+            Row::ApiKey => "API key".into(),
+            Row::DeviceName => "Device name".into(),
+            Row::SpotifyStatus => "Status".into(),
         }
     }
 
@@ -314,18 +304,17 @@ impl Row {
             Row::AddFolder => "Index another folder.",
             Row::RescanAll => "Look for new, changed and deleted files in every folder.",
             Row::UpdateCheck => "Ask GitHub once a day whether a new Znicz is out.",
-            Row::ClientId => {
-                "Your Spotify app's client ID, 32 hex characters. Get one at developer.spotify.com/dashboard: register a free app and add the redirect URI below to it. Empty clears it."
+            Row::Soloist => {
+                "Spotify Soloist, Spotify's own headless player, plays Spotify through this computer. Enter downloads it from Spotify (about 20 MB); Enter again fetches the latest build. A build runs for 90 days."
             }
-            Row::RedirectPort => {
-                "The local port the login callback listens on. Add exactly the URI shown to the Spotify app's Redirect URIs."
+            Row::ApiKey => {
+                "Your Soloist API key, from your Spotify developer account: developer.spotify.com/dashboard, Soloist API Key. It starts with spak_. Empty removes it."
             }
-            Row::OpenBrowser => {
-                "Open the login page in a browser. auto guesses from the terminal and does not open over SSH; always and never override the guess."
+            Row::DeviceName => {
+                "The name Soloist shows in your Spotify devices. Empty goes back to Znicz."
             }
-            Row::Account => "Log in to Spotify, or log out. Spotify playback needs Premium.",
-            Row::PlaybackDevice => {
-                "The Spotify device to use when none is active. Active device keeps whichever device Spotify is using."
+            Row::SpotifyStatus => {
+                "Enter pairs Soloist with your Spotify account: pick the device in a Spotify app on the same network. Spotify needs Premium. Once paired, play from any Spotify app; Now Playing shows the track."
             }
         }
     }
@@ -349,11 +338,13 @@ impl Row {
             Row::FadeTrack => Some(("audio.fade", "track_ms")),
             Row::FadeMute => Some(("audio.fade", "mute_ms")),
             Row::Crossfade => Some(("audio.fade", "crossfade_ms")),
-            Row::ClientId => Some(("spotify", "client_id")),
-            Row::RedirectPort => Some(("spotify", "redirect_port")),
-            Row::OpenBrowser => Some(("spotify", "open_browser")),
-            Row::PlaybackDevice => Some(("spotify", "device")),
-            Row::Folder(_) | Row::AddFolder | Row::RescanAll | Row::Account => None,
+            Row::DeviceName => Some(("spotify", "device_name")),
+            Row::Folder(_)
+            | Row::AddFolder
+            | Row::RescanAll
+            | Row::Soloist
+            | Row::ApiKey
+            | Row::SpotifyStatus => None,
         }
     }
 }
@@ -551,17 +542,15 @@ pub fn value_text(row: &Row, v: &Values) -> String {
         Row::FadeTrack => slider_text(v.fades.track, FADE_SLIDER),
         Row::FadeMute => slider_text(v.fades.mute, FADE_SLIDER),
         Row::Crossfade => slider_text(v.fades.crossfade, CROSSFADE_SLIDER),
-        Row::ClientId => {
-            if v.spotify.configured {
-                format!("{}…", v.spotify.client_id_head)
-            } else {
-                "not set".into()
-            }
+        Row::Soloist => soloist_text(&v.spotify),
+        Row::ApiKey => if v.spotify.state.key_set {
+            "set"
+        } else {
+            "not set"
         }
-        Row::RedirectPort => spotify_rows::redirect_uri(v.spotify.redirect_port),
-        Row::OpenBrowser => spotify_rows::open_browser_name(v.spotify.open_browser).into(),
-        Row::Account => spotify_rows::account_text(&v.spotify),
-        Row::PlaybackDevice => spotify_rows::device_value(&v.spotify.device),
+        .into(),
+        Row::DeviceName => v.spotify.device_name.clone(),
+        Row::SpotifyStatus => status_text(&v.spotify),
         Row::Folder(_) | Row::AddFolder | Row::RescanAll => String::new(),
     }
 }
@@ -578,36 +567,79 @@ pub fn hint_text(row: &Row, v: &Values) -> Option<&'static str> {
         }
         Row::Folder(_) => Some("d remove"),
         Row::AddFolder | Row::RescanAll => Some("↵"),
-        // Offline is a claim about the player's device list, so it needs a
-        // login and a list that arrived. Logged out, nothing is known.
-        Row::PlaybackDevice if v.spotify.configured => {
-            if v.spotify.login != SpotifyLogin::LoggedIn {
-                Some("unknown while logged out")
-            } else if v.spotify.devices_known
-                && !spotify_rows::device_online(&v.spotify, &v.spotify.device)
-            {
-                Some("offline")
-            } else {
-                None
-            }
-        }
-        Row::ClientId if v.spotify.player_differs => Some(spotify_rows::PLAYER_DIFFERS_HINT),
+        Row::Soloist if v.spotify.unavailable.is_none() => match &v.spotify.state.status {
+            SpotifyStatus::Installing | SpotifyStatus::Unsupported => None,
+            _ if v.spotify.state.binary.is_some() => Some("↵ update"),
+            _ => Some("↵ install"),
+        },
+        Row::ApiKey => Some("↵ set"),
+        Row::SpotifyStatus if !dimmed(row, v) => match v.spotify.state.status {
+            SpotifyStatus::Pairing | SpotifyStatus::Installing => None,
+            _ => Some("↵ pair"),
+        },
         _ => None,
     }
 }
 
-/// Rows that cannot be used until a client ID is set: the strip points at
-/// Client ID and their Enter does nothing.
+/// Rows that cannot be used yet: Status needs a key and Soloist installed, and
+/// nothing works while the player has no Spotify. Their Enter does nothing.
 pub fn dimmed(row: &Row, v: &Values) -> bool {
-    matches!(row, Row::Account | Row::PlaybackDevice) && !v.spotify.configured
+    let spotify = &v.spotify;
+    match row {
+        Row::SpotifyStatus => {
+            spotify.unavailable.is_some()
+                || !spotify.state.key_set
+                || spotify.state.binary.is_none()
+        }
+        Row::Soloist | Row::ApiKey | Row::DeviceName => spotify.unavailable.is_some(),
+        _ => false,
+    }
+}
+
+/// What the Spotify rows show: the player's Spotify state and the configured name.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SpotifyView {
+    pub state: SpotifyState,
+    /// `[spotify] device_name`, as the file has it.
+    pub device_name: String,
+    /// The player does not answer Spotify requests: why, for the rows.
+    pub unavailable: Option<String>,
+}
+
+/// The Soloist row: whether the binary is there, or what is happening to it.
+fn soloist_text(view: &SpotifyView) -> String {
+    if let Some(why) = &view.unavailable {
+        return why.clone();
+    }
+    match (&view.state.status, &view.state.binary) {
+        (SpotifyStatus::Installing, _) => "installing…".into(),
+        (SpotifyStatus::Unsupported, _) => "no build for this system".into(),
+        (SpotifyStatus::Expired, Some(_)) => "expired".into(),
+        (_, Some(_)) => "installed".into(),
+        (_, None) => "not installed".into(),
+    }
+}
+
+/// The Status row: the connection, with the last error when one is kept.
+fn status_text(view: &SpotifyView) -> String {
+    if view.unavailable.is_some() {
+        return "unavailable".into();
+    }
+    let line = view.state.status.describe(&view.device_name);
+    match &view.state.last_error {
+        Some(error) if !matches!(view.state.status, SpotifyStatus::Failed(_)) => {
+            format!("{line} ({error})")
+        }
+        _ => line,
+    }
 }
 
 /// The range a typed value must be in, for the prompt's label and error. `None`
 /// for rows that do not take typed values.
 pub fn prompt_range(row: &Row) -> Option<String> {
     match row {
-        Row::RedirectPort => Some("1024–65535".into()),
-        Row::ClientId => Some("32 hex characters, or empty".into()),
+        Row::ApiKey => Some("spak_…, or empty to remove".into()),
+        Row::DeviceName => Some("a name, or empty for Znicz".into()),
         _ => slider(row).map(slider_range_text),
     }
 }
@@ -730,11 +762,8 @@ pub struct SettingsValues {
     pub default_device: Option<String>,
     /// `[audio.fade]`.
     pub fades: FadeTimes,
-    /// Mirrors the `[spotify]` section of `config.toml`. It is re-read from the
-    /// file after each Spotify save, so it is what the file says, not this run's copy.
+    /// Mirrors the `[spotify]` section of `config.toml`.
     pub spotify: SpotifyConfig,
-    /// `[spotify] open_browser`.
-    pub open_browser: OpenBrowser,
 }
 
 impl Default for SettingsValues {
@@ -745,7 +774,6 @@ impl Default for SettingsValues {
             default_device: None,
             fades: FadeTimes::default(),
             spotify: SpotifyConfig::default(),
-            open_browser: OpenBrowser::default(),
         }
     }
 }
@@ -753,7 +781,6 @@ impl Default for SettingsValues {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use znicz_core::{SpotifyDevice, SpotifyLogin};
 
     fn folder(name: &str) -> PathBuf {
         PathBuf::from(format!("/music/{name}"))
@@ -775,154 +802,93 @@ mod tests {
     }
 
     #[test]
-    fn the_spotify_tab_has_five_rows_in_spec_order() {
+    fn the_spotify_tab_has_four_rows_in_order() {
         assert_eq!(
             rows(Tab::Spotify, &[]),
             vec![
-                Row::ClientId,
-                Row::RedirectPort,
-                Row::OpenBrowser,
-                Row::Account,
-                Row::PlaybackDevice,
+                Row::Soloist,
+                Row::ApiKey,
+                Row::DeviceName,
+                Row::SpotifyStatus
             ]
         );
         for row in rows(Tab::Spotify, &[]) {
             assert_eq!(row.tab(), Tab::Spotify);
         }
+        assert_eq!(Row::Soloist.kind(), Kind::Action);
+        assert_eq!(Row::ApiKey.kind(), Kind::Text);
+        assert_eq!(Row::DeviceName.kind(), Kind::Text);
+        assert_eq!(Row::SpotifyStatus.kind(), Kind::Action);
     }
 
     #[test]
-    fn the_spotify_kinds_match_the_spec_table() {
-        assert_eq!(Row::ClientId.kind(), Kind::Text);
-        assert_eq!(Row::RedirectPort.kind(), Kind::Number);
-        assert_eq!(Row::OpenBrowser.kind(), Kind::Choice);
-        assert_eq!(Row::Account.kind(), Kind::Action);
-        assert_eq!(Row::PlaybackDevice.kind(), Kind::Choice);
+    fn only_the_device_name_is_saved_in_the_config_file() {
+        assert_eq!(
+            Row::DeviceName.config_key(),
+            Some(("spotify", "device_name"))
+        );
+        assert_eq!(Row::Soloist.config_key(), None);
+        assert_eq!(
+            Row::ApiKey.config_key(),
+            None,
+            "the key has a file of its own"
+        );
+        assert_eq!(Row::SpotifyStatus.config_key(), None);
     }
 
     #[test]
-    fn the_spotify_config_keys_match_the_config_file() {
-        assert_eq!(Row::ClientId.config_key(), Some(("spotify", "client_id")));
-        assert_eq!(
-            Row::RedirectPort.config_key(),
-            Some(("spotify", "redirect_port"))
-        );
-        assert_eq!(
-            Row::OpenBrowser.config_key(),
-            Some(("spotify", "open_browser"))
-        );
-        assert_eq!(
-            Row::PlaybackDevice.config_key(),
-            Some(("spotify", "device"))
-        );
-        assert_eq!(Row::Account.config_key(), None);
-    }
-
-    #[test]
-    fn the_redirect_row_shows_the_uri_and_the_account_row_its_state() {
+    fn the_spotify_rows_show_the_install_the_key_and_the_status() {
         let tui = TuiConfig::default();
         let mut v = values(&tui);
-        v.spotify = SpotifyView {
-            configured: true,
-            redirect_port: 9001,
-            login: SpotifyLogin::NotLoggedIn,
-            ..SpotifyView::default()
-        };
-        assert_eq!(
-            value_text(&Row::RedirectPort, &v),
-            "http://127.0.0.1:9001/callback"
+        v.spotify.device_name = "Den".into();
+        assert_eq!(value_text(&Row::Soloist, &v), "not installed");
+        assert_eq!(hint_text(&Row::Soloist, &v), Some("↵ install"));
+        assert_eq!(value_text(&Row::ApiKey, &v), "not set");
+        assert_eq!(value_text(&Row::DeviceName, &v), "Den");
+        assert_eq!(value_text(&Row::SpotifyStatus, &v), "no API key");
+        assert!(
+            dimmed(&Row::SpotifyStatus, &v),
+            "pairing needs a key and Soloist"
         );
-        assert_eq!(value_text(&Row::Account, &v), "Not logged in");
-        assert_eq!(value_text(&Row::OpenBrowser, &v), "auto");
+
+        v.spotify.state.key_set = true;
+        v.spotify.state.binary = Some("/x/soloist".into());
+        v.spotify.state.status = SpotifyStatus::Ready;
+        assert_eq!(value_text(&Row::Soloist, &v), "installed");
+        assert_eq!(hint_text(&Row::Soloist, &v), Some("↵ update"));
+        assert_eq!(value_text(&Row::ApiKey, &v), "set");
+        assert!(value_text(&Row::SpotifyStatus, &v).contains("“Den”"));
+        assert!(!dimmed(&Row::SpotifyStatus, &v));
+        assert_eq!(hint_text(&Row::SpotifyStatus, &v), Some("↵ pair"));
+
+        v.spotify.state.status = SpotifyStatus::Installing;
+        assert_eq!(value_text(&Row::Soloist, &v), "installing…");
+        assert_eq!(hint_text(&Row::Soloist, &v), None);
     }
 
     #[test]
-    fn the_client_id_row_says_only_whether_an_id_is_set() {
+    fn a_kept_error_follows_the_status_and_an_old_player_dims_every_row() {
         let tui = TuiConfig::default();
         let mut v = values(&tui);
-        assert_eq!(value_text(&Row::ClientId, &v), "not set");
-        v.spotify.configured = true;
-        v.spotify.client_id_head = "0123abcd".into();
-        assert_eq!(value_text(&Row::ClientId, &v), "0123abcd…");
-    }
-
-    #[test]
-    fn the_playback_device_row_names_the_active_device_and_marks_an_offline_one() {
-        let tui = TuiConfig::default();
-        let mut v = values(&tui);
-        v.spotify.configured = true;
-        v.spotify.login = SpotifyLogin::LoggedIn;
-        assert_eq!(value_text(&Row::PlaybackDevice, &v), "Active device");
-        assert_eq!(hint_text(&Row::PlaybackDevice, &v), None);
-        v.spotify.device = "Garage".into();
-        assert_eq!(value_text(&Row::PlaybackDevice, &v), "Garage");
-        v.spotify.devices_known = true;
-        assert_eq!(hint_text(&Row::PlaybackDevice, &v), Some("offline"));
-    }
-
-    #[test]
-    fn a_device_is_offline_only_when_logged_in_and_the_list_has_arrived() {
-        let tui = TuiConfig::default();
-        let mut v = values(&tui);
-        v.spotify.configured = true;
-        v.spotify.device = "Garage".into();
-        v.spotify.login = SpotifyLogin::LoggedIn;
-        // Logged in, but no device list yet: nothing is known to be offline.
-        assert_eq!(hint_text(&Row::PlaybackDevice, &v), None);
-        // The list arrived and does not name the device.
-        v.spotify.devices_known = true;
-        assert_eq!(hint_text(&Row::PlaybackDevice, &v), Some("offline"));
-        // The list names it.
-        v.spotify.devices = vec![SpotifyDevice {
-            id: "g".into(),
-            name: "Garage".into(),
-            kind: "Speaker".into(),
-            is_active: false,
-            volume_percent: None,
-        }];
-        assert_eq!(hint_text(&Row::PlaybackDevice, &v), None);
-    }
-
-    #[test]
-    fn a_device_is_never_offline_while_logged_out() {
-        let tui = TuiConfig::default();
-        let mut v = values(&tui);
-        v.spotify.configured = true;
-        v.spotify.device = "EugeniusThink".into();
-        v.spotify.login = SpotifyLogin::NotLoggedIn;
-        v.spotify.devices_known = true;
+        v.spotify.state.key_set = true;
+        v.spotify.state.status = SpotifyStatus::NotInstalled;
+        v.spotify.state.last_error = Some("install: offline".into());
         assert_eq!(
-            hint_text(&Row::PlaybackDevice, &v),
-            Some("unknown while logged out")
+            value_text(&Row::SpotifyStatus, &v),
+            "Soloist is not installed (install: offline)"
         );
-        v.spotify.login = SpotifyLogin::Failed("expired".into());
-        assert_eq!(
-            hint_text(&Row::PlaybackDevice, &v),
-            Some("unknown while logged out")
-        );
-    }
-
-    #[test]
-    fn account_and_device_are_dimmed_until_a_client_id_is_set() {
-        let tui = TuiConfig::default();
-        let mut v = values(&tui);
-        assert!(dimmed(&Row::Account, &v));
-        assert!(dimmed(&Row::PlaybackDevice, &v));
-        assert!(!dimmed(&Row::ClientId, &v));
-        assert!(!dimmed(&Row::RedirectPort, &v));
-        assert!(!dimmed(&Row::OpenBrowser, &v));
-        v.spotify.configured = true;
-        assert!(!dimmed(&Row::Account, &v));
+        v.spotify.unavailable = Some("the player is too old".into());
+        for row in rows(Tab::Spotify, &[]) {
+            assert!(dimmed(&row, &v), "{row:?}");
+        }
+        assert_eq!(value_text(&Row::Soloist, &v), "the player is too old");
     }
 
     #[test]
     fn prompt_ranges_for_the_text_rows() {
-        assert_eq!(prompt_range(&Row::RedirectPort), Some("1024–65535".into()));
-        assert_eq!(
-            prompt_range(&Row::ClientId),
-            Some("32 hex characters, or empty".into())
-        );
-        assert_eq!(prompt_range(&Row::Account), None);
+        assert!(prompt_range(&Row::ApiKey).unwrap().contains("spak_"));
+        assert!(prompt_range(&Row::DeviceName).is_some());
+        assert_eq!(prompt_range(&Row::SpotifyStatus), None);
     }
 
     #[test]

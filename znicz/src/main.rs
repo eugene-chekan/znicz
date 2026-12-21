@@ -16,7 +16,6 @@ use znicz_core::{
 };
 use znicz_library::Library;
 use znicz_mcp::run_stdio;
-use znicz_spotify::browser::OpenBrowser;
 use znicz_tui::app::Engine;
 use znicz_tui::{
     App, ConfigFile, ConfigProblem, CoverSize, Resume, RunOutcome, SettingsValues, TuiConfig,
@@ -106,7 +105,7 @@ enum Commands {
         command: StationCmd,
     },
 
-    /// Log in to Spotify, log out, or show its status
+    /// Spotify through Spotify Soloist: status, install, API key, pairing
     Spotify {
         #[command(subcommand)]
         command: SpotifyCmd,
@@ -224,45 +223,51 @@ struct Config {
     spotify: SpotifySection,
 }
 
-/// `[spotify]`: the player's Spotify service, and how front ends open a browser.
+/// `[spotify]`: how the player runs Spotify Soloist. The API key is not kept
+/// here but in its own owner-only file (see `znicz spotify key`).
 #[derive(Debug, Deserialize, Default)]
 struct SpotifySection {
-    /// The Spotify app's client ID: 32 hex characters. Unset: not configured.
-    client_id: Option<String>,
-    /// The login listener's port on 127.0.0.1. Default 8898.
-    redirect_port: Option<u16>,
-    /// The device used when nothing is active. Unset: none.
-    device: Option<String>,
-    /// `auto`, `always` or `never`. Read by front ends only.
-    open_browser: Option<String>,
+    /// How Soloist shows up in Spotify apps. Default `Znicz`.
+    device_name: Option<String>,
+    /// A Soloist binary of your own. Unset: Znicz's copy, then `PATH`.
+    soloist_path: Option<String>,
+    /// Keys of the Web API integration before 0.26, read only to warn about them.
+    client_id: Option<toml::Value>,
+    redirect_port: Option<toml::Value>,
+    device: Option<toml::Value>,
+    open_browser: Option<toml::Value>,
 }
 
-/// The core config the player is given. `open_browser` is not part of it.
+/// The `[spotify]` keys of the Web API integration that the file still has.
+fn old_spotify_keys(section: &SpotifySection) -> Vec<&'static str> {
+    [
+        ("client_id", section.client_id.is_some()),
+        ("redirect_port", section.redirect_port.is_some()),
+        ("device", section.device.is_some()),
+        ("open_browser", section.open_browser.is_some()),
+    ]
+    .into_iter()
+    .filter_map(|(name, set)| set.then_some(name))
+    .collect()
+}
+
+/// The core config the player is given. Old Web API keys are ignored.
 fn spotify_config(section: &SpotifySection) -> SpotifyConfig {
+    let device_name = section
+        .device_name
+        .as_deref()
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+        .unwrap_or(znicz_core::DEFAULT_DEVICE_NAME)
+        .to_string();
     SpotifyConfig {
-        client_id: section
-            .client_id
+        device_name,
+        soloist_path: section
+            .soloist_path
             .as_deref()
-            .unwrap_or_default()
-            .trim()
-            .to_string(),
-        redirect_port: section.redirect_port.unwrap_or(SpotifyConfig::DEFAULT_PORT),
-        device: section.device.clone().unwrap_or_default(),
-    }
-}
-
-/// The browser setting. An unknown value logs a warning and means `auto`; it
-/// does not discard the rest of the config.
-fn open_browser_setting(section: &SpotifySection) -> OpenBrowser {
-    match section.open_browser.as_deref() {
-        None => OpenBrowser::default(),
-        Some(text) => OpenBrowser::parse(text).unwrap_or_else(|| {
-            tracing::warn!(
-                value = text,
-                "[spotify] open_browser: use auto, always or never"
-            );
-            OpenBrowser::default()
-        }),
+            .map(|p| expand_path(p.trim().to_string()).display().to_string())
+            .filter(|p| !p.is_empty())
+            .unwrap_or_default(),
     }
 }
 
@@ -380,13 +385,13 @@ fn main() -> color_eyre::Result<()> {
         ensure_default_config();
     }
     let (config, config_problem) = load_config(cli.config.as_deref());
-    // Text for `znicz spotify login`, which refuses to run on a broken file.
-    let spotify_problem = config_problem.as_ref().map(|problem| {
-        spotify_cli::config_problem_text(
-            &config_path(cli.config.as_deref()).unwrap_or_default(),
-            problem,
-        )
-    });
+    let old_keys = old_spotify_keys(&config.spotify);
+    if !old_keys.is_empty() {
+        tracing::warn!(
+            keys = old_keys.join(", "),
+            "[spotify]: these keys are no longer used; Znicz now runs Spotify Soloist (see `znicz spotify --help`)"
+        );
+    }
 
     if cli.list_devices {
         list_devices()?;
@@ -415,7 +420,6 @@ fn main() -> color_eyre::Result<()> {
             default_device: config.audio.device.clone(),
             fades,
             spotify: spotify_config(&config.spotify),
-            open_browser: open_browser_setting(&config.spotify),
         },
     };
     let config_file = cli.config.clone();
@@ -570,13 +574,9 @@ fn main() -> color_eyre::Result<()> {
             }
         },
         Some(Commands::Spotify { command }) => {
-            spotify_cli::run(
-                command,
-                spotify_config(&config.spotify),
-                spotify_problem,
-                open_browser_setting(&config.spotify),
-                || connect_agent(audio_config.device_id.as_deref(), config_file.as_deref()),
-            )?;
+            spotify_cli::run(command, spotify_config(&config.spotify), || {
+                connect_agent(audio_config.device_id.as_deref(), config_file.as_deref())
+            })?;
         }
         None => {
             run_tui(
@@ -854,7 +854,7 @@ fn run_player_daemon(
                 None
             }
         });
-    // Always built: with no client ID it answers as `NotConfigured`.
+    // Always built: with no key or no Soloist it says so in its state.
     let spotify_service = spotify_pause::start_service(spotify, &player);
     let spotify_host: Option<Arc<dyn znicz_core::SpotifyHost>> = spotify_service
         .clone()
@@ -869,7 +869,7 @@ fn run_player_daemon(
         spotify_host,
     )
     .map_err(|e| color_eyre::eyre::eyre!("{e}"))?;
-    if let Some(service) = spotify_service {
+    if let Some(service) = spotify_service.clone() {
         if let Err(e) =
             spotify_pause::spawn_pause_watcher(player.clone(), service, server.stop_flag())
         {
@@ -878,6 +878,10 @@ fn run_player_daemon(
     }
     install_player_signals(server.stop_flag());
     server.wait();
+    // Soloist goes with the player: it gives up its Connect device on the way.
+    if let Some(service) = spotify_service {
+        service.shutdown();
+    }
     if let Err(e) = save_session_from_player(&player, &session_path()?) {
         tracing::warn!("session.toml: {e}");
     }
@@ -1305,10 +1309,6 @@ fn run_mcp(
     config: Option<&Path>,
 ) -> color_eyre::Result<()> {
     let player = connect_agent(device, config)?;
-    // A second connection: a Spotify call can take about 40 s, and it must not
-    // hold up the player tools that use the first one.
-    let spotify = connect_agent(device, config)?;
-
     // A broken library must not stop the player tools from working.
     let library = library_path.and_then(|path| match Library::open(&path) {
         Ok(library) => Some(library),
@@ -1321,7 +1321,7 @@ fn run_mcp(
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(run_stdio(player, spotify, skills_dirs, library))
+        .block_on(run_stdio(player, skills_dirs, library))
         .map_err(|e| color_eyre::eyre::eyre!("{e}"))?;
     Ok(())
 }
@@ -1855,25 +1855,28 @@ mod tests {
     #[test]
     fn spotify_section_maps_to_the_core_config() {
         let config = parse_config_text(
-            "[spotify]\nclient_id = \"0123456789abcdef0123456789abcdef\"\nredirect_port = 9001\ndevice = \"Kitchen\"\nopen_browser = \"never\"\n",
+            "[spotify]\ndevice_name = \" Den \"\nsoloist_path = \"/opt/soloist\"\n",
         )
         .expect("parses");
         assert_eq!(
             spotify_config(&config.spotify),
             SpotifyConfig {
-                client_id: "0123456789abcdef0123456789abcdef".into(),
-                redirect_port: 9001,
-                device: "Kitchen".into(),
+                device_name: "Den".into(),
+                soloist_path: "/opt/soloist".into(),
             }
         );
-        assert_eq!(open_browser_setting(&config.spotify), OpenBrowser::Never);
     }
 
     #[test]
-    fn a_bad_open_browser_falls_back_to_auto_without_losing_the_config() {
-        let config =
-            parse_config_text("[spotify]\nopen_browser = \"sometimes\"\n").expect("parses");
-        assert_eq!(open_browser_setting(&config.spotify), OpenBrowser::Auto);
+    fn old_web_api_keys_still_parse_and_are_ignored() {
+        let config = parse_config_text(
+            "[spotify]\nclient_id = \"0123456789abcdef0123456789abcdef\"\nredirect_port = 9001\ndevice = \"Kitchen\"\nopen_browser = \"never\"\n",
+        )
+        .expect("parses");
+        assert_eq!(
+            old_spotify_keys(&config.spotify),
+            ["client_id", "redirect_port", "device", "open_browser"]
+        );
         assert_eq!(spotify_config(&config.spotify), SpotifyConfig::default());
     }
 
@@ -1881,6 +1884,6 @@ mod tests {
     fn the_default_config_maps_to_an_unconfigured_service() {
         let config = parse_config_text(DEFAULT_CONFIG).expect("default config parses");
         assert_eq!(spotify_config(&config.spotify), SpotifyConfig::default());
-        assert!(!spotify_config(&config.spotify).is_configured());
+        assert!(old_spotify_keys(&config.spotify).is_empty());
     }
 }

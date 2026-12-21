@@ -14,7 +14,6 @@ pub(crate) mod queue;
 mod radio;
 mod settings;
 pub mod sidebar;
-mod spotify;
 
 pub mod stage;
 mod status;
@@ -187,7 +186,6 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
                 Paragraph::new(now_playing::message_line(
                     &app.toasts,
                     scanning.as_ref(),
-                    now_playing::spotify_message(app).as_deref(),
                     usize::from(message_row.width),
                 )),
                 message_row,
@@ -210,11 +208,7 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
             app.playing.as_ref(),
         );
 
-        let title = if app.spotify_devices_page() {
-            spotify::render_connect_page(frame, list, app)
-        } else if app.in_spotify_mode() {
-            spotify::render_browser(frame, list, app)
-        } else if matches!(
+        let title = if matches!(
             app.page,
             Page::Playlists | Page::Radio | Page::Messages | Page::Devices | Page::Settings
         ) {
@@ -260,15 +254,11 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         {
             app.hits.drawer = Some(rect);
             frame.render_widget(Clear, rect);
-            if app.in_spotify_mode() {
-                spotify::render_queue(frame, rect, app);
-            } else {
-                let stats = app.queue_stats(state);
-                app.queue_title_slot =
-                    queue::title_slot(&stats, state.queue.len(), crate::views::inner_width(rect));
-                app.clamp_queue_pan(state);
-                queue::render(frame, rect, app, state, &stats);
-            }
+            let stats = app.queue_stats(state);
+            app.queue_title_slot =
+                queue::title_slot(&stats, state.queue.len(), crate::views::inner_width(rect));
+            app.clamp_queue_pan(state);
+            queue::render(frame, rect, app, state, &stats);
         }
         _ => {}
     }
@@ -296,11 +286,9 @@ pub fn render(frame: &mut Frame, app: &mut App, state: &PlayerState) {
         radio::render_form_popup(frame, list, app);
         radio::render_copy_popup(frame, list, app);
     }
-    // Settings' prompts and the login panel are popups over its page, unless a popup
-    // such as help is open over them.
+    // Settings' prompts are popups over its page, unless a popup such as help is open over them.
     if app.modal == Modal::None && app.shown_page() == Page::Settings {
         settings::render_prompt_popup(frame, list, app);
-        settings::render_login_popup(frame, list, app);
     }
     match (app.modal, popup) {
         (Modal::Help, Some(popup)) => help::render(frame, popup, app),

@@ -17,7 +17,7 @@ use crate::player::commands::Command;
 use crate::player::engine::{PlayerHandle, PlayerOps};
 use crate::player::state::{PlaybackStatus, PlayerState, Queue};
 use crate::session::SessionPersister;
-use crate::spotify_host::{SpotifyErrorKind, SpotifyLogin, SpotifyOp, SpotifyReply, SpotifyState};
+use crate::spotify_host::{SpotifyErrorKind, SpotifyOp, SpotifyReply, SpotifyState};
 
 const CONNECT_TIMEOUT: Duration = Duration::from_millis(400);
 
@@ -558,13 +558,14 @@ fn should_idle_exit(shared: &Shared, idle_since: &mut Option<Instant>) -> bool {
             .as_ref()
             .is_some_and(|host| host.status().busy())
     };
-    let logging_in = || {
-        shared
-            .spotify
-            .as_ref()
-            .is_some_and(|host| host.state().login == SpotifyLogin::LoggingIn)
+    // Soloist playing, pairing or being installed keeps the player up too.
+    let spotify_busy = || {
+        shared.spotify.as_ref().is_some_and(|host| {
+            let state = host.state();
+            state.is_playing() || state.status.is_busy()
+        })
     };
-    if stopped && no_ui && !scanning() && !logging_in() {
+    if stopped && no_ui && !scanning() && !spotify_busy() {
         let since = idle_since.get_or_insert_with(Instant::now);
         since.elapsed() >= shared.idle
     } else {
@@ -2157,52 +2158,65 @@ mod tests {
         assert!(!path.exists(), "idles out once the scan is done");
     }
 
-    /// Reports a login in progress while `logging_in` is set.
+    /// Reports Soloist pairing while `pairing` is set, and playing while `playing` is.
     #[derive(Default)]
-    struct LoginSpotify {
-        logging_in: AtomicBool,
+    struct BusySpotify {
+        pairing: AtomicBool,
+        playing: AtomicBool,
     }
 
-    impl crate::spotify_host::SpotifyHost for LoginSpotify {
+    impl crate::spotify_host::SpotifyHost for BusySpotify {
         fn apply(&self, _op: SpotifyOp) -> Result<SpotifyReply> {
             Ok(SpotifyReply::Done)
         }
 
         fn state(&self) -> SpotifyState {
-            let login = if self.logging_in.load(Ordering::SeqCst) {
-                SpotifyLogin::LoggingIn
+            let status = if self.pairing.load(Ordering::SeqCst) {
+                SpotifyStatus::Pairing
             } else {
-                SpotifyLogin::NotLoggedIn
+                SpotifyStatus::Ready
             };
+            let playback =
+                self.playing
+                    .load(Ordering::SeqCst)
+                    .then(|| crate::spotify_host::SpotifyPlayback {
+                        is_playing: true,
+                        ..Default::default()
+                    });
             SpotifyState {
-                login,
+                status,
+                playback,
                 ..SpotifyState::default()
             }
         }
     }
 
     #[test]
-    fn a_spotify_login_in_progress_holds_off_idle_exit() {
+    fn soloist_pairing_or_playing_holds_off_idle_exit() {
         let (_dir, path) = advertise_path();
         let (player, _thread) = spawn_player(AudioConfig::default());
-        let host = Arc::new(LoginSpotify::default());
-        host.logging_in.store(true, Ordering::SeqCst);
+        let host = Arc::new(BusySpotify::default());
+        host.pairing.store(true, Ordering::SeqCst);
         let _server =
             IpcServer::start_with_spotify(player, &path, Duration::from_millis(80), host.clone())
                 .expect("start ipc");
         thread::sleep(Duration::from_millis(500));
-        assert!(path.exists(), "must not idle-exit during a login");
-        host.logging_in.store(false, Ordering::SeqCst);
+        assert!(path.exists(), "must not idle-exit while pairing");
+        host.playing.store(true, Ordering::SeqCst);
+        host.pairing.store(false, Ordering::SeqCst);
+        thread::sleep(Duration::from_millis(500));
+        assert!(path.exists(), "must not idle-exit while Soloist plays");
+        host.playing.store(false, Ordering::SeqCst);
         let start = Instant::now();
         while path.exists() && start.elapsed() < Duration::from_secs(3) {
             thread::sleep(Duration::from_millis(50));
         }
-        assert!(!path.exists(), "idles out once the login is over");
+        assert!(!path.exists(), "idles out once Soloist is quiet");
     }
 
-    use crate::spotify_host::SpotifyLogin;
+    use crate::spotify_host::SpotifyStatus;
 
-    /// Records the ops it is given; refuses `Logout`.
+    /// Records the ops it is given; refuses `Pair`.
     #[derive(Default)]
     struct FakeSpotify {
         ops: Mutex<Vec<SpotifyOp>>,
@@ -2210,7 +2224,7 @@ mod tests {
 
     impl crate::spotify_host::SpotifyHost for FakeSpotify {
         fn apply(&self, op: SpotifyOp) -> Result<SpotifyReply> {
-            if op == SpotifyOp::Logout {
+            if op == SpotifyOp::Pair {
                 return Err(ZniczError::Spotify {
                     kind: SpotifyErrorKind::Other,
                     message: "refused".into(),
@@ -2222,7 +2236,7 @@ mod tests {
 
         fn state(&self) -> SpotifyState {
             SpotifyState {
-                login: SpotifyLogin::LoggedIn,
+                status: SpotifyStatus::Ready,
                 ..SpotifyState::default()
             }
         }
@@ -2339,7 +2353,7 @@ mod tests {
         let token = load_advertise(&path).expect("advertise").token;
         match client.rpc_raw(IpcRequest::SpotifyStatus { token }) {
             Ok(IpcResponse::SpotifyStatus { state }) => {
-                assert_eq!(state.login, SpotifyLogin::LoggedIn);
+                assert_eq!(state.status, SpotifyStatus::Ready);
             }
             other => panic!("{other:?}"),
         }
@@ -2376,13 +2390,13 @@ mod tests {
         assert_eq!(reply, SpotifyReply::Done);
         assert_eq!(host.ops.lock().unwrap().len(), 1);
 
-        let err = crate::spotify_host::SpotifyHost::apply(&client, SpotifyOp::Logout)
+        let err = crate::spotify_host::SpotifyHost::apply(&client, SpotifyOp::Pair)
             .expect_err("host refused");
         assert!(matches!(err, ZniczError::Spotify { .. }), "{err:?}");
         assert_eq!(err.to_string(), "refused");
     }
 
-    /// Refuses every op as a free account would, and counts the calls.
+    /// Refuses every op as a stopped Soloist would, and counts the calls.
     #[derive(Default)]
     struct KindSpotify {
         calls: Mutex<usize>,
@@ -2392,8 +2406,8 @@ mod tests {
         fn apply(&self, _op: SpotifyOp) -> Result<SpotifyReply> {
             *self.calls.lock().unwrap() += 1;
             Err(ZniczError::Spotify {
-                kind: SpotifyErrorKind::PremiumRequired,
-                message: "needs Spotify Premium".into(),
+                kind: SpotifyErrorKind::NotReady,
+                message: "Soloist is not ready".into(),
             })
         }
 
@@ -2424,8 +2438,8 @@ mod tests {
                     message,
                     spotify_kind,
                 } => {
-                    assert_eq!(message, "needs Spotify Premium");
-                    assert_eq!(spotify_kind, Some(SpotifyErrorKind::PremiumRequired));
+                    assert_eq!(message, "Soloist is not ready");
+                    assert_eq!(spotify_kind, Some(SpotifyErrorKind::NotReady));
                 }
                 other => panic!("{other:?}"),
             }
@@ -2468,16 +2482,16 @@ mod tests {
         // An older client reads a newer player's Spotify error: the extra
         // field is ignored.
         let with_kind = serde_json::to_string(&IpcResponse::Err {
-            message: "needs Spotify Premium".into(),
-            spotify_kind: Some(SpotifyErrorKind::PremiumRequired),
+            message: "Soloist is not ready".into(),
+            spotify_kind: Some(SpotifyErrorKind::NotReady),
         })
         .unwrap();
         assert!(
-            with_kind.contains(r#""spotify_kind":"premium_required""#),
+            with_kind.contains(r#""spotify_kind":"not_ready""#),
             "{with_kind}"
         );
         let OldResponse::Err { message } = serde_json::from_str(&with_kind).unwrap();
-        assert_eq!(message, "needs Spotify Premium");
+        assert_eq!(message, "Soloist is not ready");
     }
 
     #[test]
@@ -2489,14 +2503,14 @@ mod tests {
             IpcServer::start_with_spotify(player, &path, Duration::ZERO, host).expect("start ipc");
         let client = IpcClient::connect(&path, ClientRole::Agent).expect("connect");
         let state = crate::spotify_host::SpotifyHost::try_state(&client).expect("state");
-        assert_eq!(state.login, SpotifyLogin::LoggedIn);
+        assert_eq!(state.status, SpotifyStatus::Ready);
 
         let (_dir2, path2) = advertise_path();
         let (player2, _thread2) = spawn_player(AudioConfig::default());
         let _bare = IpcServer::start(player2, &path2).expect("start ipc");
         let bare = IpcClient::connect(&path2, ClientRole::Agent).expect("connect");
-        let err = crate::spotify_host::SpotifyHost::apply(&bare, SpotifyOp::Devices)
-            .expect_err("no host");
+        let err =
+            crate::spotify_host::SpotifyHost::apply(&bare, SpotifyOp::Pause).expect_err("no host");
         assert_eq!(err.to_string(), NO_SPOTIFY);
         assert!(crate::spotify_host::SpotifyHost::try_state(&bare).is_err());
         // `state` never fails: it falls back to the default.

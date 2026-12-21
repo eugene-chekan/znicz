@@ -30,6 +30,15 @@ impl LineEdit {
         &self.text
     }
 
+    /// The same buffer with every character drawn as `mask`, the caret where it
+    /// was: for a secret typed into a prompt.
+    pub fn masked(&self, mask: char) -> Self {
+        Self {
+            text: std::iter::repeat_n(mask, self.text.chars().count()).collect(),
+            cursor: self.cursor,
+        }
+    }
+
     pub fn insert(&mut self, c: char) {
         let i = self.byte_index();
         self.text.insert(i, c);
@@ -152,6 +161,15 @@ impl PartialEq<&str> for LineEdit {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn masked_hides_every_character_and_keeps_the_caret() {
+        let mut edit = LineEdit::from_text("spak_ab");
+        edit.left();
+        let masked = edit.masked('•');
+        assert_eq!(masked.as_str(), "•••••••");
+        assert_eq!(masked.split_at_cursor(), ("••••••", "•"));
+    }
 
     #[test]
     fn insert_in_the_middle_fixes_a_typo() {

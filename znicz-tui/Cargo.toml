@@ -22,7 +22,6 @@ image.workspace = true
 ratatui-image.workspace = true
 unicode-width.workspace = true
 toml_edit.workspace = true
-base64.workspace = true
 
 [dev-dependencies]
 lofty = "0.25"

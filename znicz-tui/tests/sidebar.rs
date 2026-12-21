@@ -74,7 +74,6 @@ fn the_sidebar_lists_the_sources_then_devices_messages_and_settings() {
             "Library",
             "Playlists",
             "Radio",
-            "Spotify",
             "Devices",
             "Messages",
             "Settings"
@@ -140,12 +139,12 @@ fn a_click_on_library_closes_any_popup() {
 fn a_click_on_a_blank_row_does_nothing() {
     let mut app = new_app();
     draw(&mut app, 80, 24);
-    let divider = row_of(&app, SidebarEntry::Spotify).y + 1;
+    let divider = row_of(&app, SidebarEntry::Radio).y + 1;
     let below_settings = row_of(&app, SidebarEntry::Settings).y + 1;
     app.on_mouse(left_click(2, divider));
     app.on_mouse(left_click(2, below_settings));
     assert_eq!(app.modal, Modal::None);
-    assert_eq!(app.hits.sidebar.len(), 7);
+    assert_eq!(app.hits.sidebar.len(), 6);
 }
 
 #[test]
@@ -155,7 +154,7 @@ fn the_sidebar_is_not_drawn_below_70_columns() {
     assert!(app.hits.sidebar.is_empty());
 
     draw(&mut app, 70, 20);
-    assert_eq!(app.hits.sidebar.len(), 7);
+    assert_eq!(app.hits.sidebar.len(), 6);
 }
 
 #[test]

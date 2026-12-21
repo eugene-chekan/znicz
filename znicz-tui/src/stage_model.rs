@@ -12,7 +12,6 @@ use znicz_core::{
 
 use crate::cover::CoverKey;
 use crate::format;
-use crate::spotify_mode::repeat_mode;
 use crate::views::stage::stream_query;
 
 /// How a piece of text is styled. The renderer maps each tone to a theme style.
@@ -171,13 +170,14 @@ impl StageModel {
         }
     }
 
-    /// The Spotify Stage. `now_ms` is Unix milliseconds (for `progress_at`);
-    /// `muted` is whether Spotify mode has `m` on.
+    /// The Stage while Spotify Soloist is in front. `now_ms` is Unix milliseconds
+    /// (for `progress_at`); `muted` is whether `m` silenced Soloist.
     pub fn from_spotify(state: &SpotifyState, now_ms: u64, muted: bool) -> Self {
         let playback = state.playback.as_ref();
         let status = spotify_status(playback);
-        let repeat = playback.map_or(RepeatMode::Off, |p| repeat_mode(p.repeat));
-        let shuffle = playback.is_some_and(|p| p.shuffle);
+        // Soloist has its own repeat and shuffle; Znicz neither shows nor sets them.
+        let repeat = RepeatMode::Off;
+        let shuffle = false;
         let item = playback.and_then(|p| p.item.as_ref());
         let (Some(playback), Some(item)) = (playback, item) else {
             return Self {
@@ -207,7 +207,7 @@ impl StageModel {
             volume: spotify_volume(playback, muted),
             repeat,
             shuffle,
-            signal: spotify_signal(playback),
+            signal: spotify_signal(&state.device_name),
             explanation: Some(SPOTIFY_EXPLANATION.into()),
             cover: item.image_url.clone().map(CoverKey::Url),
             empty: None,
@@ -218,16 +218,18 @@ impl StageModel {
 /// The title when nothing plays on Spotify.
 pub const SPOTIFY_NOTHING_TEXT: &str = "Nothing playing on Spotify";
 /// The hint under the title when nothing plays on Spotify.
-pub const SPOTIFY_HINT_TEXT: &str = "/ search · O znicz";
-/// The path explanation for Spotify Connect.
+pub const SPOTIFY_HINT_TEXT: &str = "play from a Spotify app";
+/// The path badge and the signal row's path while Soloist plays.
+pub const SPOTIFY_PATH: &str = "Spotify Soloist";
+/// The path explanation for Spotify Soloist.
 pub const SPOTIFY_EXPLANATION: &str =
-    "decoded and played by the Spotify app on that device; Znicz does not touch the audio";
+    "decoded and played by Spotify Soloist on this computer; Znicz does not touch the audio";
 
 fn spotify_status(playback: Option<&SpotifyPlayback>) -> PlaybackStatus {
     match playback {
         Some(p) if p.is_playing => PlaybackStatus::Playing,
-        Some(_) => PlaybackStatus::Paused,
-        None => PlaybackStatus::Stopped,
+        Some(p) if p.item.is_some() => PlaybackStatus::Paused,
+        _ => PlaybackStatus::Stopped,
     }
 }
 
@@ -240,19 +242,9 @@ fn spotify_head(item: &SpotifyTrack) -> Vec<StyledText> {
             tone: Tone::Subtitle,
         });
     }
-    let mut parts = Vec::new();
     if !item.album.is_empty() {
-        parts.push(item.album.clone());
-    }
-    if let Some(year) = item.year {
-        parts.push(year.to_string());
-    }
-    if let Some(n) = item.track_number {
-        parts.push(format!("track {n}"));
-    }
-    if !parts.is_empty() {
         out.push(StyledText {
-            text: parts.join(" · "),
+            text: item.album.clone(),
             tone: Tone::Dim,
         });
     }
@@ -260,22 +252,23 @@ fn spotify_head(item: &SpotifyTrack) -> Vec<StyledText> {
 }
 
 fn spotify_volume(playback: &SpotifyPlayback, muted: bool) -> Option<VolumeModel> {
-    let percent = playback.device.as_ref()?.volume_percent?;
+    let percent = playback.volume_percent?;
     Some(VolumeModel {
         volume: f32::from(percent) / 100.0,
         muted,
     })
 }
 
-/// The device the track plays on, as `<name> (<kind>)`.
-fn spotify_device(playback: &SpotifyPlayback) -> String {
-    match playback.device.as_ref() {
-        Some(device) => format!("{} ({})", device.name, device.kind),
-        None => "unknown device".into(),
+/// The device Soloist plays as: its name in Spotify's device list.
+fn spotify_device(device_name: &str) -> String {
+    if device_name.is_empty() {
+        "Soloist".into()
+    } else {
+        device_name.to_string()
     }
 }
 
-fn spotify_signal(playback: &SpotifyPlayback) -> Vec<SignalRow> {
+fn spotify_signal(device_name: &str) -> Vec<SignalRow> {
     vec![
         SignalRow {
             label: "source",
@@ -284,12 +277,12 @@ fn spotify_signal(playback: &SpotifyPlayback) -> Vec<SignalRow> {
         },
         SignalRow {
             label: "device",
-            value: spotify_device(playback),
+            value: spotify_device(device_name),
             tone: Tone::Plain,
         },
         SignalRow {
             label: "path",
-            value: "Spotify Connect".into(),
+            value: SPOTIFY_PATH.into(),
             tone: Tone::Good,
         },
     ]
@@ -374,7 +367,7 @@ impl TransportModel {
 }
 
 impl TransportModel {
-    /// The Spotify transport row. `muted` is whether Spotify mode has `m` on.
+    /// The transport row while Spotify Soloist is in front. `muted` is whether `m` silenced it.
     pub fn from_spotify(state: &SpotifyState, now_ms: u64, muted: bool) -> Self {
         let playback = state.playback.as_ref();
         let item = playback.and_then(|p| p.item.as_ref());
@@ -404,16 +397,18 @@ impl TransportModel {
                 }),
             ),
         };
-        let signal = playback.map(|p| ("spotify".to_string(), spotify_device(p)));
-        let path_badge = playback.map(|_| ("Spotify Connect".to_string(), Tone::Good));
+        let item_shown = item.is_some();
+        let signal =
+            item_shown.then(|| ("spotify".to_string(), spotify_device(&state.device_name)));
+        let path_badge = item_shown.then(|| (SPOTIFY_PATH.to_string(), Tone::Good));
         Self {
             status: spotify_status(playback),
             title,
             subtitle,
             seek,
             volume: playback.and_then(|p| spotify_volume(p, muted)),
-            repeat: playback.map_or(RepeatMode::Off, |p| repeat_mode(p.repeat)),
-            shuffle: playback.is_some_and(|p| p.shuffle),
+            repeat: RepeatMode::Off,
+            shuffle: false,
             signal,
             path_badge,
         }
@@ -611,41 +606,27 @@ mod tests {
         assert!(TransportModel::from_player(&state).path_badge.is_none());
     }
 
-    use znicz_core::{
-        SpotifyDevice, SpotifyLogin, SpotifyPlayback, SpotifyRepeat, SpotifyState, SpotifyTrack,
-    };
+    use znicz_core::{SpotifyPlayback, SpotifyState, SpotifyStatus, SpotifyTrack};
 
-    /// `So What` by Miles Davis, on Kitchen (Speaker), read at 1 000 000 ms
+    /// `So What` by Miles Davis, on Soloist named Kitchen, read at 1 000 000 ms
     /// with 83 s in; 562 s long.
     fn spotify(is_playing: bool) -> SpotifyState {
         SpotifyState {
-            login: SpotifyLogin::LoggedIn,
+            status: SpotifyStatus::Ready,
+            device_name: "Kitchen".into(),
             playback: Some(SpotifyPlayback {
                 item: Some(SpotifyTrack {
                     uri: "spotify:track:1".into(),
                     title: "So What".into(),
                     artists: vec!["Miles Davis".into()],
                     album: "Kind of Blue".into(),
-                    album_uri: "spotify:album:1".into(),
-                    year: Some(1959),
-                    track_number: Some(1),
                     duration_ms: 562_000,
                     image_url: Some("https://i.scdn.co/image/a".into()),
                 }),
-                unsupported: false,
                 is_playing,
                 progress_ms: 83_000,
                 read_at_ms: 1_000_000,
-                repeat: SpotifyRepeat::Off,
-                shuffle: false,
-                device: Some(SpotifyDevice {
-                    id: "d1".into(),
-                    name: "Kitchen".into(),
-                    kind: "Speaker".into(),
-                    is_active: true,
-                    volume_percent: Some(60),
-                }),
-                context_uri: None,
+                volume_percent: Some(60),
             }),
             ..SpotifyState::default()
         }
@@ -657,12 +638,12 @@ mod tests {
         let labels: Vec<_> = model.signal.iter().map(|r| r.label).collect();
         let values: Vec<_> = model.signal.iter().map(|r| r.value.as_str()).collect();
         assert_eq!(labels, ["source", "device", "path"]);
-        assert_eq!(values, ["spotify", "Kitchen (Speaker)", "Spotify Connect"]);
+        assert_eq!(values, ["spotify", "Kitchen", "Spotify Soloist"]);
         assert_eq!(model.signal[2].tone, Tone::Good);
         assert_eq!(
             model.explanation.as_deref(),
             Some(
-                "decoded and played by the Spotify app on that device; Znicz does not touch the audio"
+                "decoded and played by Spotify Soloist on this computer; Znicz does not touch the audio"
             )
         );
     }
@@ -671,7 +652,7 @@ mod tests {
     fn nothing_playing_on_spotify_has_the_logo_text_and_hint() {
         let model = StageModel::from_spotify(&SpotifyState::default(), 0, false);
         assert_eq!(model.title, "Nothing playing on Spotify");
-        assert_eq!(model.empty.unwrap().hint, "/ search · O znicz");
+        assert_eq!(model.empty.unwrap().hint, "play from a Spotify app");
         assert!(model.cover.is_none());
         assert!(model.seek.is_none() && model.volume.is_none());
     }
@@ -692,7 +673,7 @@ mod tests {
         let transport = TransportModel::from_spotify(&spotify(false), 1_000_000, false);
         assert_eq!(
             transport.path_badge,
-            Some(("Spotify Connect".to_string(), Tone::Good))
+            Some(("Spotify Soloist".to_string(), Tone::Good))
         );
     }
 
@@ -729,7 +710,7 @@ mod tests {
                     tone: Tone::Subtitle,
                 },
                 StyledText {
-                    text: "Kind of Blue · 1959 · track 1".into(),
+                    text: "Kind of Blue".into(),
                     tone: Tone::Dim,
                 },
             ]
@@ -737,7 +718,7 @@ mod tests {
     }
 
     #[test]
-    fn the_volume_is_the_device_percent_and_shows_muted() {
+    fn the_volume_is_soloists_percent_and_shows_muted() {
         let model = StageModel::from_spotify(&spotify(true), 1_000_000, true);
         assert_eq!(
             model.volume,
@@ -747,14 +728,7 @@ mod tests {
             })
         );
         let mut state = spotify(true);
-        state
-            .playback
-            .as_mut()
-            .unwrap()
-            .device
-            .as_mut()
-            .unwrap()
-            .volume_percent = None;
+        state.playback.as_mut().unwrap().volume_percent = None;
         assert!(
             StageModel::from_spotify(&state, 1_000_000, false)
                 .volume
@@ -770,10 +744,7 @@ mod tests {
             model.subtitle.as_deref(),
             Some("Miles Davis · Kind of Blue")
         );
-        assert_eq!(
-            model.signal,
-            Some(("spotify".into(), "Kitchen (Speaker)".into()))
-        );
+        assert_eq!(model.signal, Some(("spotify".into(), "Kitchen".into())));
         assert_eq!(model.status, PlaybackStatus::Playing);
     }
 }

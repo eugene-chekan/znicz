@@ -261,7 +261,7 @@ fn every_view_draws_at_every_size() {
 fn the_settings_page_draws_at_every_size() {
     let mut app = App::with_library(player(), None);
     app.library_status.folders = vec![PathBuf::from("/music/a")];
-    app.on_key(KeyEvent::new(KeyCode::Char('7'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('6'), KeyModifiers::NONE));
     // Last row of the Display tab, so the list has to scroll to show the cursor.
     app.on_key(KeyEvent::new(KeyCode::Char('G'), KeyModifiers::NONE));
 
@@ -308,7 +308,7 @@ fn the_preview_small_window_is_a_page_frame_at_48_by_14() {
 #[test]
 fn the_slider_rows_and_their_prompt_draw_at_every_size() {
     let mut app = App::with_library(player(), None);
-    app.on_key(KeyEvent::new(KeyCode::Char('7'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('6'), KeyModifiers::NONE));
     show_section(&mut app, Tab::Playback);
     // The Playback tab: fade bars, then Crossfade's bar and prompt.
     for &(width, height) in SIZES {
@@ -549,7 +549,7 @@ fn unread_alerts_show_once_the_message_expires() {
     app.toasts.warn("stream dropped");
     app.toasts.expire_live_for_test();
     let screen = draw(&mut app, 90, 24);
-    assert!(screen.contains("▲ 1 unread · 6"), "{screen}");
+    assert!(screen.contains("▲ 1 unread · 5"), "{screen}");
 }
 
 #[test]
@@ -794,7 +794,7 @@ fn the_footer_keeps_more_and_drops_low_priority_hints_when_narrow() {
     let wide = draw(&mut app, 120, 24);
     let row = footer(&wide);
     assert!(row.starts_with("Space pause · / search"), "{row}");
-    assert!(row.contains("6 messages"), "{row}");
+    assert!(row.contains("5 messages"), "{row}");
     assert!(row.trim_end().ends_with(&version), "{row}");
 
     let narrow = draw(&mut app, 40, 12);
@@ -934,7 +934,7 @@ fn the_footer_counts_unread_alerts() {
     // side), so the footer needs two more than before to keep this hint.
     let screen = draw(&mut app, 122, 24);
     let row = screen.lines().last().unwrap();
-    assert!(row.contains("6 messages (2)"), "{row}");
+    assert!(row.contains("5 messages (2)"), "{row}");
 }
 
 #[test]

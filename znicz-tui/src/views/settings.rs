@@ -1,6 +1,6 @@
 //! The Settings page: the active section's rows, and a strip explaining the row under the
-//! cursor as the page's last row. The value prompts, the removal and Spotify questions and
-//! the login panel are popups over the page.
+//! cursor as the page's last row. The value prompts and the removal and Spotify questions
+//! are popups over the page.
 
 use std::path::Path;
 
@@ -9,16 +9,21 @@ use ratatui::layout::Rect;
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Paragraph, Wrap};
 
-use crate::app::{App, LoginPanel, SpotifyConfirm, SpotifyPaste};
+use crate::app::{App, SpotifyConfirm};
 use crate::app::{FilterScope, underlying_in};
 use crate::folder_complete;
 use crate::format;
 use crate::hit::ListHit;
 use crate::line_edit::LineEdit;
 use crate::settings::{self, Row, Values, hint_text, value_text};
-use crate::spotify_rows;
 use crate::theme;
 use crate::views::{self, MainTitle, window::visible_window};
+
+/// The strip for Status before Soloist can run.
+const SET_UP_FIRST: &str = "Set the API key and install Soloist first.";
+
+/// The question before pairing a Soloist that is already signed in.
+const PAIR_QUESTION: &str = "Pair again? Soloist forgets its Spotify account and waits for a Spotify app on the same network to pick it. Enter pairs · Esc keeps the account.";
 
 /// Below this height the explanation takes one row instead of two.
 const TWO_LINE_STRIP_MIN_HEIGHT: u16 = 8;
@@ -80,14 +85,11 @@ pub fn render_page(frame: &mut Frame, main: Rect, app: &mut App) -> MainTitle {
         usize::from(list_area.height),
     );
     app.settings_scroll = window.start;
-    // A login panel covers the rows, so they take no clicks or wheel.
-    if app.spotify_login.is_none() {
-        app.hits.page_list = Some(ListHit {
-            inner: list_area,
-            offset: window.start,
-            len,
-        });
-    }
+    app.hits.page_list = Some(ListHit {
+        inner: list_area,
+        offset: window.start,
+        len,
+    });
     let app: &App = app;
     if let Some(row) = filter_row {
         views::pages::draw_filter_row(frame, row, app);
@@ -136,8 +138,7 @@ pub fn render_prompt_popup(frame: &mut Frame, main: Rect, app: &mut App) {
         frame.render_widget(Paragraph::new(question).wrap(Wrap { trim: false }), inner);
     } else if let Some(confirm) = &app.spotify_confirm {
         let question = match confirm {
-            SpotifyConfirm::Logout => spotify_rows::LOGOUT_QUESTION,
-            SpotifyConfirm::ClientId(_) => spotify_rows::CLIENT_ID_QUESTION,
+            SpotifyConfirm::Pair => PAIR_QUESTION,
         };
         let inner = views::draw_popup(frame, popup, "Spotify", "");
         frame.render_widget(Paragraph::new(question).wrap(Wrap { trim: false }), inner);
@@ -148,78 +149,24 @@ pub fn render_prompt_popup(frame: &mut Frame, main: Rect, app: &mut App) {
     app.hits.close = views::close_button_rect(popup);
 }
 
-/// The Spotify login panel as a popup over the Settings page: the URL and its wait line,
-/// then the paste prompt when an address is being typed. Sets the overlay and its close
-/// control; the X cancels the login.
-pub fn render_login_popup(frame: &mut Frame, main: Rect, app: &mut App) {
-    let Some(panel) = &app.spotify_login else {
-        return;
-    };
-    let popup = crate::layout::popup_rect(main);
-    let hints = if panel.paste.is_some() {
-        "Enter save · Esc cancel"
-    } else {
-        "c copy · Enter paste · Esc cancel the login"
-    };
-    let inner = views::draw_popup(frame, popup, "Spotify login", hints);
-    // The paste prompt keeps the popup's bottom row; the body above it clips, never the prompt.
-    let prompt_rows = u16::from(panel.paste.is_some() && inner.height > 0);
-    let body = Rect {
-        height: inner.height - prompt_rows,
-        ..inner
-    };
-    // The URL is one long word: the paragraph breaks it at the width.
-    frame.render_widget(
-        Paragraph::new(login_panel_body(panel)).wrap(Wrap { trim: false }),
-        body,
-    );
-    if let Some(paste) = panel.paste.as_ref().filter(|_| prompt_rows == 1) {
-        let row = Rect {
-            y: inner.bottom() - 1,
-            height: 1,
-            ..inner
-        };
-        frame.render_widget(Paragraph::new(paste_prompt_line(paste)), row);
-    }
-    app.hits.overlay = Some(popup);
-    app.hits.close = views::close_button_rect(popup);
-}
-
 /// The strip while a slider's typed value is open: the label with its range,
 /// then the text with its caret, then why the last Enter was refused.
 fn slider_prompt_line(row: &Row, text: &LineEdit, error: Option<&str>) -> Line<'static> {
     let range = settings::prompt_range(row).unwrap_or_default();
+    // The API key is a secret: the strip shows a dot per character.
+    let masked;
+    let text = if *row == Row::ApiKey {
+        masked = text.masked('•');
+        &masked
+    } else {
+        text
+    };
     let mut line = views::prompt_line(&format!("{} ({range}): ", row.label()), text);
     if let Some(range) = error {
         line.spans
             .push(Span::styled(format!("  must be {range}"), theme::warn()));
     }
     line
-}
-
-/// The strip while a pasted address is typed: the prompt, then why Spotify
-/// refused the last one.
-fn paste_prompt_line(paste: &SpotifyPaste) -> Line<'static> {
-    let mut line = views::prompt_line("Address: ", &paste.text);
-    if let Some(reason) = &paste.error {
-        line.spans
-            .push(Span::styled(format!("  {reason}"), theme::warn()));
-    }
-    line
-}
-
-/// The login panel's body in the list area: the URL with its keys, the wait
-/// line, and the notice when the browser did not open.
-fn login_panel_body(panel: &LoginPanel) -> Vec<Line<'static>> {
-    let mut lines: Vec<Line<'static>> =
-        spotify_rows::login_panel_lines(&panel.url, panel.listening)
-            .into_iter()
-            .map(|line| Line::from(Span::styled(line, theme::text())))
-            .collect();
-    if let Some(notice) = &panel.notice {
-        lines.push(Line::from(Span::styled(notice.clone(), theme::warn())));
-    }
-    lines
 }
 
 /// The dim strip text: the explanation of the row under the cursor (or why it
@@ -229,13 +176,10 @@ fn strip_explanation(app: &App, values: &Values) -> String {
         .settings_row_index()
         .and_then(|i| app.settings_rows.get(i))
     {
-        Some(row) if settings::dimmed(row, values) => spotify_rows::CLIENT_FIRST.into(),
-        Some(row)
-            if values.spotify.player_differs
-                && matches!(row, Row::RedirectPort | Row::PlaybackDevice) =>
-        {
-            spotify_rows::NOT_APPLIED.into()
-        }
+        Some(row) if settings::dimmed(row, values) => match &values.spotify.unavailable {
+            Some(why) => why.clone(),
+            None => SET_UP_FIRST.into(),
+        },
         Some(row) => row.explanation().into(),
         None => String::new(),
     }
@@ -268,7 +212,7 @@ fn values(app: &App) -> Values<'_> {
 /// One row: the label with its value and hint flush right. A slider row has its
 /// bar between the label and the value, as wide as fits.
 fn row_line(row: &Row, values: &Values, selected: bool, width: usize) -> Line<'static> {
-    // A row that needs a client ID first is drawn dim.
+    // A row that cannot be used yet is drawn dim.
     let body = if settings::dimmed(row, values) {
         theme::dim()
     } else {
@@ -390,72 +334,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_login_panel_is_a_popup_titled_spotify_login_over_the_page() {
-        use ratatui::Terminal;
-        use ratatui::backend::TestBackend;
-
-        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
-        let mut app = App::new(player);
-        app.page = crate::app::Page::Settings;
-        app.spotify_login = Some(LoginPanel {
-            url: "https://accounts.example.com/authorize?state=abc".into(),
-            listening: true,
-            paste: None,
-            notice: None,
-        });
-        let state = app.state();
-        let mut terminal = Terminal::new(TestBackend::new(120, 40)).expect("terminal");
-        terminal
-            .draw(|frame| crate::views::render(frame, &mut app, &state))
-            .expect("draw");
-        let popup = app.hits.overlay.expect("the login panel records its box");
-        let top: String = (popup.x..popup.right())
-            .map(|x| {
-                terminal.backend().buffer()[(x, popup.y)]
-                    .symbol()
-                    .to_string()
-            })
-            .collect();
-        assert!(top.contains("Spotify login"), "{top:?}");
-        assert_eq!(app.page, crate::app::Page::Settings);
-    }
-
-    #[test]
-    fn a_long_login_url_keeps_the_paste_prompt_and_its_caret_inside_the_popup() {
-        use ratatui::Terminal;
-        use ratatui::backend::TestBackend;
-
-        let (player, _thread) = znicz_core::spawn_player(znicz_core::AudioConfig::default());
-        let mut app = App::new(player);
-        app.page = crate::app::Page::Settings;
-        let url = format!("https://accounts.example.com/authorize?{}", "x".repeat(300));
-        app.spotify_login = Some(LoginPanel {
-            url,
-            listening: true,
-            paste: Some(SpotifyPaste {
-                text: LineEdit::from_text("https://"),
-                error: None,
-            }),
-            notice: None,
-        });
-        let state = app.state();
-        let mut terminal = Terminal::new(TestBackend::new(80, 24)).expect("terminal");
-        terminal
-            .draw(|frame| crate::views::render(frame, &mut app, &state))
-            .expect("draw");
-        let popup = app.hits.overlay.expect("the login panel records its box");
-        let buf = terminal.backend().buffer();
-        let inside: String = (popup.y..popup.bottom())
-            .flat_map(|y| (popup.x..popup.right()).map(move |x| buf[(x, y)].symbol().to_string()))
-            .collect();
-        assert!(
-            inside.contains("Address:"),
-            "the prompt is inside the popup"
-        );
-        assert!(inside.contains('█'), "the caret is inside the popup");
-    }
-
-    #[test]
     fn wrap_breaks_at_words_and_keeps_the_text_whole_when_it_fits() {
         assert_eq!(wrap("one two three", 20, 2), ["one two three"]);
         assert_eq!(wrap("one two three", 7, 2), ["one two", "three"]);
@@ -473,6 +351,29 @@ mod tests {
         assert_eq!(cut_left("~/Music", 20), "~/Music");
         assert_eq!(cut_left("~/Music/Archive/config.toml", 12), "…config.toml");
         assert_eq!(cut_left("abc", 0), "");
+    }
+
+    #[test]
+    fn the_api_key_prompt_shows_dots_and_other_prompts_show_the_text() {
+        let text = |line: Line<'static>| -> String {
+            line.spans
+                .iter()
+                .map(|span| span.content.as_ref())
+                .collect()
+        };
+        let key = text(slider_prompt_line(
+            &Row::ApiKey,
+            &LineEdit::from_text("spak_x"),
+            None,
+        ));
+        assert!(key.ends_with("••••••█"), "{key}");
+        assert!(!key.contains("spak_x"), "{key}");
+        let name = text(slider_prompt_line(
+            &Row::DeviceName,
+            &LineEdit::from_text("Kitchen"),
+            None,
+        ));
+        assert!(name.ends_with("Kitchen█"), "{name}");
     }
 
     #[test]

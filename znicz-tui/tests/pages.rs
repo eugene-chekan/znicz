@@ -94,9 +94,9 @@ fn esc_returns_to_the_library_from_each_page() {
     for (key, page) in [
         ('2', Page::Playlists),
         ('3', Page::Radio),
-        ('5', Page::Devices),
-        ('6', Page::Messages),
-        ('7', Page::Settings),
+        ('4', Page::Devices),
+        ('5', Page::Messages),
+        ('6', Page::Settings),
     ] {
         let (mut app, _dir) = fixture();
         press_char(&mut app, key);
@@ -163,12 +163,12 @@ fn opening_messages_puts_the_cursor_on_the_newest_row_as_today() {
     for i in 0..3 {
         app.toasts.info(format!("m{i}"));
     }
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     press_char(&mut app, 'j');
     press_char(&mut app, 'j');
     assert_eq!(app.message_cursor.selected(3), Some(2));
     press(&mut app, KeyCode::Esc);
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     assert_eq!(app.message_cursor.selected(3), Some(0));
 }
 
@@ -196,7 +196,7 @@ fn column_of(row: &str, text: &str) -> Option<usize> {
 #[test]
 fn the_messages_page_has_no_popup_box_and_its_title_in_the_top_edge() {
     let mut app = new_app();
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     let buf = draw_buffer(&mut app, 120, 40);
     let column = column_of(&row_text(&buf, 0), "Messages").expect("the top edge names the page");
     assert!(
@@ -210,7 +210,7 @@ fn the_messages_page_has_no_popup_box_and_its_title_in_the_top_edge() {
 #[test]
 fn the_messages_page_hints_stay_in_the_bottom_edge() {
     let mut app = new_app();
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     let buf = draw_buffer(&mut app, 120, 40);
     assert!(
         row_text(&buf, 39).contains("Esc close"),
@@ -231,7 +231,7 @@ fn opening_messages_marks_them_read_and_the_sidebar_count_clears() {
             .and_then(|(_, _, count)| count)
     };
     assert_eq!(messages_count(&app).as_deref(), Some("1"));
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     assert!(app.toasts.unread_alerts().is_none());
     assert_eq!(messages_count(&app), None);
 }
@@ -240,7 +240,7 @@ fn opening_messages_marks_them_read_and_the_sidebar_count_clears() {
 fn the_devices_page_is_a_page_not_a_popup() {
     let mut app = new_app();
     draw_buffer(&mut app, 120, 40);
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     draw_buffer(&mut app, 120, 40);
     assert_eq!(app.page, Page::Devices);
     assert_eq!(app.modal, Modal::None);
@@ -261,8 +261,8 @@ fn write_playlist(app: &App, name: &str) {
 fn every_page_draws_at_tiny_sizes() {
     type Open = fn(&mut App);
     let scenarios: [(&str, Open); 9] = [
-        ("messages", |app| press_char(app, '6')),
-        ("devices", |app| press_char(app, '5')),
+        ("messages", |app| press_char(app, '5')),
+        ("devices", |app| press_char(app, '4')),
         ("playlists", |app| press_char(app, '2')),
         ("playlist view", |app| {
             press_char(app, '2');
@@ -448,7 +448,7 @@ fn the_save_prompt_is_a_popup_over_the_playlists_page() {
 fn stage_over_the_messages_page_leaves_its_keys_inert() {
     let mut app = new_app();
     app.toasts.info("kept");
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
     press_char(&mut app, 'C');
@@ -475,7 +475,7 @@ fn stage_over_the_devices_page_does_not_switch_output() {
         name: "B".into(),
         is_default: false,
     }];
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
     let before = app.player.state().device_id.clone();
@@ -500,7 +500,7 @@ fn stage_over_the_devices_page_does_not_switch_output() {
 fn the_queue_opened_in_stage_closes_when_the_page_is_shown_again() {
     let mut app = new_app();
     draw_buffer(&mut app, 80, 24);
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     press_char(&mut app, 'i');
     press_char(&mut app, ']');
     assert!(app.queue_open);
@@ -623,7 +623,7 @@ fn stage_over_the_radio_page_leaves_its_keys_inert() {
 #[test]
 fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     show_section(&mut app, Tab::Audio);
     let buf = draw_buffer(&mut app, 120, 40);
     let top = row_text(&buf, 0);
@@ -634,7 +634,7 @@ fn the_settings_page_title_is_the_breadcrumb_with_the_section() {
 #[test]
 fn the_explanation_strip_is_the_bottom_of_the_settings_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     let buf = draw_buffer(&mut app, 120, 40);
     let explanation = settings::rows(Tab::Display, &[])[0].explanation();
     let head: String = explanation.chars().take(20).collect();
@@ -649,7 +649,7 @@ fn the_explanation_strip_is_the_bottom_of_the_settings_page() {
 #[test]
 fn the_explanation_strip_has_a_blank_cell_inside_each_divider() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     let buf = draw_buffer(&mut app, 120, 40);
     let rows = app.hits.page_list.expect("the rows are drawn").inner;
     // The strip is the row under the list. Its text sits between the two dividers, with
@@ -683,7 +683,7 @@ fn the_explanation_strip_has_a_blank_cell_inside_each_divider() {
 #[test]
 fn settings_values_keep_a_blank_cell_before_the_right_divider() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     show_section(&mut app, Tab::Display);
     let buf = draw_buffer(&mut app, 120, 40);
     let rows = app.hits.page_list.expect("the rows are drawn").inner;
@@ -697,7 +697,7 @@ fn settings_values_keep_a_blank_cell_before_the_right_divider() {
 #[test]
 fn the_settings_rows_keep_their_room_at_48_by_14() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     let buf = draw_buffer(&mut app, 48, 14);
     let rows = app.hits.page_list.expect("the rows are drawn").inner;
     assert!(rows.width > 0 && rows.height > 0, "{rows:?}");
@@ -711,7 +711,7 @@ fn the_settings_rows_keep_their_room_at_48_by_14() {
 #[test]
 fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     let buf = draw_buffer(&mut app, 80, 24);
     let settings_row = app
         .hits
@@ -744,7 +744,7 @@ fn the_six_sections_are_listed_under_settings_in_the_sidebar_at_80x24() {
 #[test]
 fn the_slider_prompt_is_a_popup_over_the_settings_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     show_section(&mut app, Tab::Playback);
     press(&mut app, KeyCode::Enter);
     let buf = draw_buffer(&mut app, 120, 40);
@@ -762,7 +762,7 @@ fn the_slider_prompt_is_a_popup_over_the_settings_page() {
 #[test]
 fn a_settings_page_with_all_six_sections_draws_at_every_size() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     for tab in Tab::ALL {
         show_section(&mut app, tab);
         for (width, height) in [(0u16, 0u16), (1, 1), (10, 3), (47, 13), (48, 14), (80, 24)] {
@@ -782,7 +782,7 @@ fn a_settings_page_with_all_six_sections_draws_at_every_size() {
 #[test]
 fn stage_over_the_settings_page_leaves_its_keys_inert() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     let before = app.tui.show_cover;
     press_char(&mut app, 'i');
     assert_eq!(app.view, View::Stage);
@@ -805,7 +805,7 @@ fn stage_over_the_settings_page_leaves_its_keys_inert() {
 fn the_config_path_is_the_settings_pages_top_right_note() {
     let (app, dir) = fixture();
     let mut app = app.with_config_file(ConfigFile::new(dir.path().join("config.toml")));
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     let buf = draw_buffer(&mut app, 120, 40);
     let top = row_text(&buf, 0);
     assert!(top.contains("Settings › Display"), "{top:?}");
@@ -818,7 +818,7 @@ fn the_config_path_is_the_settings_pages_top_right_note() {
 #[test]
 fn the_explanation_takes_two_rows_on_a_tall_settings_page() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     show_section(&mut app, Tab::Playback);
     press_char(&mut app, 'G');
     draw_buffer(&mut app, 80, 24);
@@ -922,8 +922,8 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
         for (page_key, page) in [
             ('2', Page::Playlists),
             ('3', Page::Radio),
-            ('5', Page::Devices),
-            ('6', Page::Messages),
+            ('4', Page::Devices),
+            ('5', Page::Messages),
         ] {
             let (mut app, _dir) = fixture();
             draw(&mut app, width, height);
@@ -951,7 +951,7 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
         // Settings has the same keys: `]` opens the queue and Tab moves focus.
         let (mut app, _dir) = fixture();
         draw(&mut app, width, height);
-        press_char(&mut app, '7');
+        press_char(&mut app, '6');
         draw(&mut app, width, height);
         press(&mut app, KeyCode::Char(']'));
         assert!(
@@ -971,7 +971,7 @@ fn bracket_and_tab_work_on_a_page_wide_and_narrow() {
 #[test]
 fn bracket_on_the_devices_page_reaches_the_queue() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     assert_eq!(app.page, Page::Devices);
     press_char(&mut app, ']');
     assert!(app.queue_open, "narrow: ] opens the drawer over Devices");
@@ -980,7 +980,7 @@ fn bracket_on_the_devices_page_reaches_the_queue() {
 
     let (mut app, _dir) = fixture();
     draw(&mut app, 120, 40);
-    press_char(&mut app, '5');
+    press_char(&mut app, '4');
     draw(&mut app, 120, 40);
     press_char(&mut app, ']');
     assert_eq!(app.focus, Focus::Queue, "wide: ] focuses the panel queue");
@@ -990,7 +990,7 @@ fn bracket_on_the_devices_page_reaches_the_queue() {
 
 #[test]
 fn queue_keys_act_on_the_queue_from_a_page() {
-    for page_key in ['2', '3', '6'] {
+    for page_key in ['2', '3', '5'] {
         let (mut app, _dir) = fixture();
         queue_three(&mut app);
         press_char(&mut app, page_key);
@@ -1012,7 +1012,7 @@ fn queue_keys_act_on_the_queue_from_a_page() {
 fn the_queue_marks_work_from_a_page() {
     // `x` marks the queue row under the cursor and Shift-↑/↓ extend marks: from Messages
     // and Devices alike, the queue's marks act on the queue, so `d` removes the marked rows.
-    for page_key in ['6', '5'] {
+    for page_key in ['5', '4'] {
         let (mut app, _dir) = fixture();
         queue_three(&mut app);
         press_char(&mut app, page_key);
@@ -1109,7 +1109,7 @@ fn a_click_on_a_narrow_drawer_row_over_a_page_does_not_reach_the_page_row() {
 fn playback_keys_work_over_every_page() {
     // Space reaches playback on Playlists, Radio, Devices, Messages and Settings. An empty queue
     // makes playback say so, which shows the key got through without an audio device.
-    for page_key in ['2', '3', '5', '6', '7'] {
+    for page_key in ['2', '3', '4', '5', '6'] {
         let (mut app, _dir) = fixture();
         press_char(&mut app, page_key);
         let page = app.page;
@@ -1126,7 +1126,7 @@ fn playback_keys_work_over_every_page() {
         assert_eq!(app.page, page, "the page stays open");
     }
     // `n` skips a track on every page: Playlists and Radio take it too, since new is `N` now.
-    for page_key in ['2', '3', '5', '6', '7'] {
+    for page_key in ['2', '3', '4', '5', '6'] {
         let (mut app, _dir) = fixture();
         queue_three(&mut app);
         press_char(&mut app, page_key);
@@ -1139,7 +1139,7 @@ fn playback_keys_work_over_every_page() {
 
 #[test]
 fn library_keys_do_nothing_on_a_page() {
-    for page_key in ['3', '5', '6', '7'] {
+    for page_key in ['3', '4', '5', '6'] {
         let (mut app, _dir) = library_fixture();
         press_char(&mut app, page_key);
         let page = app.page;
@@ -1220,7 +1220,7 @@ fn esc_clears_a_page_filter_then_returns_to_the_library() {
 fn slash_on_an_empty_page_shows_the_prompt_row_under_the_placeholder() {
     // Radio, Playlists and Messages have no rows here. Their placeholder must not hide
     // the filter row: `/` opens a prompt the user can see.
-    for (page_key, placeholder) in [('2', "(empty)"), ('3', "(empty)"), ('6', "No messages")] {
+    for (page_key, placeholder) in [('2', "(empty)"), ('3', "(empty)"), ('5', "No messages")] {
         let (mut app, _dir) = fixture();
         press_char(&mut app, page_key);
         press_char(&mut app, '/');
@@ -1471,7 +1471,7 @@ fn enter_on_a_filtered_station_plays_that_station() {
 #[test]
 fn a_filter_in_settings_keeps_only_the_shown_sections_matching_rows() {
     let (mut app, _dir) = fixture();
-    press_char(&mut app, '7');
+    press_char(&mut app, '6');
     show_section(&mut app, Tab::Display);
     press_char(&mut app, '/');
     type_text(&mut app, "cover");
@@ -1537,7 +1537,7 @@ fn switching_pages_drops_a_kept_filter() {
     type_text(&mut app, "rock");
     press(&mut app, KeyCode::Enter);
     press_char(&mut app, '2');
-    press_char(&mut app, '6');
+    press_char(&mut app, '5');
     press_char(&mut app, '2');
     let rows = screen_rows(&mut app);
     assert!(

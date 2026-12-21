@@ -309,7 +309,7 @@ fn a_click_inside_help_does_not_close_it() {
 #[test]
 fn a_click_outside_the_devices_overlay_does_not_close_it() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE));
     app.on_mouse(left_click(0, 0));
     assert_eq!(app.page, Page::Devices);
 }
@@ -396,7 +396,7 @@ fn a_click_on_close_closes_the_queue_drawer() {
 #[test]
 fn a_devices_row_click_moves_the_cursor_without_applying() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE));
     app.devices = vec![
         znicz_core::AudioDeviceInfo {
             id: "a".into(),
@@ -425,7 +425,7 @@ fn a_devices_row_click_moves_the_cursor_without_applying() {
 #[test]
 fn a_click_outside_devices_does_not_close_the_overlay() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE));
     app.on_mouse(left_click(0, 0));
     assert_eq!(app.page, Page::Devices);
 }
@@ -588,7 +588,7 @@ fn a_footer_help_hit_opens_help() {
 #[test]
 fn a_footer_esc_hit_closes_devices() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE));
     app.hits.footer_hints = vec![FooterHit {
         rect: Rect::new(10, 23, 9, 1),
         key: KeyEvent::new(KeyCode::Esc, KeyModifiers::NONE),
@@ -637,7 +637,7 @@ fn a_footer_add_hit_queues_the_selected_track() {
 #[test]
 fn a_footer_hit_runs_while_an_overlay_is_open() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE));
     app.hits.footer_hints = vec![FooterHit {
         rect: Rect::new(0, 23, 7, 1),
         key: KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE),
@@ -700,7 +700,7 @@ fn a_click_selects_a_message_row_and_the_wheel_moves_it() {
     for i in 0..4 {
         app.toasts.info(format!("m{i}"));
     }
-    app.on_key(KeyEvent::new(KeyCode::Char('6'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
     app.hits.page_list = Some(ListHit {
         inner: Rect::new(11, 3, 58, 8),
         offset: 0,
@@ -715,7 +715,7 @@ fn a_click_selects_a_message_row_and_the_wheel_moves_it() {
 #[test]
 fn the_help_x_returns_to_the_modal_it_replaced() {
     let mut app = new_app();
-    app.on_key(KeyEvent::new(KeyCode::Char('5'), KeyModifiers::NONE));
+    app.on_key(KeyEvent::new(KeyCode::Char('4'), KeyModifiers::NONE));
     app.on_key(KeyEvent::new(KeyCode::Char('?'), KeyModifiers::NONE));
     app.hits.close = Some(Rect::new(68, 4, 1, 1));
     app.on_mouse(left_click(68, 4));

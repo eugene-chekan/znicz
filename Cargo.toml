@@ -3,7 +3,7 @@ resolver = "2"
 members = ["znicz-core", "znicz-library", "znicz-spotify", "znicz-tui", "znicz-mcp", "znicz"]
 
 [workspace.package]
-version = "0.25.0"
+version = "0.26.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 authors = ["Eugene Chekan"]
@@ -16,10 +16,6 @@ semver = "1"
 tempfile = "3"
 unicode-normalization = "0.1"
 ureq = "3"
-sha2 = "0.10"
-base64 = "0.22"
-getrandom = "0.3"
-percent-encoding = "2"
 symphonia = { version = "0.5", features = ["all"] }
 cpal = "0.15"
 rtrb = "0.3"
@@ -39,6 +35,8 @@ rmcp = { version = "0.3", features = ["server", "transport-io"] }
 schemars = { version = "1.2", features = ["derive"] }
 clap = { version = "4", features = ["derive"] }
 dirs = "6"
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+libc = "0.2"
 lofty = "0.25"
 unicode-width = "0.2"
 # `bundled` compiles SQLite from source so Linux and Windows builds do not need

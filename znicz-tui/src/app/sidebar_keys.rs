@@ -39,8 +39,7 @@ impl App {
     }
 
     /// Move the sidebar cursor `delta` entries, stopping at either end, and open the
-    /// entry it lands on. Spotify is the exception: the cursor rests on it, and Enter,
-    /// `l` or `4` enter the mode.
+    /// entry it lands on.
     fn sidebar_step(&mut self, delta: isize) {
         let entries = sidebar::sidebar_entries(self);
         let index = self.sidebar_index(&entries);
@@ -71,7 +70,7 @@ impl App {
             .unwrap_or(0)
     }
 
-    /// Put the cursor on `entries[target]` and open it, unless it is Spotify, which only rests.
+    /// Put the cursor on `entries[target]` and open it.
     fn sidebar_land(
         &mut self,
         entries: &[(SidebarEntry, String, Option<String>)],
@@ -81,9 +80,7 @@ impl App {
         if target != index {
             let entry = entries[target].0;
             self.sidebar_cursor = entry;
-            if entry != SidebarEntry::Spotify {
-                self.open_sidebar_entry(entry);
-            }
+            self.open_sidebar_entry(entry);
         }
         // Opening an entry gives the main area focus; the cursor keeps the sidebar.
         self.focus = Focus::Sidebar;

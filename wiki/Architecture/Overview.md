@@ -18,7 +18,9 @@ the player process is the **single writer** of `library.db`. It runs a
 through `LibraryHost` over IPC (`Library { op }`; every `Ok` response carries
 the library status). See [Library](Library.md#the-library-service).
 
-`znicz-spotify` controls the Spotify app through the Web API. The player
+`znicz-spotify` runs Spotify Soloist, Spotify's headless Spotify Connect
+player, as a child of the player process, so Spotify apps can play through this
+computer. The player
 process hosts its `SpotifyService` the way it hosts the library service: the
 TUI, MCP, and `znicz spotify` reach it through `SpotifyHost` over IPC
 (`Spotify { op }`, and `SpotifyStatus` for the snapshot). See
