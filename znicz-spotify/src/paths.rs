@@ -150,6 +150,19 @@ pub(crate) fn ensure_dir(dir: &Path) -> crate::Result<()> {
     fs::create_dir_all(dir).map_err(|e| crate::SpotifyError::io(dir.display().to_string(), e))
 }
 
+/// [`ensure_dir`], then make the folder readable only by its owner where the
+/// system allows. A folder left open by an older version is tightened too.
+pub(crate) fn ensure_private_dir(dir: &Path) -> crate::Result<()> {
+    ensure_dir(dir)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(dir, fs::Permissions::from_mode(0o700))
+            .map_err(|e| crate::SpotifyError::io(dir.display().to_string(), e))?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

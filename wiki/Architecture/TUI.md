@@ -79,7 +79,7 @@ Wide, 120 columns or more
 │ Settings           │                                 │ 1   Kashmir            8:28          │
 │                    │                                 │ 2 ▶ In My Time of Dying              │
 ╰────────────────────┴─────────────────────────────────┴──────────────────────────────────────╯
- ] hints …                                                  ? more · v0.26.0
+ ] hints …                                                  ? more · v0.26.1
 
 Narrow, under 120 columns (80 × 24 shown)
 ╭─ znicz ──────────┬─ Library ───────────────────────────────────────────────╮
@@ -88,7 +88,7 @@ Narrow, under 120 columns (80 × 24 shown)
 │──────────────────┴─────────────────────────────────────────────────────────┤
 │ ▶ In My Time of Dying  Led Zeppelin — Physical Graffiti ━━━──── 3:32 / 11:04│
 │ FLAC 96 kHz 24-bit 2882 kbps stereo → 96 kHz stereo  ● bit perfect          │
-╰─ Space pause · / search · a add · ] queue · 5 messages    ? more · v0.26.0 ─╯
+╰─ Space pause · / search · a add · ] queue · 5 messages    ? more · v0.26.1 ─╯
 ```
 
 The diagrams are schematic: the real rects come from `layout::frame_layout`, and

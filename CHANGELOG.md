@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.26.1 - 2026-12-21
+
+- Soloist's log (`soloist.log`) and its data folder, which holds the Spotify
+  login once paired, are now readable only by you. A log or folder left open
+  by 0.26.0 is tightened the next time Soloist starts.
+- The wiki notes that Soloist takes its API key only on its command line, so
+  other user accounts on the same computer can see it while Soloist runs.
+
 ## 0.26.0 - 2026-12-21
 
 Spotify is now a connection through **Spotify Soloist**, Spotify's own headless
